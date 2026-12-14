@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  if(window.workspaceNoteId)return;
 
   const $ = id => document.getElementById(id);
   const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -24,6 +25,7 @@
   });
   const clock = ts => timeFormat.format(new Date(ts));
   const paths = {
+    more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     terminal:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/>',
     doctor:'<path d="M3 3v5a5 5 0 0 0 10 0V3m-10 0h2m6 0h2M8 13v2a5 5 0 0 0 10 0v-3"/><circle cx="18" cy="9" r="3"/>',
@@ -60,13 +62,13 @@
     ["mono","Mono Contrast","#000000","#292929","#ffffff"]
   ];
   const shells = ["PowerShell","CMD","Git Bash"];
-  const pages = { projects:["Projects","grid"], terminal:["Terminal","terminal"],
+  const pages = { projects:["Projects","grid"], git:["Git","git"],
     doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const stacks = {
     dotnet:["C#","dotnet"], go:["Go","go"], rust:["Rs","cargo"],
     react:["TS","node"], next:["Nx","node"], node:["JS","node"]
   };
-  const labels = { running:"Running", starting:"Starting", stopped:"Stopped", crashed:"Crashed" };
+  const labels = { running:"Running", starting:"Đang khởi động", stopped:"Stopped", crashed:"Crashed" };
   const tauri = window.__TAURI__;
   // Nếu đang ở WebView nhưng bridge lỗi, báo lỗi; không được tráo bằng dữ liệu demo.
   const inside = Boolean(tauri || window.__TAURI_INTERNALS__ ||
@@ -76,14 +78,42 @@
   const KEY_PREF = "workspace-prefs-v1", KEY_PROJ = "workspace-projects-v1";
   const DEMO_ROOT = "D:\\Dev\\viet-stack";
 
-  function toast(message, bad = false) {
-    const box = document.createElement("div");
-    box.className = bad ? "toast error" : "toast";
-    box.textContent = String(message).slice(0, 650);
-    const host = $("toasts");
-    while (host.children.length >= 5) host.firstElementChild.remove();
-    host.append(box);
-    setTimeout(() => box.remove(), bad ? 7500 : 3600);
+  function toast(message,bad=false){
+    const host=$("toasts"),box=document.createElement("div");
+    box.className=bad?"toast error":"toast";
+    box.innerHTML=`<div class="toast-text" tabindex="0"></div>
+      <button aria-label="Sao chép thông báo" title="Sao chép">${icon("copy")}</button>
+      <button aria-label="Đóng thông báo" title="Đóng">${icon("x")}</button>`;
+    const content=box.firstElementChild;
+    content.textContent=String(message);
+    const [copy,close]=box.querySelectorAll("button");
+    let timer;
+    const pause=()=>clearTimeout(timer);
+    function resume(){
+      pause();
+      timer=setTimeout(()=>{
+        if(box.matches(":hover,:focus-within")||getSelection().containsNode(content,true))resume();
+        else box.remove();
+      },bad?9000:4000);
+    }
+    copy.onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(content.textContent);
+        copy.textContent="Đã chép";
+        copy.blur();
+      }catch{
+        getSelection().selectAllChildren(content);
+        copy.title="Nhấn Ctrl+C để sao chép";
+      }
+    };
+    close.onclick=()=>{pause();box.remove();};
+    box.onpointerenter=pause;box.onpointerleave=resume;
+    box.onfocusin=pause;box.onfocusout=resume;
+    for(const old of [...host.children]){
+      if(host.children.length<5)break;
+      if(!old.matches(":hover,:focus-within")&&!getSelection().containsNode(old,true))old.remove();
+    }
+    host.append(box);resume();
   }
   function readLocal(key, fallback) {
     try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
@@ -116,11 +146,24 @@
   let logKey = "", logLast = 0, lastScroll = 0, disposed = false;
   const getCurrent = () => projects.get(inspectId);
   const needed = p => stacks[p.stack][1];
-  const lacks = p => toolsKnown && !tools.get(needed(p))?.version;
+  const lacks = p => p.runCommand!=="iisexpress" && toolsKnown && !tools.get(needed(p))?.version;
   const busy = p => p.st === "running" || p.st === "starting";
   const blankMetric = () => ({ pid:null, cpu:null, memMb:null, uptimeSec:null });
-  const portOf = p => Number.isInteger(p?.port) && p.port > 0 && p.port <= 65535 ? p.port : null;
-  const badge = p => `<span class="badge ${p.st}"><i class="dot"></i>${labels[p.st]}</span>`;
+  const validPort = n => Number.isInteger(n) && n>0 && n<=65535 ? n : null;
+  const portOf = p => p?.ports?.includes(p.override) ? p.override :
+    p?.ports?.find(port=>p.defaults?.tls.includes(port)) ?? p?.ports?.[0] ?? validPort(p?.override) ?? validPort(p?.port);
+  function badge(p){
+    const timer=p.st==="starting"?` <span data-start="${p.startTime}">(${elapsed(p.startTime)}s)</span>`:"";
+    return `<span class="badge ${p.st}"><i class="dot"></i>${labels[p.st]}${timer}</span>`;
+  }
+  const elapsed=start=>Math.max(0,Math.floor((Date.now()-start)/1000));
+  let startTimer;
+  function tickStartup(){
+    clearTimeout(startTimer);
+    const timers=all("[data-start]");
+    for(const node of timers)node.textContent="("+elapsed(Number(node.dataset.start))+"s)";
+    if(timers.length&&!disposed)startTimer=setTimeout(tickStartup,1000);
+  }
   function normalize(v) {
     if (!v || typeof v.id !== "string" || !v.id ||
         !Object.hasOwn(stacks, v.stack) ||
@@ -128,14 +171,17 @@
     return {
       id:v.id, name:v.name, path:v.path, stack:v.stack,
       stackLabel:String(v.stackLabel || v.stack), runCommand:v.runCommand,
-      port:portOf(v), gitBranch:typeof v.gitBranch === "string" ? v.gitBranch : null,
+      previousCommand:typeof v.previousCommand==="string"?v.previousCommand:null,
+      previousRoutes:Array.isArray(v.previousRoutes)?v.previousRoutes:null,
+      group:typeof v.group==="string"?v.group:"", routes:Array.isArray(v.routes)?v.routes:null,
+      port:validPort(v.port), override:validPort(v.override), gitBranch:typeof v.gitBranch === "string" ? v.gitBranch : null,
       gitDirty:finite(v.gitDirty) ? v.gitDirty : null
     };
   }
   function addProject(raw) {
     const v = normalize(raw);
     if (!v || projects.has(v.id)) return;
-    projects.set(v.id, { ...v, st:"stopped", gen:0, stopToken:null, waiters:new Set(),
+    projects.set(v.id, { ...v, ports:[], external:false, st:"stopped", gen:0, stopToken:null, waiters:new Set(),
       commandBusy:false, met:blankMetric(), cpuHist:[], ramHist:[], code:null,
       git:null, gitOutput:"", pulling:false, log:new Array(1500), seq:0, count:0 });
     if (!inspectId) inspectId = v.id;
@@ -190,15 +236,27 @@
       }
       case "project_metrics": return a.ids.map(id => {
         const r = demoRuns.get(id);
-        return r ? {id,pid:r.pid,cpu:1.6 + Math.sin(Date.now()/3500 + r.pid),
+        return r ? {id,pid:r.pid,ports:Date.now()-r.startedAt>3000&&portOf(projects.get(id))?[portOf(projects.get(id))]:[],cpu:1.6 + Math.sin(Date.now()/3500 + r.pid),
           memMb:72 + r.pid % 107,uptimeSec:Math.floor((Date.now()-r.startedAt)/1000),alive:true}
           : {id,...blankMetric(),alive:false};
       });
       case "git_status": {
         const v = demoRows.find(x => x.path === a.path);
         return {isRepo:!!v,branch:v?.gitBranch ?? null,dirty:v?.gitDirty ?? null,
-          ahead:0,behind:0,lastCommit:"a18e7d2 Sửa kiểm tra tồn kho (mẫu)"};
+          ahead:0,behind:0,upstream:"origin/"+v?.gitBranch,repoRoot:v?.path,remoteUrl:"https://example.org/team/"+v?.name+".git",fetchedAt:Date.now()/1000-3600,lastCommit:"a18e7d2 Sửa kiểm tra tồn kho — Demo, 3 days ago"};
       }
+      case "git_action":
+        if(a.action==="branches")return "refs/heads/main\t*\t\nrefs/remotes/origin/dev\t \t";
+        if(a.action==="history")return [
+          ["bc","a","HEAD -> main","Hợp nhất nhánh tính năng"],
+          ["d","c","feature/api","Thêm kiểm tra kết nối"],
+          ["d","b","origin/main","Cập nhật cấu hình"],
+          ["","d","tag: v0.1","Khởi tạo dự án"]
+        ].map(([parents,id,refs,msg])=>[parents.split("").map(c=>c.repeat(40)).join(" "),id.repeat(40),"2026-12-14","Demo",refs,msg].join("\x1f")).join("\n");
+        if(a.action==="changes")return " M app.js";
+        if(["working","commit"].includes(a.action))return "-const port = 5000;\n+const port = 5100;";
+        if(a.action==="staged")return "";
+        throw Error("Mở ứng dụng để thao tác Git.");
       case "git_pull": return "[preview] Already up to date.";
       case "open_external": toast("Bản xem giao diện không mở ứng dụng ngoài."); return;
       case "term_open": {
@@ -282,7 +340,7 @@
   function paintNav() {
     const missingCount = Array.from(tools.values()).filter(t => !t.version).length;
     $("nav").innerHTML = Object.entries(pages).map(([k,[label,ic]]) => {
-      const n = k === "projects" ? projects.size : k === "terminal" ? terms.size :
+      const n = k === "projects" ? projects.size :
         k === "doctor" && toolsKnown ? missingCount : null;
       return `<button class="nav-button ${page===k?"active":""}" data-page="${k}" title="${label}"
         aria-label="${label}" ${page===k?'aria-current="page"':""}>${icon(ic)}
@@ -297,32 +355,105 @@
     page = next;
     Object.keys(pages).forEach(k => { $("page-"+k).hidden = k !== next; });
     paintNav();
-    if (next === "projects") { paintTable(); paintInspector(false); }
-    if (next === "terminal") { projectOptions(); selectTerm(currentTerm); }
+    if (next === "projects") { paintTable(); paintInspector(false); projectOptions(); selectTerm(currentTerm);void act(checkBranches)(); }
+    if (next === "git") openRepository();
     if (next === "doctor") { paintDoctor(); if (!toolsKnown) act(checkTools)(); }
     if (next === "settings") { $("default-root").value = prefs.root; paintSettings(); }
   }
   $("nav").onclick = e => { const b = e.target.closest("[data-page]"); if (b) showPage(b.dataset.page); };
   click("fold",() => { prefs.folded = !prefs.folded; savePrefs(); paintNav(); });
+  function groupOptions(){
+    const filter=$("group-filter"),old=filter.value;
+    const names=[...new Set([...projects.values()].map(p=>p.group).filter(Boolean))].sort();
+    filter.replaceChildren(new Option("Tất cả nhóm",""),new Option("Chưa nhóm","-"),
+      ...names.map(name=>new Option(name,"g:"+name)));
+    filter.value=old;
+    if(filter.selectedIndex<0)filter.selectedIndex=0;
+    return names;
+  }
+  $("group-filter").onchange=()=>{selected.clear();paintTable();};
+  async function editGroup(project){
+    const box=document.createElement("div");
+    box.className="group-editor";
+    box.innerHTML='<input placeholder="Tên nhóm hoặc để trống để bỏ nhóm" aria-label="Tên nhóm" maxlength="60" list="names"><datalist id="names"></datalist><input type="search" placeholder="Tìm project hoặc nhóm" aria-label="Tìm project hoặc nhóm"><div class="scan-list"></div>';
+    const [name,search]=box.querySelectorAll("input");
+    box.querySelector("datalist").append(...groupOptions().map(g=>new Option(g,g)));
+    const list=box.querySelector(".scan-list");
+    const group=$("group-filter").value;
+    const chosen=new Set(project?.id?[project.id]:selected);
+    if(project?.id)name.value=project.group;
+    if(!chosen.size && group.startsWith("g:")){
+      name.value=group.slice(2);
+      for(const p of projects.values())if(p.group===name.value)chosen.add(p.id);
+    }
+    for(const p of projects.values()){
+      const label=document.createElement("label");
+      const check=document.createElement("input");
+      check.type="checkbox";check.checked=chosen.has(p.id);
+      check.onchange=()=>check.checked?chosen.add(p.id):chosen.delete(p.id);
+      label.append(check,p.name+" · "+(p.group||"Chưa nhóm"));
+      label.title=p.path;
+      list.append(label);
+    }
+    search.oninput=()=>{
+      for(const item of list.children)item.hidden=!item.textContent.toLowerCase().includes(search.value.toLowerCase());
+    };
+    if(await ask("Gán nhóm cho project đã chọn",box,[["cancel","Hủy"],["save","Lưu nhóm",true]])!=="save")return;
+    if(!chosen.size)return toast("Chọn ít nhất một project.",true);
+    for(const id of chosen)if(projects.has(id))projects.get(id).group=name.value.trim();
+    selected.clear();saveProjects();groupOptions();$("group-filter").value="";
+    paintTable();
+  }
+  click("manage-groups",editGroup);
+  click("assign-group",editGroup);
+  const priority=p=>({running:0,starting:1,crashed:2})[p.st]??(lacks(p)?3:4);
+  function gitLabel(p){
+    if(p.gitDirty>0)return ["amber","M:"+p.gitDirty];
+    if(p.gitDirty!==0 || p.behind==null)return ["muted",p.gitBranch?"Chưa rõ":""];
+    return p.behind>0?["danger-text","↓ "+p.behind]:["good","Đã cập nhật"];
+  }
+  let checkingGit=false;
+  async function checkBranches(){
+    if(checkingGit||disposed||page!=="projects")return;
+    checkingGit=true;
+    try{
+      for(const p of projects.values()){
+        if(disposed||page!=="projects")break;
+        if(!p.gitBranch || gitPending.has(p.id))continue;
+        const g=await call(demo?"git_status":"git_summary",{path:p.path});
+        if(!gitPending.has(p.id)){
+          p.behind=g?.behind??null;
+          p.gitDirty=g?.dirty??null;
+          if(g?.branch)p.gitBranch=g.branch;
+        }
+        await sleep(120);
+      }
+    }finally{checkingGit=false;paintTable();}
+  }
   function viewList() {
+    const group=$("group-filter").value;
     const q = $("project-search").value.trim().toLowerCase(), f = $("project-filter").value;
     return Array.from(projects.values()).filter(p =>
-      (!q || `${p.name} ${p.stackLabel} ${p.gitBranch||""} ${p.path}`.toLowerCase().includes(q)) &&
-      (f === "all" || p.st === f || (f === "attention" && (p.st === "crashed" || lacks(p)))));
+      (!group || group===(p.group?"g:"+p.group:"-")) &&
+      (!q || `${p.group} ${p.name} ${p.stackLabel} ${p.gitBranch||""} ${p.path}`.toLowerCase().includes(q)) &&
+      (f === "all" || p.st === f || (f === "attention" && (p.st === "crashed" || lacks(p))))).sort((a,b)=>priority(a)-priority(b));
   }
   const rowButton = (k,label,ic,disabled) =>
     `<button data-do="${k}" class="icon-button" title="${esc(label)}" aria-label="${esc(label)}" ${disabled?"disabled":""}>${icon(ic)}</button>`;
   function fillRow(p) {
+    const [color,status]=gitLabel(p);
     return `<td class="check"><input type="checkbox" data-check aria-label="Chọn ${esc(p.name)}" ${selected.has(p.id)?"checked":""}></td>
       <td><button data-do="select" class="name-button"><span class="stack ${p.stack}">${stacks[p.stack][0]}</span>
-      <span>${esc(p.name)}<small>${esc(p.stackLabel)}${lacks(p)?` · <span class="amber">thiếu ${needed(p)}</span>`:""}</small></span></button></td>
-      <td>${badge(p)}${p.stopToken?' <small>đang dừng</small>':""}</td>
+      <span>${esc(p.name)}<small>${esc(p.stackLabel)}${p.group?" · "+esc(p.group):""}${lacks(p)?` · <span class="amber">thiếu ${needed(p)}</span>`:""}</small></span></button></td>
+      <td>${badge(p)}${p.external?" <small>Phiên ngoài</small>":""}${p.stopToken?' <small>đang dừng</small>':""}</td>
       <td class="num" data-m="cpu"></td><td class="num" data-m="memMb"></td>
-      <td>${portOf(p)?`<button class="link-button" data-do="port" title="Mở port dự kiến">${p.port}</button>`:"—"}</td>
-      <td><span class="branch" title="${esc(p.gitBranch||"Chưa rõ branch")}">${esc(p.gitBranch||"—")}</span>
-      ${p.gitDirty===null?"":`<small class="${p.gitDirty?"amber":"good"}">${p.gitDirty?`M:${p.gitDirty}`:"clean"}</small>`}</td>
-      <td><div class="row-actions">${rowButton(busy(p)?"stop":"run",`${busy(p)?"Stop":"Run"} ${p.name}`,busy(p)?"stop":"play",p.commandBusy||p.st==="starting"||!!p.stopToken)}
-      ${rowButton("restart","Restart "+p.name,"restart",p.commandBusy||p.st==="starting"||!!p.stopToken)}</div></td>`;
+      <td>${p.ports.map(port=>`<button class="link-button good" data-do="port" data-port="${port}">${port}</button>`).join(" ") ||
+        `<small>${portOf(p)??"—"}</small>`}
+        <button class="port-edit" data-do="edit-port" title="Đổi port" aria-label="Đổi port">✎</button></td>
+      <td class="${color}" title="Theo upstream cục bộ"><button data-do="git" class="branch" title="Git · ${esc(p.gitBranch||"Chưa rõ branch")}">${esc(p.gitBranch||"—")}</button>
+      <small class="${color}">${status}</small></td>
+      <td><div class="row-actions">${rowButton(busy(p)?"stop":"run",`${busy(p)?"Stop":"Run"} ${p.name}`,busy(p)?"stop":"play",p.commandBusy||!!p.stopToken)}
+      ${rowButton("menu","Tác vụ "+p.name,"more",false)}</div></td>`;
   }
   function paintTable() {
     const list = viewList(), body = $("project-rows");
@@ -343,30 +474,112 @@
     $("check-all").indeterminate = checked>0 && checked<list.length;
     $("bulk").hidden = !selected.size; text("selected-count",`${selected.size} đã chọn`);
     text("active-root",activeRoot || "Chưa chọn thư mục gốc");
-    const targets = selected.size ? Array.from(selected,id=>projects.get(id)).filter(Boolean) : [...projects.values()];
-    $("run-all").disabled = batchBusy || !targets.some(p=>!busy(p)&&!p.commandBusy);
-    $("run-group").disabled = $("run-all").disabled;
-    $("stop-all").disabled = ![...projects.values()].some(p=>p.st==="running"&&!p.stopToken&&!p.commandBusy);
-    $("stop-group").disabled = !targets.some(p=>p.st==="running"&&!p.stopToken&&!p.commandBusy);
+    const targets=selectedProjects();
+    $("run-group").disabled=batchBusy||!targets.some(p=>!busy(p)&&!p.commandBusy&&!p.stopToken);
+    $("stop-group").disabled=!targets.some(p=>busy(p)&&!p.stopToken&&!p.commandBusy);
     $("pick").disabled = $("rescan").disabled = scanning;
     if (scanning) text("active-root",`Đang quét · ${scanPath || activeRoot || "chọn thư mục"}`);
-    paintMetrics(); paintNav();
+    paintMetrics(); paintNav();tickStartup();
   }
   function selectProject(id) {
     if (!projects.has(id)) return;
     const changed = inspectId !== id; inspectId = id;
+    $("term-project").value=id;
     if (changed) tab = "logs";
     for (const tr of $("project-rows").rows) tr.classList.toggle("selected",tr.dataset.id===id);
     paintInspector(changed);
   }
+  const menu=$("project-menu");
+  function hideMenu(){menu.hidden=true;}
+  function openMenu(p,x,y){
+    selectProject(p.id);
+    menu.replaceChildren();
+    const heading=document.createElement("strong");
+    heading.textContent=p.name;heading.title=p.path;menu.append(heading);
+    const item=(name,label,handler,disabled=false)=>{
+      const button=document.createElement("button");
+      button.type="button";button.disabled=disabled;
+      button.setAttribute("role","menuitem");
+      button.innerHTML=icon(name)+esc(label);
+      button.onclick=act(()=>{
+        hideMenu();
+        if(projects.get(p.id)!==p)return;
+        return handler();
+      });
+      menu.append(button);
+      return button;
+    };
+    const separator=()=>menu.append(document.createElement("hr"));
+    function inspect(next){
+      selectProject(p.id);tab=next;paintInspector(true);
+    }
+    const locked=p.commandBusy||!!p.stopToken;
+    if(busy(p))item("stop","Dừng project",()=>stopMany([p]),locked);
+    else item("play","Chạy project",()=>launchBatch([p]),locked);
+    item("restart","Khởi động lại",()=>restart(p),locked||p.external);
+    item("settings","Lệnh chạy và port",()=>inspect("process"));
+    separator();
+    item("terminal","Mở terminal mới",()=>{
+      inspect("terminal");return openTerminal(p,prefs.shell);
+    });
+    item("logs","Xem log",()=>inspect("logs"));
+    item("git","Nhánh và lịch sử Git",()=>showPage("git"));
+    item("link","Mở localhost",()=>openPort(p),!portOf(p));
+    const route=(p.routes??p.defaults?.routes)?.[0];
+    if(route&&portOf(p))item("link","Mở "+route,()=>openPort(p,portOf(p),route));
+    separator();
+    item("folder","Mở thư mục",()=>call("open_external",{target:p.path}));
+    item("copy","Sao chép đường dẫn",async()=>{
+      await navigator.clipboard.writeText(p.path);toast("Đã sao chép đường dẫn.");
+    });
+    item("grid","Gán nhóm",()=>editGroup(p));
+    separator();
+    item("trash","Gỡ khỏi WorkSpace",()=>removeProjects([p])).className="danger-text";
+    menu.hidden=false;
+    menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+"px";
+    menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+"px";
+    menu.scrollTop=0;
+    menu.focus({preventScroll:true});
+  }
+  $("project-rows").oncontextmenu=e=>{
+    const row=e.target.closest("tr");
+    if(!row)return;
+    e.preventDefault();
+    const p=projects.get(row.dataset.id);
+    if(p)openMenu(p,e.clientX,e.clientY);
+  };
+  menu.onkeydown=e=>{
+    if(e.key==="Escape"||e.key==="Tab"){hideMenu();return;}
+    if(!["ArrowDown","ArrowUp"].includes(e.key))return;
+    e.preventDefault();
+    const buttons=all("button:enabled",menu);
+    const i=buttons.indexOf(document.activeElement);
+    buttons[(i+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length].focus();
+  };
+  document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))hideMenu();});
+  window.addEventListener("blur",hideMenu);
+  window.addEventListener("resize",hideMenu);
+  $("table-wrap").addEventListener("scroll",hideMenu);
   $("project-rows").addEventListener("click",act(async e => {
     const tr = e.target.closest("tr"); if (!tr || e.target.closest("[data-check]")) return;
     const p = projects.get(tr.dataset.id); if (!p) return;
     switch(e.target.closest("button")?.dataset.do) {
       case "run": return launchBatch([p]);
       case "stop": return stopMany([p]);
-      case "restart": return restart(p);
-      case "port": return openPort(p);
+      case "menu":{
+        const rect=e.target.closest("button").getBoundingClientRect();
+        return openMenu(p,rect.left,rect.bottom);
+      }
+      case "port": return openPort(p,Number(e.target.closest("button").dataset.port));
+      case "git":
+        selectProject(p.id);tab="git";paintInspector(true);return refreshGit(p);
+      case "edit-port":
+        selectProject(p.id);
+        tab="process";
+        paintInspector(true);
+        $("run-port").focus();
+        $("run-port").select();
+        return;
       default: selectProject(p.id);
     }
   }));
@@ -381,7 +594,7 @@
   };
   click("clear-selection",()=>{selected.clear();paintTable();});
   $("project-search").oninput = paintTable; $("project-filter").onchange = paintTable;
-  click("attention",()=>{ $("project-filter").value = $("project-filter").value==="attention"?"all":"attention"; paintTable(); });
+  click("attention",()=>{ if(page!=="projects")showPage("projects"); $("project-filter").value = $("project-filter").value==="attention"?"all":"attention"; paintTable(); });
   $("empty-projects").onclick = act(e=>{
     const k=e.target.closest("button")?.dataset.empty;
     if(k==="scan") return scan(true);
@@ -413,8 +626,9 @@
   }
   function totals(){
     const ps=[...projects.values()], running=ps.filter(p=>p.st==="running");
-    const sum=k=> !running.length?0:running.every(p=>finite(p.met[k]))?
-      running.reduce((s,p)=>s+p.met[k],0):null;
+    const measured=ps.filter(p=>busy(p)&&p.met.pid);
+    const sum=k=> !measured.length?0:measured.every(p=>finite(p.met[k]))?
+      measured.reduce((s,p)=>s+p.met[k],0):null;
     return {run:running.length,cpu:sum("cpu"),ram:sum("memMb"),
       crash:ps.filter(p=>p.st==="crashed").length,missing:ps.filter(lacks).length,
       attention:ps.filter(p=>p.st==="crashed"||lacks(p)).length};
@@ -438,7 +652,7 @@
     }
     const p=getCurrent();
     if(p && tab==="process" && page==="projects"){
-      $("process-values").innerHTML=facts([["PID",p.met.pid],["Port dự kiến",p.port],
+      $("process-values").innerHTML=facts([["PID",p.met.pid], [p.ports.length?"TCP đang nghe":"Port dự kiến",p.ports.join(", ")||portOf(p)],
         ["Uptime",uptime(p.met.uptimeSec)],["CPU",unit(p.met.cpu,"%")],
         ["RAM",unit(p.met.memMb," MB")],["Exit code",p.code]]);
       $("process-cpu").innerHTML=graph(p.cpuHist,"good",p.name+" CPU (%)");
@@ -457,13 +671,24 @@
       const ps=[...projects.values()];
       if(ps.length){
         const gens=new Map(ps.map(p=>[p.id,p.gen]));
-        const rows=await call("project_metrics",{ids:ps.map(p=>p.id)});
+        const rows=await call("project_metrics",{ids:ps.map(p=>p.id),paths:Object.fromEntries(ps.map(p=>[p.id,p.path]))});
         let structural=false;
         for(const m of rows){
           const p=projects.get(m.id);
           if(!p||p.gen!==gens.get(p.id)||p.commandBusy||p.stopToken) continue;
+          const ports=m.ports??[];
+          if(p.external!==!!m.external || ports.join()!==p.ports.join()) structural=true;
+          if(p.external&&!m.alive) p.st="stopped";
+          p.external=!!m.external;p.startedAt=m.startedAt;
+          p.ports=ports;
           if(m.alive){
-            if(p.st!=="running"){p.st="running";p.code=null;structural=true;}
+            const starting=p.st==="starting"&&!m.external;
+            const listening=p.requestedPort?ports.includes(p.requestedPort):ports.length>0;
+            const ready=listening||(!p.waitForPort&&elapsed(p.startTime)>=2);
+            if(p.st!=="running"&&(!starting||ready)){
+              p.st="running";p.code=null;structural=true;
+              if(starting)toast(`${p.name}: đã chạy sau ${elapsed(p.startTime)}s · PID ${m.pid}`);
+            }
             p.met={pid:m.pid??null,cpu:m.cpu??null,memMb:m.memMb??null,uptimeSec:m.uptimeSec??null};
           }else{
             // Chỉ project-exit phân biệt crash, stop và exit code. Không lấy
@@ -473,14 +698,16 @@
           pushSample(p.cpuHist,p.met.cpu);pushSample(p.ramHist,p.met.memMb);
         }
         const t=totals();pushSample(totalCpuHistory,t.cpu);pushSample(totalRamHistory,t.ram);
-        if(structural){paintTable();paintInspector(false);} else if(page==="projects") paintMetrics();
+        if(structural){paintTable();paintInspector(false);} else paintMetrics();
       }
       lastMetricError="";
     }catch(e){
       const err=errorText(e);
       if(err!==lastMetricError){toast(err,true);lastMetricError=err;}
     }finally{
-      polling=false;const immediate=pollAgain;pollAgain=false;schedulePoll(immediate?60:prefs.rate*1000);
+      polling=false;const immediate=pollAgain;pollAgain=false;
+      const starting=[...projects.values()].some(p=>p.st==="starting");
+      schedulePoll(immediate?60:starting?1000:prefs.rate*1000);
     }
   }
 
@@ -493,6 +720,9 @@
       if(!root) return;
       scanPath=root;paintTable();
       const rows=(await call("scan_root",{root})).map(normalize).filter(Boolean);
+      const pathKey=path=>path.replaceAll("/","\\").replace(/\\+$/,"").toLowerCase();
+      const known=new Map([...projects.values()].map(p=>[pathKey(p.path),p.id]));
+      for(const row of rows)row.id=known.get(pathKey(row.path))??row.id;
       const box=document.createElement("div"), list=document.createElement("div");
       const line=document.createElement("p");
       line.textContent=rows.length?`${rows.length} project phát hiện tại ${root}.`:
@@ -519,16 +749,32 @@
         [["cancel","Hủy"],["add",`Thêm đã chọn (${choices.size})`,true]]:
         [["ok","Đóng",true]]);
       if(result==="cancel") return;
+      for(const row of rows){
+        const old=projects.get(row.id);
+        if(!old) continue;
+        if(old.name===old.path.split(/[\\/]/).pop())old.name=row.name;
+        old.defaults=null;old.behind=null;old.port=row.port;
+        if(row.runCommand==="iisexpress" && /^dotnet run --project "[^"]+"$/.test(old.runCommand)) old.runCommand=row.runCommand;
+        old.gitBranch=row.gitBranch;
+        old.gitDirty=row.gitDirty;
+      }
+      saveProjects();
+      schedulePoll(0);
       activeRoot=root;
       if(!demo){prefs.activeRoot=root;savePrefs();}
       const added=rows.filter(p=>choices.has(p.id)&&!projects.has(p.id));
       if(result==="add"){
         added.forEach(addProject);saveProjects();
-        if(added.length){inspectId=added[0].id;tab="logs";}
+        if(added.length){
+          $("project-search").value="";
+          $("group-filter").value="";
+          $("project-filter").value="all";
+          inspectId=added[0].id;tab="logs";
+        }
         toast(`Đã thêm ${added.length} project. Chưa chạy lệnh nào.`);
-        void refreshGitList(added.map(p=>projects.get(p.id)).filter(Boolean));
+        schedulePoll(0);
       }
-      projectOptions();paintInspector(true);paintDoctor();
+      groupOptions();projectOptions();paintInspector(true);paintDoctor();void act(checkBranches)();
     }finally{scanning=false;scanPath="";paintTable();}
   }
   click("pick",()=>scan(true));click("rescan",()=>scan(false));
@@ -537,16 +783,103 @@
     if(!logViews.has(p.id)) logViews.set(p.id,{level:"all",q:"",follow:true,top:0});
     return logViews.get(p.id);
   }
+  async function defaultsFor(p){
+    if(!p.defaults){
+      p.defaults=demo?{command:demoRows.find(v=>v.id===p.id)?.runCommand||p.runCommand,
+        routes:p.stack==="dotnet"?["/swagger"]:[],sources:[],tls:[]}:
+        await call("project_defaults",{path:p.path,stack:p.stack});
+    }
+    return p.defaults;
+  }
+  function showLinks(p,force=false){
+    const field=$("routes");
+    const routes=p.routes??p.defaults?.routes??[];
+    $("undo-links").hidden=!p.previousRoutes;
+    $("undo-command").hidden=!p.previousCommand;
+    if(field.dataset.id!==p.id||force){
+      field.dataset.id=p.id;
+      field.value=routes.join("\n");
+    }
+    const sources=[...new Set(p.defaults?.sources??[])];
+    text("detected",sources.length?"Phát hiện từ "+sources.join(", "):"");
+    const quick=$("quick-open");
+    quick.hidden=!routes.length||!portOf(p);
+    quick.textContent=routes[0]||"";
+    quick.title=routes[0]||"";
+    $("local-links").replaceChildren(...routes.map(route=>{
+      const button=document.createElement("button");
+      button.textContent=route;button.disabled=!portOf(p);
+      button.onclick=act(()=>openPort(p,portOf(p),route));
+      return button;
+    }));
+  }
+  click("quick-open",()=>{
+    const p=getCurrent();
+    return openPort(p,portOf(p),(p.routes??p.defaults.routes)[0]);
+  });
+  $("links-form").onsubmit=e=>{
+    e.preventDefault();
+    const p=getCurrent();
+    const routes=$("routes").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    if(routes.some(v=>!/^\/(?!\/)[^\\\s]*$/.test(v)))return toast("Nhập đường dẫn bắt đầu bằng /, ví dụ /swagger.",true);
+    if(p.routes && p.routes.join("\n")!==routes.join("\n"))p.previousRoutes=p.routes;
+    p.routes=[...new Set(routes)];
+    saveProjects();showLinks(p,true);toast("Đã lưu đường dẫn.");
+  };
+  click("undo-links",()=>{
+    const p=getCurrent();
+    p.routes=p.previousRoutes;p.previousRoutes=null;
+    saveProjects();showLinks(p,true);
+  });
+  click("undo-command",()=>{
+    const p=getCurrent();
+    p.runCommand=p.previousCommand;p.previousCommand=null;
+    draftCommands.delete(p.id);$("run-command").value=p.runCommand;
+    saveProjects();paintTable();paintInspector(false);
+  });
+  click("reset-links",async()=>{
+    const p=getCurrent();
+    p.defaults=null;
+    await defaultsFor(p);
+    if(p.routes)p.previousRoutes=p.routes;
+    p.routes=null;saveProjects();
+    if(getCurrent()===p)showLinks(p,true);
+  });
+  click("reset-command",async()=>{
+    const p=getCurrent();
+    const defaults=await defaultsFor(p);
+    if(p.runCommand!==defaults.command)p.previousCommand=p.runCommand;
+    p.runCommand=defaults.command;draftCommands.delete(p.id);
+    saveProjects();paintTable();paintInspector(false);
+    if(getCurrent()===p)$("run-command").value=p.runCommand;
+    toast("Đã khôi phục lệnh mặc định.");
+  });
+  click("expand",()=>{
+    const expanded=$("page-projects").classList.toggle("expanded");
+    const label=expanded?"Thu nhỏ Inspector":"Phóng to Inspector";
+    $("expand").title=label;$("expand").setAttribute("aria-label",label);
+  });
   function paintInspector(force){
     const p=getCurrent();$("inspector").hidden=!p;
-    if(!p) return;
+    if(!p){$("page-projects").classList.remove("expanded");return;}
+    showLinks(p);
+    if(!p.defaults&&!p.loadingDefaults){
+      p.loadingDefaults=true;
+      void act(async()=>{
+        try{
+          await defaultsFor(p);
+          if(getCurrent()===p)showLinks(p,document.activeElement!==$("routes"));
+        }finally{p.loadingDefaults=false;}
+      })();
+    }
     text("inspect-name",p.name);$("inspect-status").innerHTML=badge(p);
-    $("inspect-restart").disabled=p.commandBusy||p.st==="starting"||!!p.stopToken;
+    if(p.st==="starting")tickStartup();
+    $("inspect-restart").disabled=p.external||p.commandBusy||!!p.stopToken;
     for(const b of all("[data-tab]")){
       b.classList.toggle("active",b.dataset.tab===tab);
       b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
     }
-    for(const name of ["logs","process","git"]) $("inspect-"+name).hidden=name!==tab;
+    for(const name of ["logs","process","git","terminal"]) $("inspect-"+name).hidden=name!==tab;
     if(tab==="logs"){
       const v=inspectView(p);
       $("level").value=v.level;
@@ -559,11 +892,23 @@
       if(force||input.dataset.id!==p.id){
         input.dataset.id=p.id;input.value=draftCommands.get(p.id)??p.runCommand;
       }
+      const field=$("run-port");
+      if(force||field.dataset.id!==p.id){
+        field.dataset.id=p.id;
+        field.value=p.override??"";
+        field.placeholder=String(p.port??"Tự động");
+      }
+      $("apply-port").hidden=p.external||p.st!=="running";
       $("open-port").disabled=!portOf(p);
-      $("remove-project").disabled=busy(p)||p.commandBusy||p.pulling||[...terms.values()].some(t=>t.pi===p.id);
+      $("remove-project").disabled=p.commandBusy||p.pulling||!!p.stopToken;
       paintMetrics();
     }
     if(tab==="git") paintGit(p);
+    if(tab==="terminal"&&force){
+      $("term-project").value=p.id;
+      const session=[...terms.values()].find(t=>t.pi===p.id&&!t.exited);
+      selectTerm(terms.get(currentTerm)?.pi===p.id?currentTerm:session?.id);
+    }
   }
   all("[data-tab]").forEach(b=>b.onclick=act(()=>{
     const p=getCurrent();if(!p) return;
@@ -575,26 +920,81 @@
   $("command-form").onsubmit=e=>{
     e.preventDefault();const p=getCurrent(),cmd=$("run-command").value.trim();
     if(!p||!cmd){toast("Lệnh chạy không được để trống.",true);return;}
+    if(cmd!==p.runCommand)p.previousCommand=p.runCommand;
     p.runCommand=cmd;draftCommands.delete(p.id);$("run-command").value=cmd;saveProjects();
+    paintTable();paintInspector(false);
     toast("Đã lưu lệnh. Lần Run tiếp theo sẽ dùng lệnh này.");
   };
-  async function openPort(p){
-    const port=portOf(p);if(!port) throw Error("Project không có port dự kiến hợp lệ.");
-    return call("open_external",{target:`http://localhost:${port}`});
+  $("port-form").onsubmit=e=>{
+    e.preventDefault();
+    void act(savePort)(e.submitter);
+  };
+  async function savePort(submitter){
+    const p=getCurrent();
+    if(!p)return;
+    const field=$("run-port");
+    const port=validPort(field.valueAsNumber);
+    const apply=submitter===$("apply-port") && !p.external && p.st==="running";
+    if(apply && port && !demo && !p.ports.includes(port) && !await call("port_available",{port})){
+      throw Error(`Port ${port} đang được sử dụng. Project vẫn chạy trên cổng cũ.`);
+    }
+    p.override=port;
+    saveProjects();
+    paintTable();
+    paintInspector(false);
+    if(apply && p.st==="running") return restart(p);
+    toast("Đã lưu port cho lần chạy tiếp theo.");
+  }
+  async function openPort(p,port,route){
+    if(!p)return;
+    const defaults=await defaultsFor(p);
+    port??=portOf(p);
+    if(!port)throw Error("Project không có port dự kiến hợp lệ.");
+    const protocol=defaults.tls.includes(port)?"https":"http";
+    route??=p.routes ? (p.routes[0]??"") : defaults.routes.find(r=>/^\/swagger(?:\/|$)/i.test(r))??"";
+    if(/^\/swagger\/?$/i.test(route))route="/swagger/index.html";
+    return call("open_external",{target:`${protocol}://localhost:${port}${route}`});
   }
   click("open-port",()=>openPort(getCurrent()));
   click("open-folder",()=>{const p=getCurrent();if(p)return call("open_external",{target:p.path});});
-  click("remove-project",async()=>{
-    const p=getCurrent();if(!p)return;
-    const blocked=()=>busy(p)||p.commandBusy||p.pulling||[...terms.values()].some(t=>t.pi===p.id);
-    if(blocked()) throw Error("Dừng project và đóng tab terminal của nó trước khi gỡ.");
-    if(await ask("Gỡ khỏi danh sách?",`${p.name}\n${p.path}\n\nKhông xóa file hoặc thư mục trên đĩa.`,
-      [["cancel","Hủy"],["yes","Gỡ project",true]])!=="yes")return;
-    if(blocked()) throw Error("Project vừa đổi trạng thái; chưa gỡ.");
-    projects.delete(p.id);selected.delete(p.id);draftCommands.delete(p.id);logViews.delete(p.id);
-    inspectId=projects.keys().next().value||"";tab="logs";saveProjects();projectOptions();
-    paintTable();paintInspector(true);paintDoctor();toast("Đã gỡ project khỏi danh sách.");
-  });
+  async function removeProjects(items){
+    const list=items.filter(p=>p&&projects.get(p.id)===p);
+    if(!list.length)return;
+    const pending=p=>p.commandBusy||p.stopToken||p.pulling;
+    if(list.some(pending))throw Error("Đợi thao tác đang chạy hoàn tất rồi gỡ project.");
+    const managed=list.filter(p=>busy(p)&&!p.external);
+    const sessions=[...terms.values()].filter(t=>list.some(p=>p.id===t.pi));
+    const details=[...list.map(p=>p.name+" · "+p.path),""];
+    if(managed.length)details.push("Sẽ dừng "+managed.length+" project đang chạy trong WorkSpace.");
+    if(sessions.length)details.push("Sẽ đóng "+sessions.length+" tab terminal của các project này.");
+    if(list.some(p=>p.external))details.push("Phiên chạy bên ngoài vẫn tiếp tục.");
+    details.push("Chỉ gỡ khỏi danh sách. Mã nguồn trên đĩa được giữ nguyên.");
+    const answer=await ask("Gỡ "+list.length+" project khỏi WorkSpace?",details.join("\n"),
+      [["cancel","Hủy"],["yes",managed.length?"Dừng và gỡ":"Gỡ khỏi danh sách",true]]);
+    if(answer!=="yes")return;
+    for(const p of list){
+      if(pending(p)||projects.get(p.id)!==p)throw Error("Trạng thái project đã thay đổi. Hãy chọn lại.");
+      if(busy(p)&&!p.external){
+        if(!managed.includes(p)||!await stop(p))throw Error("Chưa dừng được "+p.name);
+      }
+    }
+    for(const t of sessions)if(!t.dead)await closeTerminal(t.id);
+    if(sessions.some(t=>!t.dead)||list.some(p=>pending(p)||(busy(p)&&!p.external))){
+      throw Error("Chưa thể gỡ khi project hoặc terminal đang chuyển trạng thái.");
+    }
+    for(const p of list){
+      projects.delete(p.id);selected.delete(p.id);draftCommands.delete(p.id);logViews.delete(p.id);
+    }
+    if(!projects.has(inspectId)){
+      inspectId=viewList()[0]?.id||projects.keys().next().value||"";
+      tab="logs";
+    }
+    saveProjects();groupOptions();projectOptions();
+    paintTable();paintInspector(true);paintDoctor();toast("Đã gỡ "+list.length+" project khỏi danh sách.");
+  }
+  click("remove-project",()=>removeProjects([getCurrent()]));
+  click("remove-selected",()=>removeProjects([...selected].map(id=>projects.get(id))));
+
 
   function levelOf(line,stream){
     if(/\b(error|fatal|panic|exception|failed|eaddrinuse)\b|(?:^|\s)ERR(?:!|:|\s)|\[ERR\]/i.test(line))return "error";
@@ -676,14 +1076,28 @@
       p.log=new Array(1500);p.count=0;if(getCurrent()===p)paintLogs(true);
     }
   });
+  function gitDetails(p,g){
+    if(!g?.isRepo)return g?"Không phải repo hoặc Git chưa sẵn sàng":"Đang đọc Git…";
+    const color=g.dirty>0?"amber":g.behind>0?"danger-text":g.behind===0&&g.dirty===0?"good":"muted";
+    const dirty=g.dirty==null?"Chưa rõ thay đổi":g.dirty===0?"Không có thay đổi":g.dirty+" file đang sửa";
+    const time=g.fetchedAt?new Date(g.fetchedAt*1000):null;
+    const pad=n=>String(n).padStart(2,"0");
+    const fetch=time?`fetch lúc ${pad(time.getHours())}:${pad(time.getMinutes())} ${pad(time.getDate())}/${pad(time.getMonth()+1)}`:"Chưa rõ lần fetch";
+    const [hash,...message]=(g.lastCommit||"").split(" ");
+    return `<div class="git-branch-line ${color}">${icon("git")}
+      <strong>${esc(g.branch||"HEAD")} → ${esc(g.upstream||"Chưa có upstream")}</strong>
+      <span title="Commit cần pull / commit đi trước">↓${g.behind??"—"} ↑${g.ahead??"—"}</span>
+      <span>${dirty}</span></div>
+      <div class="git-subject">${hash?`<code>${esc(hash)}</code> ${esc(message.join(" "))}`:"Chưa có commit"}</div>
+      <div class="git-location"><span>${esc(g.repoRoot||p.path)}</span>
+        <span>${esc(g.remoteUrl||"Chưa có remote")}</span>
+        <time title="${time?esc(time.toLocaleString("vi-VN")):""}">${fetch}</time></div>`;
+  }
   function paintGit(p){
     const g=p.git;
-    $("git-values").innerHTML=g?.isRepo?facts([
-      ["Branch",g.branch],["Working tree",g.dirty===null?"—":g.dirty?`${g.dirty} file thay đổi`:"clean"],
-      ["Ahead",g.ahead],["Behind",g.behind],["Commit gần nhất",g.lastCommit]
-    ]):facts([["Repository",g?"Không phải repo hoặc Git chưa sẵn sàng":"Chưa có thông tin"]]);
+    $("git-values").innerHTML=gitDetails(p,g);
     $("pull").disabled=p.pulling||!g?.isRepo;
-    $("pull").innerHTML=icon("down")+(p.pulling?"Đang pull…":"Pull --ff-only");
+    $("pull").innerHTML=icon("down")+(p.pulling?"Đang xử lý…":"Pull --ff-only");
     $("git-output").hidden=!p.gitOutput;text("git-output",p.gitOutput);
   }
   function refreshGit(p){
@@ -692,31 +1106,206 @@
     const req=(async()=>{
       const g=await call("git_status",{path:p.path});
       if(projects.get(p.id)!==p)return;
-      p.git=g;p.gitBranch=g.isRepo?g.branch:null;p.gitDirty=g.isRepo?g.dirty:null;
+      p.git=g;p.behind=g.behind;p.gitBranch=g.isRepo?g.branch:null;p.gitDirty=g.isRepo?g.dirty:null;
       if(page==="projects"){paintTable();if(getCurrent()===p&&tab==="git")paintGit(p);}
     })().finally(()=>gitPending.delete(p.id));
     gitPending.set(p.id,req);return req;
   }
-  async function refreshGitList(list){
-    const errors=new Set();
-    await pool(list,2,async p=>{try{await refreshGit(p);}catch(e){errors.add(errorText(e));}});
-    if(errors.size)toast([...errors].join("\n"),true);
-    saveProjects();
-  }
+
   click("refresh-git",()=>refreshGit(getCurrent()));
-  click("pull",async()=>{
-    const p=getCurrent();if(!p||p.pulling)return;
-    p.pulling=true;p.gitOutput="Đang chạy git pull --ff-only…";paintGit(p);
-    try{
-      p.gitOutput=String(await call("git_pull",{path:p.path})||"Git không trả nội dung.");
-      toast(`${p.name}: Pull thành công.`);
-    }catch(e){p.gitOutput=errorText(e);toast(`${p.name}: ${p.gitOutput}`,true);}
-    finally{
-      p.pulling=false;if(getCurrent()===p&&tab==="git")paintGit(p);
-      if(gitPending.has(p.id))await gitPending.get(p.id).catch(()=>{});
-      await refreshGit(p);saveProjects();
+  let repoVersion=0,detailVersion=0;
+  const repoProject=()=>projects.get($("git-project").value);
+  const gitCall=(p,action,value="")=>call("git_action",{path:p.path,action,value});
+  function parseRefs(data){
+    return data.split(/\r?\n/).flatMap(line=>{
+      const [ref,mark,symbolic]=line.split("\t");
+      const match=ref.match(/^refs\/(heads|remotes|tags)\/(.+)$/);
+      if(!match||symbolic)return [];
+      return [{kind:match[1],name:match[2],active:mark==="*"}];
+    });
+  }
+  function openRepository(){
+    const select=$("git-project");
+    select.replaceChildren(...[...projects.values()].map(p=>new Option(p.name,p.id)));
+    if(inspectId)select.value=inspectId;
+    void act(loadRepository)();
+  }
+  function filterRows(container,query){
+    for(const row of $(container).children){
+      row.hidden=!row.textContent.toLowerCase().includes(query.trim().toLowerCase());
     }
-  });
+  }
+  $("ref-search").oninput=e=>filterRows("ref-list",e.target.value);
+  $("commit-search").oninput=filterHistory;
+  $("git-project").onchange=act(loadRepository);
+  function paintRefs(p,refs){
+    const list=$("ref-list");
+    list.replaceChildren();
+    for(const [kind,label] of [["heads","Nhánh local"],["remotes","Remote"],["tags","Tags"]]){
+      const heading=document.createElement("h3");
+      heading.textContent=label;list.append(heading);
+      for(const ref of refs.filter(r=>r.kind===kind)){
+        const button=document.createElement("button");
+        button.innerHTML=icon(kind==="remotes"?"folder":"git")+"<span>"+esc(ref.name)+"</span>"+(ref.active?'<i class="dot good"></i>':"");
+        button.classList.toggle("current",ref.active);
+        button.disabled=ref.active;
+        button.title=kind==="tags"?"Tìm trong lịch sử":"Chuyển sang "+ref.name;
+        button.onclick=act(async()=>{
+          if(kind==="tags"){
+            $("commit-search").value=ref.name;filterHistory();return;
+          }
+          if(await ask("Chuyển nhánh?",p.name+" → "+ref.name,[["cancel","Hủy"],["ok","Chuyển",true]])==="ok"){
+            await changeGit(p,kind==="heads"?"switch":"track",ref.name);
+          }
+        });
+        list.append(button);
+      }
+    }
+    filterRows("ref-list",$("ref-search").value);
+  }
+  async function showDiff(p,action,hash="",button=null){
+    const version=++detailVersion;
+    for(const b of all(".history [data-git]"))b.classList.toggle("current",b.dataset.git===action);
+    for(const row of $("commit-list").children)row.classList.toggle("current",row===button);
+    text("diff-heading",hash?hash.slice(0,10):action==="working"?"Thay đổi trong thư mục":"Đã stage");
+    text("git-diff","Đang đọc…");
+    try{
+      const changes=action==="working"?await gitCall(p,"changes"):"";
+      const diff=await gitCall(p,action,hash);
+      if(version!==detailVersion)return;
+      const output=(changes+"\n"+diff).trimEnd();
+      $("git-diff").innerHTML=output.trim()?output.slice(0,400000).split("\n").map(line=>{
+        const color=line.startsWith("+")?"good":line.startsWith("-")?"danger-text":line.startsWith("@@")?"accent":"";
+        return '<span class="'+color+'">'+esc(line)+'</span>';
+      }).join("\n")+(output.length>400000?"\n… Đã rút gọn":""):"Không có thay đổi.";
+      $("git-diff").scrollTop=0;
+    }catch(e){if(version===detailVersion)text("git-diff",errorText(e));}
+  }
+  // Each lane carries a pending parent hash until its own row is reached.
+  function drawHistory(p,raw){
+    const list=$("commit-list");
+    const lanes=[];
+    const colors=["var(--blue)","var(--good)","var(--ram)","var(--accent)","var(--bad)","var(--warn)"];
+    let nextColor=0,maxLanes=1;
+    const laneFor=hash=>({hash,color:colors[nextColor++%colors.length]});
+    const x=i=>14+i*15;
+    for(const line of raw.split(/\r?\n/)){
+      const [parentText,hash,date,author,labels,...subject]=line.split("\x1f");
+      if(!hash)continue;
+      const parents=parentText.split(" ").filter(Boolean);
+      const before=lanes.slice();
+      let column=lanes.findIndex(l=>l.hash===hash);
+      if(column<0){column=lanes.length;lanes.push(laneFor(hash));}
+      const current=lanes[column];
+      lanes.splice(column,1);
+      let insert=column;
+      parents.forEach((parent,i)=>{
+        if(lanes.some(l=>l.hash===parent))return;
+        lanes.splice(insert++,0,i?laneFor(parent):{hash:parent,color:current.color});
+      });
+      maxLanes=Math.max(maxLanes,column+1,lanes.length);
+      const paths=[];
+      function edge(from,y,to,end,color){
+        const mid=(y+end)/2;
+        paths.push(`<path d="M${x(from)} ${y} C${x(from)} ${mid} ${x(to)} ${mid} ${x(to)} ${end}" stroke="${color}"/>`);
+      }
+      before.forEach((lane,i)=>{
+        if(lane===current)edge(i,0,column,18,lane.color);
+        else edge(i,0,lanes.indexOf(lane),36,lane.color);
+      });
+      for(const parent of parents){
+        const target=lanes.findIndex(l=>l.hash===parent);
+        edge(column,18,target,36,lanes[target].color);
+      }
+      const button=document.createElement("button");
+      const badges=labels.split(", ").filter(Boolean).map(label=>
+        `<b class="ref-chip${label.startsWith("HEAD")?" head-ref":""}">${esc(label)}</b>`).join("");
+      button.innerHTML=`<svg class="lanes" aria-hidden="true" fill="none" stroke-width="2">
+        ${paths.join("")}<circle cx="${x(column)}" cy="18" r="${parents.length>1?5:4}" stroke="${current.color}" fill="${parents.length>1?"var(--panel)":current.color}"/></svg>
+        <span>${badges}${esc(subject.join(" "))}</span><small>${esc(author)}</small><small>${esc(date)}</small><code>${esc(hash.slice(0,8))}</code>`;
+      button.title=[subject.join(" "),labels,author,date,hash].filter(Boolean).join(" · ");
+      button.onclick=()=>showDiff(p,"commit",hash,button);
+      list.append(button);
+    }
+    $("history-scroll").style.setProperty("--graph-width",Math.max(74,x(maxLanes))+"px");
+    if(!list.children.length)text("commit-list","Chưa có commit.");
+    filterHistory();
+  }
+  function filterHistory(){
+    const query=$("commit-search").value.trim().toLowerCase();
+    $("history-scroll").classList.toggle("searching",!!query);
+    for(const row of $("commit-list").children)row.hidden=!row.title.toLowerCase().includes(query);
+  }
+  async function loadRepository(){
+    const p=repoProject(),version=++repoVersion;
+    detailVersion++;
+    for(const id of ["ref-list","commit-list","git-diff","diff-heading"])text(id,"");
+    text("repo-status",p?"Đang đọc "+p.path:"Thêm project trong Projects để xem Git.");
+    if(!p)return;
+    try{
+      await refreshGit(p);
+      if(version!==repoVersion)return;
+      if(!p.git?.isRepo){text("repo-status","Thư mục chưa có Git · "+p.path);return;}
+      const refs=parseRefs(await gitCall(p,"branches"));
+      const raw=await gitCall(p,"history");
+      if(version!==repoVersion)return;
+      paintRefs(p,refs);
+      const g=p.git;
+      $("repo-status").innerHTML=`<strong>${icon("git")}${esc(g.branch||"HEAD")}</strong>
+        <span class="${g.dirty?"amber":"good"}">${g.dirty??"—"} thay đổi</span>
+        <span title="Ahead / Behind">↑ ${g.ahead??"—"}　↓ ${g.behind??"—"}</span>
+        <small>${esc(p.path)}</small>`;
+      drawHistory(p,raw);
+      await showDiff(p,"working");
+    }catch(e){if(version===repoVersion)text("repo-status",errorText(e));}
+  }
+  let gitBusy=false;
+  async function changeGit(p,action,value=""){
+    if(gitBusy)return toast("Git đang xử lý.");
+    gitBusy=true;p.pulling=true;p.gitOutput="Đang chạy Git…";
+    const controls=all("[data-git],#pull,#git-project");
+    controls.forEach(b=>b.disabled=true);
+    try{
+      const output=action==="pull"?await call("git_pull",{path:p.path}):await gitCall(p,action,value);
+      p.gitOutput=output.trim()||"Thành công";
+      toast(p.name+" · "+action+" thành công");
+    }catch(e){p.gitOutput=errorText(e);toast(p.gitOutput,true);}
+    finally{
+      try{
+        await gitPending.get(p.id)?.catch(()=>{});
+        await refreshGit(p);saveProjects();
+        if(page==="git"&&repoProject()===p)await loadRepository();
+      }finally{
+        gitBusy=false;p.pulling=false;controls.forEach(b=>b.disabled=false);
+        if(getCurrent())paintGit(getCurrent());
+      }
+    }
+  }
+  async function gitButton(action){
+    const p=page==="git"?repoProject():getCurrent();
+    if(!p)return toast("Chọn project trước.");
+    if(action==="view")return showPage("git");
+    if(action==="reload")return loadRepository();
+    if(action==="working"||action==="staged")return showDiff(p,action);
+    if(action==="create"||action==="choose"){
+      const input=document.createElement(action==="create"?"input":"select");
+      const refs=action==="choose"?parseRefs(await gitCall(p,"branches")).filter(r=>!r.active&&r.kind!=="tags"):[];
+      if(action==="choose"){
+        if(!refs.length)return toast("Chưa có nhánh khác. Hãy Fetch trước.");
+        refs.forEach((r,i)=>input.add(new Option((r.kind==="remotes"?"Remote · ":"")+r.name,i)));
+      }else input.placeholder="feature/ten-nhanh";
+      const label=action==="create"?"Tạo và chuyển sang nhánh mới":"Chuyển nhánh";
+      input.setAttribute("aria-label",label);
+      if(await ask(label+" · "+p.name,input,[["cancel","Hủy"],["ok","Xác nhận",true]])!=="ok")return;
+      const ref=refs[input.value],value=ref?.name??input.value.trim();
+      if(!value)return toast("Cần nhập tên nhánh.",true);
+      return changeGit(p,ref?(ref.kind==="heads"?"switch":"track"):"create",value);
+    }
+    return changeGit(p,action);
+  }
+  all("[data-git]").forEach(b=>b.onclick=act(()=>gitButton(b.dataset.git)));
+  click("pull",()=>gitButton("pull"));
+
 
   function paintDoctor(){
     const list=[...tools.values()], missing=list.filter(t=>!t.version).length;
@@ -773,22 +1362,23 @@
   }
   async function start(p,fromRestart=false){
     if(!p||projects.get(p.id)!==p||busy(p)||p.commandBusy||p.stopToken)return;
+    p.startTime=Date.now();p.waitForPort=false;
     p.commandBusy=true;p.st="starting";p.code=null;p.met=blankMetric();
     const gen=++p.gen;stateChanged();
     try{
-      const args={id:p.id,path:p.path,runCommand:p.runCommand};
+      const args={id:p.id,path:p.path,runCommand:p.runCommand,port:p.override};
       let r;
       try{r=await call("start_project",args);}
       catch(e){
-        // Backend 2A phát project-exit trước khi xóa id khỏi running.
         // Chỉ thử lại lỗi trùng id đã biết, sau một exit được xác nhận.
         if(!fromRestart||!errorText(e).includes("đang chạy rồi")||p.gen!==gen)throw e;
         await sleep(140);r=await call("start_project",args);
       }
       // Process cực ngắn có thể exit trước khi Promise start resolve.
       if(p.gen===gen){
-        p.st="running";p.met={...blankMetric(),pid:r.pid,uptimeSec:0};
-        toast(`${p.name}: đã chạy · PID ${r.pid}`);
+        p.waitForPort=r.waitForPort??!!portOf(p);
+        p.requestedPort=args.port;
+        p.met={...blankMetric(),pid:r.pid,uptimeSec:0};
       }
     }catch(e){
       if(p.gen===gen){p.st="stopped";p.met=blankMetric();}
@@ -798,7 +1388,7 @@
   function onExit(z){
     const p=projects.get(z?.id);if(!p)return;
     const intentional=!!p.stopToken;
-    p.gen++;p.stopToken=null;p.code=z.code;p.st=intentional||z.code===0?"stopped":"crashed";
+    p.ports=[];p.gen++;p.stopToken=null;p.code=z.code;p.st=intentional||z.code===0?"stopped":"crashed";
     p.met=blankMetric();
     for(const done of [...p.waiters])done(true);
     if(p.st==="crashed")toast(`${p.name}: process bị crash (exit code ${z.code}).`,true);
@@ -816,7 +1406,7 @@
     return {promise,cancel:()=>finish(false)};
   }
   async function stop(p){
-    if(p.st!=="running"||p.commandBusy||p.stopToken)return false;
+    if(p.external||!busy(p)||p.commandBusy||p.stopToken)return false;
     const token={};p.stopToken=token;
     // Đăng ký waiter trước invoke để không mất event nếu process thoát ngay.
     const w=exitWaiter(p,4000);stateChanged();
@@ -836,23 +1426,46 @@
       return true;
     }finally{w.cancel();if(p.stopToken===token)p.stopToken=null;stateChanged();}
   }
-  async function stopMany(list,allButton=false){
-    const ps=list.filter(p=>p.st==="running"&&!p.commandBusy&&!p.stopToken);
-    if(!ps.length)return toast("Không có process đủ điều kiện dừng.");
-    if(allButton||ps.length>=2){
-      if(await ask(`Dừng ${ps.length} process?`,ps.map(p=>p.name).join("\n")+
-        "\n\nDừng cả cây process của từng project. Log hiện tại được giữ lại.",
-        [["cancel","Hủy"],["yes",`Dừng ${ps.length} process`,true]])!=="yes")return;
+  async function stopMany(list){
+    const targets=list.filter(p=>busy(p)&&!p.commandBusy&&!p.stopToken)
+      .map(p=>({p,pid:p.met.pid,startedAt:p.startedAt,external:p.external,gen:p.gen}));
+    if(!targets.length)return toast("Không có process đủ điều kiện dừng.");
+    const outside=targets.some(t=>t.external);
+    if(outside||targets.length>1){
+      const details=targets.map(({p,pid,external})=>p.name+(external?
+        " · phiên ngoài · PID "+pid+" · port "+p.ports.join(", "):"")).join("\n");
+      if(await ask("Dừng "+targets.length+" project?",details+(outside?
+        "\n\nPhiên ngoài sẽ bị buộc dừng theo PID. Thao tác đang xử lý có thể bị mất.":""),
+        [["cancel","Hủy"],["yes","Dừng",true]])!=="yes")return;
     }
-    await pool(ps,3,async p=>{try{await stop(p);}catch(e){toast(errorText(e),true);}});
+    await pool(targets,3,async ({p,pid,startedAt,external,gen})=>{
+      try{
+        if(projects.get(p.id)!==p||p.gen!==gen||p.external!==external||p.met.pid!==pid||
+           p.stopToken||p.commandBusy||!busy(p)||(external&&p.startedAt!==startedAt))
+          throw Error(p.name+": phiên đã thay đổi, vui lòng kiểm tra lại.");
+        if(!external)return await stop(p);
+        p.stopToken={};p.gen++;stateChanged();
+        try{
+          await call("stop_external",{id:p.id,pid,startedAt});
+          p.st="stopped";p.met=blankMetric();p.external=false;p.ports=[];
+          toast(p.name+": đã dừng PID "+pid);
+        }finally{p.gen++;p.stopToken=null;stateChanged();schedulePoll(0);}
+      }catch(e){toast(errorText(e),true);}
+    });
   }
   async function restart(p){
-    if(!p||p.commandBusy||p.stopToken||p.st==="starting")return;
-    const wasRunning=p.st==="running";
+    if(!p||p.external||p.commandBusy||p.stopToken)return;
+    const wasRunning=busy(p);
     if(wasRunning && !await stop(p))return;
     if(!busy(p))await launchBatch([p],wasRunning);
   }
-  const selectedOrAll=()=>selected.size?[...selected].map(id=>projects.get(id)).filter(Boolean):[...projects.values()];
+  function groupProjects(){
+    const group=$("group-filter").value;
+    return [...projects.values()].filter(p=>!group||group===(p.group?"g:"+p.group:"-"));
+  }
+  function selectedProjects(){
+    return groupProjects().filter(p=>selected.has(p.id));
+  }
   async function launchBatch(list,fromRestart=false){
     if(batchBusy)return toast("Một yêu cầu Run đang được xử lý.");
     const ps=list.filter(p=>!busy(p)&&!p.commandBusy&&!p.stopToken);
@@ -862,7 +1475,7 @@
       try{await start(p,fromRestart);}catch(e){toast(`${p.name}: ${errorText(e)}`,true);}
     });
     try{
-      await checkTools();
+      if(!toolsKnown) await checkTools();
       const ready=ps.filter(p=>!lacks(p)),blocked=ps.filter(lacks);
       const runningReady=runList(ready);
       try{
@@ -886,10 +1499,8 @@
       }finally{await runningReady;}
     }finally{batchBusy=false;paintTable();}
   }
-  click("run-all",()=>launchBatch(selectedOrAll()));
-  click("run-group",()=>launchBatch(selectedOrAll()));
-  click("stop-all",()=>stopMany([...projects.values()],true));
-  click("stop-group",()=>stopMany(selectedOrAll()));
+  click("run-group",()=>launchBatch(selectedProjects()));
+  click("stop-group",()=>stopMany(selectedProjects()));
   click("inspect-restart",()=>restart(getCurrent()));
 
   function projectOptions(){
@@ -918,13 +1529,15 @@
     currentTerm=terms.has(id)?id:(terms.keys().next().value||"");
     for(const t of terms.values())t.host.hidden=t.id!==currentTerm;
     paintTermTabs();
+    const active=$("term-tabs").querySelector(".active");
+    if(active)active.scrollIntoView({block:"nearest",inline:"nearest"});
     const t=terms.get(currentTerm);
-    if(t&&page==="terminal")requestAnimationFrame(()=>{if(!t.dead){queueFit(t);t.term.focus();}});
+    if(t&&page==="projects"&&tab==="terminal")requestAnimationFrame(()=>{if(!t.dead){queueFit(t);t.term.focus();}});
   }
   // Đo lưới hiện tại của xterm khi nó nhìn thấy được. Không dùng _core
   // hoặc FitAddon; có phép đo font DOM dự phòng nếu bản vendor đổi markup.
   function fitLocal(t){
-    if(t.dead||t.host.hidden||page!=="terminal"||!t.host.clientWidth)return null;
+    if(t.dead||t.host.hidden||page!=="projects"||!t.host.clientWidth)return null;
     const screen=t.host.querySelector(".xterm-screen");
     const rect=screen?.getBoundingClientRect();
     let w=rect?.width/t.term.cols,h=rect?.height/t.term.rows;
@@ -958,7 +1571,7 @@
   function queueFit(t){
     clearTimeout(t.fitTimer);
     t.fitTimer=setTimeout(()=>{
-      if(t.dead||t.exited)return;
+      if(t.dead||t.exited||t.closing)return;
       const s=fitLocal(t);if(s){t.desired=s;void syncSize(t);}
     },60);
   }
@@ -970,13 +1583,27 @@
   }
   function terminalExit(id){
     const t=terms.get(id);if(!t||t.exited)return;
+    if(t.closing){disposeTerm(t);return;}
     t.exited=true;t.ready=false;t.term.options.disableStdin=true;
     t.term.write("\r\n[WorkSpace] Shell đã thoát.\r\n");paintTermTabs();
+  }
+  async function terminalClipboard(t,copy){
+    if(!t||t.dead)return toast("Mở một phiên terminal trước.");
+    if(copy){
+      const selection=t.term.getSelection();
+      if(!selection)return toast("Chọn nội dung cần copy.");
+      await navigator.clipboard.writeText(selection);
+    }else{
+      const data=await navigator.clipboard.readText();
+      if(t.dead||t.exited||!t.ready||t.id!==currentTerm)return;
+      t.term.paste(data);
+    }
+    t.term.focus();
   }
   async function openTerminal(p,shell){
     if(!p)throw Error("Chọn project trước khi mở terminal.");
     if(typeof window.Terminal!=="function")throw Error("Không nạp được global Terminal. Kiểm tra ui/vendor/xterm.js.");
-    showPage("terminal");$("term-project").value=p.id;$("term-shell").value=shell;
+    $("term-project").value=p.id;$("term-shell").value=shell;
     const id=globalThis.crypto?.randomUUID?.()||`term-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const host=document.createElement("div");host.className="term-host";
     $("term-area").append(host);
@@ -987,6 +1614,17 @@
     terms.set(id,t);
     try{
       selectTerm(id);term.open(host);
+      term.attachCustomKeyEventHandler(e=>{
+        const key=e.key.toLowerCase();
+        const copy=e.ctrlKey&&key==="c"&&(e.shiftKey||term.hasSelection());
+        const paste=e.ctrlKey&&key==="v";
+        if(!copy&&!paste)return true;
+        // Let Chromium deliver Ctrl+V through xterm's native paste listener.
+        if(paste&&!e.shiftKey)return false;
+        e.preventDefault();
+        if(e.type==="keydown"&&!e.repeat)void act(()=>terminalClipboard(t,copy))();
+        return false;
+      });
       t.dataSub=term.onData(data=>{
         // Giữ nguyên thứ tự phím/paste; không để nhiều invoke ghi PTY đua nhau.
         t.writes=t.writes.then(async()=>{
@@ -999,7 +1637,7 @@
       t.ready=!t.exited;t.sent=`${initial.cols}:${initial.rows}`;
       term.options.disableStdin=t.exited;
       t.observer=new ResizeObserver(()=>queueFit(t));t.observer.observe(host);queueFit(t);
-      paintTermTabs();if(currentTerm===id&&page==="terminal")term.focus();
+      paintTermTabs();if(currentTerm===id&&page==="projects")term.focus();
     }catch(e){disposeTerm(t);throw e;}
   }
   async function closeTerminal(id){
@@ -1010,7 +1648,7 @@
       if(!t.exited)await call("term_close",{id});
       disposeTerm(t);
     }catch(e){
-      if(t.exited)disposeTerm(t);else throw e;
+      if(t.dead||t.exited)disposeTerm(t);else throw e;
     }finally{t.closing=false;}
   }
   $("term-tabs").onclick=act(e=>{
@@ -1019,7 +1657,7 @@
     const b=e.target.closest("[data-term]");if(b)selectTerm(b.dataset.term);
   });
   click("new-term",()=>openTerminal(projects.get($("term-project").value),$("term-shell").value));
-  click("inspect-term",()=>openTerminal(getCurrent(),prefs.shell));
+
 
   function paintSettings(){
     $("themes").innerHTML=themeDefs.map(([id,label,...colors])=>`<button class="theme-button" data-theme-id="${id}"
@@ -1072,9 +1710,23 @@
       }
     }else{
       const saved=readLocal(KEY_PROJ,[]);
-      if(Array.isArray(saved))saved.forEach(addProject);
+      if(Array.isArray(saved)){
+        const valid=saved.map(normalize).filter(Boolean);
+        const dotnet=valid.filter(p=>p.stack==="dotnet"&&p.runCommand.startsWith("dotnet run --project "));
+        let repairs={};
+        if(dotnet.length){
+          try{repairs=await tauri.core.invoke("repair_dotnet",{saved:dotnet});}
+          catch(e){toast("Không kiểm tra được cấu hình .NET: "+errorText(e),true);}
+        }
+        for(const p of valid){
+          const fixed=repairs[p.id];
+          if(fixed&&fixed.id!==p.id&&valid.some(other=>other.id===fixed.id))continue;
+          addProject(fixed?{...p,...fixed}:p);
+        }
+        if(Object.keys(repairs).length&&valid.length===saved.length)saveProjects();
+      }
     }
-    projectOptions();paintTable();paintInspector(true);paintDoctor();paintSettings();
+    groupOptions();projectOptions();paintTable();paintInspector(true);paintDoctor();paintSettings();
     if(!demo){
       try{
         if(typeof tauri?.core?.invoke!=="function"||typeof tauri?.event?.listen!=="function")
@@ -1094,13 +1746,18 @@
       }
     }
     void act(async()=>{
-      const info=await call("app_info");text("version",`WorkSpace ${info.version}`);text("platform",info.os);
+      const info=await call("app_info");text("version",`(${info.version.split(" ")[0]})`);text("platform",info.os);
     })();
-    void act(checkTools)();void refreshGitList([...projects.values()]);schedulePoll(0);
+    schedulePoll(0);
+    setTimeout(()=>void act(async()=>{
+      if(!disposed&&!toolsKnown)await checkTools();
+      await checkBranches();
+    })(),800);
+    window.addEventListener("focus",act(checkBranches));
   }
   window.addEventListener("pagehide",e=>{
     if(e.persisted)return;
-    disposed=true;clearTimeout(pollTimer);clearTimeout(logTimer);
+    disposed=true;clearTimeout(startTimer);clearTimeout(pollTimer);clearTimeout(logTimer);
     for(const off of releases.splice(0)){try{off();}catch{}}
     // Không dựa vào invoke bất đồng bộ trong unload để bảo đảm kill process.
     for(const t of terms.values()){t.observer?.disconnect();clearTimeout(t.fitTimer);}

@@ -30,3 +30,8 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+
+# Local builds and handover notes
+/*.exe
+/WorkSpace-HANDOVER.md
+/WorkSpace-TONG-HOP.md

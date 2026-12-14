@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace</title>
+  <title>WorkSpace (0.1.0)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
   <script defer src="vendor/xterm.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="notes.js"></script>
 </head>
 <body>
   <div id="layout">
     <aside id="sidebar" aria-label="Điều hướng">
       <div class="brand">
         <img src="logo.png" width="32" height="32" alt="">
-        <strong>WorkSpace</strong>
+        <strong>WorkSpace <small id="version">(0.1.0)</small></strong>
       </div>
       <div class="side-caption">KHÔNG GIAN LÀM VIỆC</div>
       <nav id="nav"></nav>
@@ -32,7 +33,27 @@
     <main>
       <header class="topbar">
         <div class="crumb"><span>Máy cục bộ</span><span>/</span><strong id="crumb">Projects</strong></div>
-        <span class="stamp" id="version">WorkSpace</span>
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label"><span data-icon="pulse"></span>Đang chạy</div>
+            <strong id="running-total">0 / 0</strong><small>project được quản lý</small>
+          </div>
+          <div class="stat">
+            <div class="stat-label"><span data-icon="cpu"></span>CPU</div>
+            <div class="stat-value"><strong id="cpu-total">—</strong><span id="cpu-trend" class="mini"></span></div>
+            <small>cộng theo cây process</small>
+          </div>
+          <div class="stat">
+            <div class="stat-label"><span data-icon="ram"></span>RAM</div>
+            <div class="stat-value"><strong id="ram-total">—</strong><span id="ram-trend" class="mini"></span></div>
+            <small>không tính giao diện WorkSpace</small>
+          </div>
+          <button class="stat" id="attention" title="Lọc project cần xử lý">
+            <span class="stat-label"><span data-icon="warn"></span>Cần xử lý</span>
+            <strong id="attention-total">0</strong><small id="attention-note">Crash hoặc thiếu công cụ</small>
+          </button>
+        </div>
+        <div class="actions"><button id="note-corner" title="Ghi chú nhanh">Ghi chú</button></div>
       </header>
       <div id="preview-banner" class="banner" hidden>Bản xem giao diện — mở trong app WorkSpace để chạy thật</div>
       <div id="bridge-error" class="banner danger-text" role="alert" hidden></div>
@@ -47,44 +68,23 @@
           <div class="actions">
             <button id="pick"><span data-icon="folder"></span>Chọn thư mục</button>
             <button id="rescan" title="Quét lại thư mục hiện tại" aria-label="Quét lại"><span data-icon="scan"></span></button>
-            <button id="run-all" class="primary"><span data-icon="play"></span>Run All</button>
-            <button id="stop-all"><span data-icon="stop"></span>Stop All</button>
           </div>
         </header>
 
-        <div class="stats">
-          <div class="stat">
-            <div class="stat-label"><span data-icon="pulse"></span>Đang chạy</div>
-            <strong id="running-total">0 / 0</strong><small>project được quản lý</small>
-          </div>
-          <div class="stat">
-            <div class="stat-label"><span data-icon="cpu"></span>CPU tổng</div>
-            <div class="stat-value"><strong id="cpu-total">—</strong><span id="cpu-trend" class="mini"></span></div>
-            <small>cộng theo cây process</small>
-          </div>
-          <div class="stat">
-            <div class="stat-label"><span data-icon="ram"></span>RAM tổng</div>
-            <div class="stat-value"><strong id="ram-total">—</strong><span id="ram-trend" class="mini"></span></div>
-            <small>không tính giao diện WorkSpace</small>
-          </div>
-          <button class="stat" id="attention" title="Lọc project cần xử lý">
-            <span class="stat-label"><span data-icon="warn"></span>Cần xử lý</span>
-            <strong id="attention-total">0</strong><small id="attention-note">Crash hoặc thiếu công cụ</small>
-          </button>
-        </div>
-
-        <section class="panel">
+        <section class="panel" id="projects-panel">
           <div class="panel-head">
             <div class="inline"><h2>Projects</h2><span class="count" id="visible-count">0</span></div>
             <div class="actions">
               <label class="search"><span data-icon="search"></span>
-                <input id="project-search" type="search" placeholder="Tên, stack, branch…" aria-label="Tìm project">
+                <input id="project-search" type="search" placeholder="Tên, nhóm, branch…" aria-label="Tìm project">
                 <kbd>/</kbd>
               </label>
+              <select id="group-filter" aria-label="Lọc nhóm"></select>
+              <button id="manage-groups">Nhóm</button>
               <select id="project-filter" aria-label="Lọc trạng thái">
                 <option value="all">Mọi trạng thái</option>
                 <option value="running">Running</option>
-                <option value="starting">Starting</option>
+                <option value="starting">Đang khởi động</option>
                 <option value="stopped">Stopped</option>
                 <option value="crashed">Crashed</option>
                 <option value="attention">Cần xử lý</option>
@@ -93,8 +93,10 @@
           </div>
           <div id="bulk" class="bulk" hidden>
             <b id="selected-count"></b>
+            <button id="assign-group">Gán nhóm</button>
             <button id="run-group"><span data-icon="play"></span>Run nhóm</button>
             <button id="stop-group"><span data-icon="stop"></span>Stop nhóm</button>
+            <button id="remove-selected" class="danger-text"><span data-icon="trash"></span>Gỡ đã chọn</button>
             <button id="clear-selection">Bỏ chọn</button>
           </div>
           <div class="table-scroll" id="table-wrap">
@@ -108,7 +110,7 @@
             </table>
           </div>
           <div id="empty-projects" class="empty" hidden></div>
-          <div class="panel-foot"><span>Chọn một hàng để mở inspector bên dưới.</span><span>¹ Port dự kiến, chưa xác minh đang lắng nghe.</span></div>
+          <div class="panel-foot"><span>Nhấp chuột phải vào project để mở tác vụ.</span><span>¹ Xanh là cổng TCP đang lắng nghe. Cổng mờ là dự kiến.</span></div>
         </section>
 
         <section class="panel" id="inspector" hidden>
@@ -116,12 +118,14 @@
             <div><div class="eyebrow">PROJECT INSPECTOR</div><div class="inline"><h2 id="inspect-name"></h2><span id="inspect-status"></span></div></div>
             <div class="actions">
               <button id="inspect-restart"><span data-icon="restart"></span>Restart</button>
-              <button id="inspect-term"><span data-icon="terminal"></span>Terminal</button>
+              <button id="quick-open" hidden></button>
+              <button id="expand" aria-label="Phóng to Inspector" title="Phóng to Inspector">⤢</button>
             </div>
           </div>
           <div class="tabs" aria-label="Chi tiết project">
             <button data-tab="logs"><span data-icon="logs"></span>Logs</button>
             <button data-tab="process"><span data-icon="pulse"></span>Process</button>
+            <button data-tab="terminal"><span data-icon="terminal"></span>Terminal</button>
             <button data-tab="git"><span data-icon="git"></span>Git</button>
           </div>
 
@@ -147,9 +151,22 @@
               <div><b>RAM (MB)</b><div id="process-ram"></div></div>
             </div>
             <div class="eyebrow">THƯ MỤC PROJECT</div><div id="process-path" class="path"></div>
+            <form id="links-form">
+              <label for="routes">Mở nhanh · mỗi dòng một đường dẫn trên localhost</label>
+              <div class="command-line"><textarea id="routes" rows="2" placeholder="/swagger"></textarea>
+              <button>Lưu</button><button type="button" id="undo-links" hidden>Hoàn tác</button><button type="button" id="reset-links">Reset</button></div>
+              <small id="detected"></small><div id="local-links" class="actions"></div>
+            </form>
+            <form id="port-form" class="actions">
+              <label for="run-port">Port chạy</label>
+              <input id="run-port" type="number" min="1" max="65535" placeholder="Tự động">
+              <button>Lưu port</button>
+              <button id="apply-port" class="primary" hidden>Lưu và chạy lại</button>
+              <small>Để trống để dùng cấu hình gốc. Lệnh tùy chỉnh cần đọc biến PORT.</small>
+            </form>
             <form id="command-form">
               <label for="run-command">Lệnh chạy</label>
-              <div class="command-line"><input id="run-command" autocomplete="off" spellcheck="false" required><button>Lưu lệnh</button></div>
+              <div class="command-line"><input id="run-command" autocomplete="off" spellcheck="false" required><button>Lưu lệnh</button><button type="button" id="undo-command" hidden>Hoàn tác</button><button type="button" id="reset-command">Reset lệnh</button></div>
               <small>Lệnh chạy bằng quyền tài khoản hiện tại. Chỉ chạy project và lệnh bạn tin cậy.</small>
             </form>
             <div class="actions">
@@ -160,23 +177,21 @@
           </div>
 
           <div id="inspect-git" class="pad" hidden>
-            <div class="panel-head inner-head"><h3>Working tree</h3>
+            <div class="panel-head inner-head"><h3>Git</h3>
               <div class="actions">
                 <button id="refresh-git" title="Làm mới Git"><span data-icon="restart"></span>Làm mới</button>
+                <button data-git="fetch">Fetch</button>
+                <button data-git="create">+ Nhánh</button>
+                <button data-git="choose">Chuyển nhánh</button>
+                <button data-git="view">Lịch sử</button>
                 <button id="pull"><span data-icon="down"></span>Pull --ff-only</button>
               </div>
             </div>
-            <div id="git-values" class="facts"></div>
+            <div id="git-values" aria-live="polite"></div>
             <pre id="git-output" class="output" hidden></pre>
           </div>
-        </section>
-      </section>
-
-      <section id="page-terminal" class="page" hidden>
-        <header class="page-head"><div><div class="eyebrow accent">CONSOLE / 02</div><h1>Terminal</h1>
-          <p>Mỗi tab giữ riêng thư mục, shell và lịch sử cuộn.</p></div></header>
-        <section class="panel">
-          <div class="panel-head"><h2>Phiên terminal</h2>
+          <div id="inspect-terminal" hidden>
+          <div class="panel-head">
             <div class="actions">
               <select id="term-project" aria-label="Project cho tab mới"></select>
               <select id="term-shell" aria-label="Shell cho tab mới"></select>
@@ -186,9 +201,37 @@
           <div id="term-tabs" class="tabs terminal-tabs"></div>
           <div id="term-area"><div id="empty-term" class="empty">Chọn project và shell, rồi bấm “Tab mới”.</div></div>
           <div class="panel-foot"><span id="term-status">Chưa mở terminal</span></div>
+          </div>
         </section>
       </section>
 
+      <section id="page-git" class="page" hidden>
+        <header class="page-head">
+          <div class="inline"><h2>Git</h2><select id="git-project" aria-label="Kho Git"></select></div>
+          <div class="actions">
+            <button data-git="reload"><span data-icon="restart"></span>Làm mới</button><button data-git="fetch"><span data-icon="down"></span>Fetch</button>
+            <button data-git="pull">Pull --ff-only</button><button class="primary" data-git="create">+ Nhánh</button>
+          </div>
+        </header>
+        <div id="repo-status" role="status"></div>
+        <div class="repository">
+          <aside class="refs">
+            <input type="search" id="ref-search" placeholder="Tìm nhánh, tag…" aria-label="Tìm nhánh hoặc tag">
+            <div id="ref-list"></div>
+          </aside>
+          <div class="history">
+            <div class="toolbar">
+              <button data-git="working">Thay đổi</button><button data-git="staged">Đã stage</button>
+              <input id="commit-search" type="search" placeholder="Tìm commit, tác giả, mã…" aria-label="Tìm commit">
+            </div>
+            <div id="history-scroll">
+              <div class="commit-head"><span>Graph</span><span>Commit</span><span>Tác giả</span><span>Ngày</span><span>Hash</span></div>
+              <div id="commit-list"></div>
+            </div>
+            <div id="diff-heading"></div><pre id="git-diff" tabindex="0"></pre>
+          </div>
+        </div>
+      </section>
       <section id="page-doctor" class="page" hidden>
         <header class="page-head"><div><div class="eyebrow accent">ENVIRONMENT / 03</div><h1>Environment Doctor</h1>
           <p>Kiểm tra công cụ trước khi chạy. Không tự cài nếu chưa được phép.</p></div>
@@ -218,10 +261,29 @@
       <footer class="statusbar"><span><i class="dot good"></i> <span id="session-label">Phiên cục bộ</span></span><span id="sample-label"></span></footer>
     </main>
   </div>
+  <aside id="notes" hidden aria-label="Ghi chú nhanh">
+    <div class="actions">
+      <select id="note-list" aria-label="Chọn ghi chú"></select>
+      <button id="note-new" title="Ghi chú mới">+</button><button id="note-pin" title="Ghim trên màn hình" aria-label="Ghim trên màn hình"><svg class="icon" viewBox="0 0 24 24"><path d="m14 3 7 7-3 1-4 4-1 5-9-9 5-1 4-4zM9 15l-6 6"/></svg></button>
+      <button id="note-help" title="Phím tắt">?</button><button id="note-close" aria-label="Đóng">×</button>
+    </div>
+    <input id="note-title" placeholder="Tiêu đề" aria-label="Tiêu đề ghi chú">
+    <div class="actions" id="note-tools">
+      <button data-format="bold" title="In đậm (Ctrl+B)"><b>B</b></button>
+      <button data-format="italic" title="In nghiêng (Ctrl+I)"><i>I</i></button>
+      <button data-format="bullet" title="Danh sách (Ctrl+Shift+L)">• Danh sách</button>
+      <button data-format="task" title="Việc cần làm (Ctrl+Shift+Enter)">☐ Việc</button>
+    </div>
+    <div class="inline"><label for="note-date">Ngày ghi chú</label><input id="note-date" type="date" aria-label="Ngày ghi chú" title="Ngày ghi chú"></div>
+    <div id="note-shortcuts" hidden>Ctrl+B / I · Đậm / Nghiêng<br>Ctrl+Shift+L · Danh sách<br>Ctrl+Shift+Enter · Checkbox<br>Ctrl+Z / Y · Hoàn tác / Làm lại<br>Ctrl+S · Lưu ngay<br>Ctrl+Alt+N · Mở / đóng ghi chú<br>Esc · Đóng</div>
+    <div id="note-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Nội dung"></div>
+    <div class="inline"><small id="note-saved"></small><button id="note-delete">Xóa</button></div>
+  </aside>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><div class="eyebrow accent">WORKSPACE</div><h2 id="dialog-title"></h2></div>
     <div id="dialog-body"></div><div id="dialog-actions" class="actions"></div>
   </dialog>
+  <div id="project-menu" role="menu" aria-label="Tác vụ project" tabindex="-1" hidden></div>
   <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>
