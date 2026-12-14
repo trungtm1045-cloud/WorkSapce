@@ -1,5 +1,7 @@
 WorkSpace
 
+[Tổng hợp tiến độ, hướng dẫn sử dụng và kết quả kiểm thử ngày 14/12/2026](./WorkSpace-TONG-HOP.md)
+
 WorkSpace (identifier com.modozu.workspace) là ứng dụng desktop Windows-first đóng vai trò bảng điều khiển chạy code: quét một thư mục gốc để nhận diện nhiều project (.NET, Go, Rust, React/Vite, Next.js, Node.js), chạy/dừng nhiều project cùng lúc mà không cần mở IDE, theo dõi CPU/RAM/port/uptime từng process, xem log realtime, kiểm tra Git cơ bản, mở terminal tích hợp và tự kiểm tra/cài toolchain còn thiếu (có hỏi quyền).
 
 Version hiện tại: 0.1.0 (MVP)
