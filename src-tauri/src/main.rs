@@ -108,6 +108,7 @@ struct PtySession {
 }
 
 struct AppState {
+    databases: HashMap<String, database::Profile>,
     sys: System,
     running: HashMap<String, RunningProc>,
     external: HashMap<String, (u32, i64, String)>,
@@ -118,6 +119,7 @@ impl AppState {
     fn new() -> Self {
         Self {
             sys: System::new(),
+            databases: HashMap::new(),
             running: HashMap::new(),
             external: HashMap::new(),
             ptys: HashMap::new(),
@@ -658,6 +660,41 @@ fn detect_stack(dir: &Path) -> Option<(String, String, String)> {
     None
 }
 
+fn has_go_main(dir: &Path) -> bool {
+    fs::read_dir(dir).into_iter().flatten().flatten().any(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        name.ends_with(".go") && !name.ends_with("_test.go")
+            && !name.starts_with(['_', '.'])
+            && entry.file_type().is_ok_and(|t| t.is_file())
+            && fs::read_to_string(entry.path()).is_ok_and(|src| {
+                src.lines().any(|line| {
+                    let mut words = line.trim_start_matches('\u{feff}').split_whitespace();
+                    words.next() == Some("package") && words.next() == Some("main")
+                })
+            })
+    })
+}
+
+fn go_command(dir: &Path) -> String {
+    if has_go_main(dir) {
+        return "go run .".into();
+    }
+    let cmd = dir.join("cmd");
+    if has_go_main(&cmd) {
+        return "go run ./cmd".into();
+    }
+    let mut targets = fs::read_dir(cmd).into_iter().flatten().flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !e.path().join("go.mod").exists())
+        .filter(|e| has_go_main(&e.path()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| name.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(&c)));
+    match (targets.next(), targets.next()) {
+        (Some(name), None) => format!("go run ./cmd/{name}"),
+        _ => "go run .".into(),
+    }
+}
+
 fn run_command_for(dir: &Path, stack: &str) -> String {
     match stack {
         "dotnet" => {
@@ -667,7 +704,7 @@ fn run_command_for(dir: &Path, stack: &str) -> String {
             let relative = file.strip_prefix(dir).unwrap_or(&file);
             format!("dotnet run --project \"{}\"", relative.display())
         }
-        "go" => "go run .".into(),
+        "go" => go_command(dir),
         "rust" => "cargo run".into(),
         // node / react / next: ưu tiên `npm run dev` nếu khai báo script dev.
         _ => {
@@ -969,6 +1006,9 @@ fn start_project(
     }
 
     let mut cmd = launch_command(&dir, &run_command, port)?;
+    if let Some(profile) = st.databases.get(&path) {
+        profile.configure(&mut cmd)?;
+    }
     let wait_for_port = port.is_some() || expects_listener(cmd.get_current_dir().unwrap_or(&dir), &run_command);
     if cmd.get_current_dir().is_none() {
         cmd.current_dir(&dir);
@@ -1084,6 +1124,22 @@ fn port_available(port: u16) -> bool {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn go_entry_points() {
+        let root = std::env::temp_dir().join(format!("ws-go-{}", std::process::id()));
+        fs::create_dir_all(root.join("cmd/api")).unwrap();
+        fs::write(root.join("main_test.go"), "package main").unwrap();
+        fs::write(root.join("cmd/api/main.go"), "// API\npackage main\n").unwrap();
+        assert_eq!(run_command_for(&root, "go"), "go run ./cmd/api");
+        fs::write(root.join("server.go"), "package main").unwrap();
+        assert_eq!(go_command(&root), "go run .");
+        fs::remove_file(root.join("server.go")).unwrap();
+        fs::create_dir(root.join("cmd/worker")).unwrap();
+        fs::write(root.join("cmd/worker/main.go"), "package main").unwrap();
+        assert_eq!(go_command(&root), "go run .");
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn resolve_saved_solution_entry() {
@@ -2130,10 +2186,15 @@ fn note_window(app: AppHandle, id: String, open: bool) -> Result<(), String> {
     Ok(())
 }
 
+mod database;
+
 fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(AppState::new()))
+        .manage(database::Pool::default())
         .invoke_handler(tauri::generate_handler![
+            database::db_action,
+            database::db_binding,
             note_window,
             pick_folder,
             scan_root,

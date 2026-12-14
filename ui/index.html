@@ -8,7 +8,10 @@
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="explorer.css">
   <script defer src="vendor/xterm.js"></script>
+  <script defer src="vendor/sql-editor.js"></script>
+  <script defer src="explorer.js"></script>
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
 </head>
@@ -230,6 +233,83 @@
             </div>
             <div id="diff-heading"></div><pre id="git-diff" tabindex="0"></pre>
           </div>
+        </div>
+      </section>
+      <section id="page-database" class="page" hidden>
+        <header class="page-head"><div><div class="eyebrow accent">DATA SOURCES</div><h1>Database</h1></div>
+          <div class="actions"><button id="db-browse" class="primary" hidden>Mở dữ liệu</button><select id="db-project" aria-label="Project backend"></select>
+          <button id="db-scan"><span data-icon="scan"></span>Quét cấu hình</button></div>
+        </header>
+        <div id="explorer" hidden>
+          <section class="panel objects">
+            <div class="ex-bar"><strong id="ex-heading">Database Explorer</strong><button id="ex-refresh" title="Đọc lại danh sách và cột" aria-label="Làm mới">↻</button></div>
+            <form id="ex-filter"><input id="ex-search" type="search" aria-label="Tìm bảng hoặc key"><button id="ex-find">Tìm</button></form>
+            <div id="ex-items"></div>
+            <div class="ex-bar"><small id="ex-total"></small><button id="ex-more" hidden>Tải thêm</button></div>
+          </section>
+          <section class="panel ex-main">
+            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-back">Kết nối</button></div>
+            <div id="ex-tabs"><div id="ex-strip" role="group" aria-label="Các tab đang mở"></div><button id="ex-new" title="Mở tab truy vấn mới (Ctrl+Alt+Q)">＋ SQL</button></div>
+            <div id="ex-editor" hidden>
+              <div class="ex-bar"><button id="ex-run" class="primary" title="Chạy phần chọn hoặc toàn bộ SQL (Ctrl+Enter)">▶ Chạy SQL</button><small id="ex-scope">Ctrl + Enter · Toàn bộ SQL</small><small id="ex-suggest">Ctrl + Space · Gợi ý</small><button id="ex-snippets">Lệnh tắt</button></div>
+              <div id="ex-sql"></div>
+              <div id="ex-divider" role="separator" tabindex="0" aria-label="Chiều cao trình soạn SQL" title="Kéo để thay đổi chiều cao"></div>
+            </div>
+            <div class="ex-bar"><strong id="ex-title"></strong><select id="ex-set" aria-label="Bộ kết quả" hidden></select><button id="ex-reload">Tải lại</button></div>
+            <div id="ex-grid" tabindex="0"></div>
+            <div class="ex-bar ex-bottom">
+              <span id="ex-status" role="status"></span>
+              <div class="actions"><select id="ex-size" aria-label="Số dòng mỗi trang"><option>25</option><option selected>50</option><option>100</option><option>200</option></select>
+              <button id="ex-prev">‹ Trước</button><button id="ex-next">Sau ›</button></div>
+            </div>
+          </section>
+        </div>
+        <dialog id="sn-dialog">
+          <form id="sn-form">
+            <div class="ex-bar"><h2 id="sn-title">Lệnh tắt SQL</h2><button type="button" id="sn-close">Đóng</button></div>
+            <div class="sn-body">
+              <div><input id="sn-filter" placeholder="Tìm lệnh…" type="search" aria-label="Tìm lệnh"><div id="sn-list"></div></div>
+              <div class="sn-edit">
+                <label>Viết tắt<input id="sn-key" required maxlength="32" pattern="[a-zA-Z_][a-zA-Z0-9_]*" autocomplete="off"></label>
+                <label>Nội dung SQL<textarea id="sn-body" spellcheck="false" required maxlength="16000"></textarea></label>
+                <small>Dùng <code>#{1}</code>, <code>#{2}</code> cho các vị trí nhảy bằng Tab và <code>#{0}</code> cho điểm cuối. Gõ mã rồi bấm Tab để chèn.</small>
+                <span id="sn-note" role="status"></span>
+                <div class="actions"><button type="button" id="sn-new">Thêm</button><button type="button" id="sn-delete">Xóa</button><button type="button" id="sn-reset">Khôi phục</button><button class="primary">Lưu</button></div>
+              </div>
+            </div>
+          </form>
+        </dialog>
+        <div class="db-layout">
+          <aside class="panel">
+            <div class="panel-head"><h2>Nguồn dữ liệu</h2><button id="db-new"><span data-icon="plus"></span>Thêm</button></div>
+            <div class="pad"><input id="db-search" type="search" placeholder="Tìm tên, host, database…" aria-label="Tìm kết nối"></div>
+            <div id="db-tree"></div>
+          </aside>
+          <section class="panel">
+            <div class="panel-head"><h2 id="db-title">Kết nối mới</h2><span id="db-status" class="count"></span></div>
+            <form id="db-form" class="pad" autocomplete="off">
+              <div class="db-fields">
+                <label>Loại kết nối<select id="db-engine"><option value="postgres">PostgreSQL</option><option value="sqlserver">SQL Server</option><option value="redis">Redis</option></select></label>
+                <label>Tên kết nối<input id="db-name" placeholder="Tự đặt theo database và host"></label>
+                <label>Kiểu nhập<select id="db-mode"><option value="fields">Host và cổng</option><option value="url">URL / JDBC</option><option value="net">Chuỗi kết nối .NET</option></select></label>
+                <label id="db-auth-label">Xác thực<select id="db-auth"><option value="windows">Windows Authentication</option><option value="sql">SQL Server Authentication</option></select></label>
+                <div id="db-import" hidden><input id="db-raw" type="password" autocomplete="new-password" aria-label="Chuỗi kết nối"><button type="button" id="db-parse">Đọc chuỗi</button></div>
+                <label>Máy chủ<input id="db-host" required list="db-hosts"></label>
+                <datalist id="db-hosts"></datalist>
+                <label>Cổng<input id="db-port" required type="number" min="1" max="65535"></label>
+                <button type="button" id="db-local" hidden>Dùng PostgreSQL cục bộ · 5432</button>
+                <label><span id="db-catalog">Database</span><input id="db-database" required></label>
+                <label>Tài khoản<input id="db-user" required></label>
+                <label>Mật khẩu<input type="password" autocomplete="new-password" id="db-password"></label>
+                <label>SSL / TLS<select id="db-ssl"><option value="prefer">Tự động</option><option value="verify-full">Xác minh chứng chỉ</option><option value="trust">Tin cậy chứng chỉ local</option><option value="disable">Tắt trên localhost</option></select></label>
+              </div>
+              <p class="path" id="db-hint"></p>
+              <div class="actions"><button type="submit" id="db-test">Test Connection</button><button type="submit" id="db-save">Lưu</button><button type="submit" id="db-connect" class="primary">Kết nối</button>
+                <button type="button" id="db-disconnect">Ngắt kết nối</button><button type="button" id="db-delete" class="danger-text">Xóa</button></div>
+            </form>
+            <div class="db-result" role="status" id="db-message"></div>
+            <div class="panel-foot"><span id="db-run-note"></span><div class="actions"><button id="db-apply">Dùng phiên này khi Run</button><button id="db-clear">Khôi phục .env</button></div></div>
+          </section>
         </div>
       </section>
       <section id="page-doctor" class="page" hidden>

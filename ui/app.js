@@ -25,6 +25,7 @@
   });
   const clock = ts => timeFormat.format(new Date(ts));
   const paths = {
+    database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
     more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     terminal:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/>',
@@ -63,6 +64,7 @@
   ];
   const shells = ["PowerShell","CMD","Git Bash"];
   const pages = { projects:["Projects","grid"], git:["Git","git"],
+    database:["Database","database"],
     doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const stacks = {
     dotnet:["C#","dotnet"], go:["Go","go"], rust:["Rs","cargo"],
@@ -287,6 +289,7 @@
     }
   }
   const verbs = {
+    db_binding:"đọc cấu hình khi Run",db_action:"thực hiện thao tác database",
     pick_folder:"chọn thư mục",scan_root:"quét thư mục",start_project:"chạy project",
     stop_project:"dừng project",project_metrics:"đọc CPU/RAM",git_status:"đọc Git",
     git_pull:"Pull",doctor:"kiểm tra toolchain",install_tool:"cài toolchain",
@@ -352,16 +355,196 @@
   }
   function showPage(next) {
     if (!pages[next]) return;
+    if(page==="database"){$("db-password").value=$("db-raw").value="";dbRevision++;}
     page = next;
     Object.keys(pages).forEach(k => { $("page-"+k).hidden = k !== next; });
     paintNav();
     if (next === "projects") { paintTable(); paintInspector(false); projectOptions(); selectTerm(currentTerm);void act(checkBranches)(); }
     if (next === "git") openRepository();
+    if (next === "database") openDatabase();
     if (next === "doctor") { paintDoctor(); if (!toolsKnown) act(checkTools)(); }
     if (next === "settings") { $("default-root").value = prefs.root; paintSettings(); }
   }
   $("nav").onclick = e => { const b = e.target.closest("[data-page]"); if (b) showPage(b.dataset.page); };
-  click("fold",() => { prefs.folded = !prefs.folded; savePrefs(); paintNav(); });
+  let dbRevision=0,dbCurrent={},dbSaved=[],dbLive=[],dbFound=[],dbWorking=false;
+  const dbTypes={postgres:"PostgreSQL",sqlserver:"SQL Server",redis:"Redis"};
+  function dbOptions(){
+    const engine=$("db-engine").value,sql=engine==="sqlserver",redis=engine==="redis";
+    const windows=sql&&$("db-auth").value==="windows";
+    $("db-auth-label").hidden=!sql;
+    $("db-user").required=!redis&&!windows;
+    for(const k of ["user","password"])$("db-"+k).parentElement.hidden=windows;
+    $("db-port").disabled=sql&&$("db-host").value.includes("\\");
+    $("db-port").title=$("db-port").disabled?"Instance tự xác định cổng":"";
+    text("db-catalog",redis?"Số DB (0, 1, 2…)":"Database");
+    $("db-user").placeholder=redis?"Tùy chọn · ACL username":"Tài khoản database";
+    $("db-mode").options[1].textContent=redis?"Redis URL":"URL / JDBC";
+    $("db-ssl").options[0].hidden=sql||redis;
+    $("db-ssl").options[2].hidden=!sql;
+    $("db-hosts").replaceChildren(...(sql?["localhost",".\\SQLEXPRESS","(localdb)\\MSSQLLocalDB","127.0.0.1"]:["127.0.0.1","localhost"]).map(s=>new Option(s,s)));
+    text("db-hint",sql?"Nhập localhost hoặc tên instance như .\\SQLEXPRESS. Instance tự chọn cổng. Máy chủ từ xa cần xác minh TLS.":redis?"Để trống tài khoản và mật khẩu nếu Redis local không yêu cầu xác thực. Dùng rediss:// cho TLS.":"Máy chủ từ xa yêu cầu TLS. Windows mã hóa thông tin khi bạn bấm Lưu.");
+    $("db-apply").hidden=engine!=="postgres";
+  }
+  const dbProject=()=>projects.get($("db-project").value);
+  const dbRequest=(action,input={})=>call("db_action",{action,input});
+  const dbSession=()=>dbLive.find(x=>x.profile.id===dbCurrent.id);
+  const explorer=window.createExplorer({request:dbRequest,ask,esc,live:()=>dbLive,select:selectDb});
+  click("db-browse",()=>explorer.open(dbCurrent.id));
+  function dbMessage(message,tone=""){
+    text("db-message",message);$("db-message").className="db-result "+tone;
+  }
+  function renderSources(){
+    const filter=$("db-search").value.trim().toLowerCase();
+    $("db-tree").replaceChildren();
+    for(const [label,rows,hint] of [
+      ["Đang kết nối",dbLive.map(x=>x.profile),"Chưa mở phiên nào"],
+      ["Đã lưu",dbSaved,"Bấm Lưu để đăng nhập nhanh"],
+      ["Từ backend",dbFound,"Chọn project và quét cấu hình"]
+    ]){
+      const heading=document.createElement("h3");
+      heading.textContent=label+" · "+rows.length;$("db-tree").append(heading);
+      if(!rows.length){const tip=document.createElement("p");tip.textContent=hint;$("db-tree").append(tip);}
+      for(const row of rows){
+        const addr=dbTypes[row.engine||"postgres"]+" · "+row.host+(row.host.includes("\\")?"":":"+row.port)+" / "+row.database;
+        if(!(row.name+" "+addr+" "+row.user).toLowerCase().includes(filter))continue;
+        const button=document.createElement("button");
+        button.classList.toggle("active",row.id===dbCurrent.id);
+        button.innerHTML=icon("database")+"<span>"+esc(row.name)+"<small>"+esc(addr)+"</small></span>";
+        if(dbLive.some(x=>x.profile.id===row.id))button.querySelector("svg").classList.add("good");
+        button.onclick=()=>{if(!dbWorking)selectDb(row);};
+        $("db-tree").append(button);
+      }
+    }
+  }
+  function selectDb(row={}){
+    explorer.close();
+    dbCurrent=row;
+    const live=dbSession();
+    $("db-browse").hidden=!live;
+    const engine=row.engine||"postgres",sql=engine==="sqlserver",redis=engine==="redis";
+    $("db-engine").value=engine;
+    $("db-auth").value=(row.windows??sql)?"windows":"sql";
+    const fields={host:sql?"localhost":"127.0.0.1",port:sql?1433:redis?6379:5432,database:sql?"master":redis?"0":"",user:"",name:"",...row};
+    for(const key of ["host","port","user","database","name"])$("db-"+key).value=fields[key];
+    $("db-password").value=$("db-raw").value="";
+    $("db-password").placeholder=row.secret?"Đã có mật khẩu · nhập để đổi":redis?"Tùy chọn":"Mật khẩu";
+    $("db-local").hidden=sql||redis||!!live||!["localhost","127.0.0.1"].includes(row.host)||row.port===5432;
+    $("db-ssl").value=["verify-full","require"].includes(row.ssl)?"verify-full":row.ssl==="disable"?"disable":sql?"trust":redis?"disable":"prefer";
+    $("db-mode").value="fields";$("db-import").hidden=true;
+    dbOptions();
+    text("db-title",row.name||"Kết nối mới");
+    text("db-status",live?"● Đã kết nối":"Chưa kết nối");
+    $("db-status").classList.toggle("good",!!live);
+    $("db-disconnect").hidden=!live;
+    $("db-delete").hidden=!dbSaved.some(x=>x.id===row.id);
+    $("db-apply").disabled=!live||!dbProject();
+    $("db-connect").disabled=!!live;
+    $("db-save").disabled=!!live&&dbSaved.some(x=>x.id===row.id);
+    dbMessage(live?live.info:"Kiểm tra thông tin trước khi kết nối.",live?"good":"");
+    renderSources();
+  }
+  async function refreshSources(){
+    const data=await dbRequest("list");dbSaved=data.saved;dbLive=data.live;
+    renderSources();
+  }
+  async function bindingNote(){
+    const p=dbProject();
+    const bound=p&&!demo&&await call("db_binding",{path:p.path,clear:false});
+    text("db-run-note",!p?"Chọn project để dùng DATABASE_URL khi Run.":p.name+(bound?" · Đã đặt DATABASE_URL tạm":" · Dùng cấu hình gốc"));
+    $("db-clear").hidden=!bound;
+  }
+  async function databaseTask(fn){
+    if(dbWorking)return;
+    if(demo){dbMessage("Mở WorkSpace.exe để kết nối.");return;}
+    dbWorking=true;const rev=dbRevision;
+    $("page-database").inert=true;
+    try{await fn();}
+    catch(e){dbMessage(errorText(e),"danger-text");}
+    finally{
+      dbWorking=false;$("page-database").inert=false;
+      if(rev!==dbRevision&&page==="database")openDatabase();
+    }
+  }
+  function openDatabase(){
+    const list=$("db-project");
+    list.replaceChildren(...[...projects.values()].map(p=>new Option(p.name+" · "+p.path,p.id)));
+    if(projects.has(inspectId))list.value=inspectId;
+    list.hidden=!list.value;$("db-scan").disabled=!list.value;
+    dbFound=[];selectDb();
+    databaseTask(async()=>{
+      await refreshSources();await bindingNote();
+      selectDb(dbLive[0]?.profile||dbSaved[0]);
+    });
+  }
+  $("db-search").oninput=renderSources;
+  $("db-engine").onchange=()=>selectDb({engine:$("db-engine").value});
+  $("db-auth").onchange=()=>{$("db-password").value="";dbOptions();};
+  $("db-host").addEventListener("input",dbOptions);
+  $("db-mode").onchange=()=>{
+    $("db-raw").value="";$("db-import").hidden=$("db-mode").value==="fields";
+    const engine=$("db-engine").value;
+    $("db-raw").placeholder=$("db-mode").value==="net"?(engine==="redis"?"localhost:6379,password=…,defaultDatabase=0":engine==="sqlserver"?"Server=.\\SQLEXPRESS;Database=App;Integrated Security=True":"Host=…;Database=…;Username=…;Password=…"):
+      ({sqlserver:"sqlserver://user:password@localhost:1433/master",redis:"redis://localhost:6379/0",postgres:"postgresql://user:password@host:5432/db"})[engine];
+  };
+  click("db-new",()=>selectDb({engine:$("db-engine").value}));
+  click("db-local",()=>{
+    const database=$("db-database").value,user=$("db-user").value;
+    selectDb({host:"127.0.0.1",port:5432,user,database,name:database+" · Local 5432"});
+    $("db-password").focus();
+    dbMessage("Nhập tài khoản và mật khẩu của PostgreSQL trên máy này. File .env giữ nguyên.","amber");
+  });
+  for(const key of ["host","port","user"]){
+    $("db-"+key).addEventListener("input",()=>{
+      if(!dbCurrent.secret)return;
+      $("db-password").placeholder="Nhập mật khẩu cho tài khoản mới";
+      dbMessage("Đã thay đổi đích đăng nhập. Nhập mật khẩu cho máy chủ và tài khoản vừa chọn.","amber");
+    });
+  }
+  const scanBackend=()=>databaseTask(async()=>{
+    dbFound=[];selectDb();await bindingNote();
+    dbFound=await dbRequest("scan",{path:dbProject().path});
+    selectDb(dbFound[0]);dbMessage(dbFound.length?"Tìm thấy "+dbFound.length+" cấu hình. Chọn nguồn bên trái để xem.":"Không tìm thấy cấu hình trong .env hoặc appsettings ở thư mục project.");
+  });
+  $("db-project").onchange=scanBackend;click("db-scan",scanBackend);
+  click("db-parse",()=>databaseTask(async()=>{
+    const name=$("db-name").value;
+    const [config]=await dbRequest("parse",{raw:$("db-raw").value,engine:$("db-engine").value});
+    selectDb({...config,name});
+  }));
+  $("db-form").onsubmit=e=>{
+    e.preventDefault();
+    const action=e.submitter?.id==="db-connect"?"connect":e.submitter?.id==="db-save"?"save":"test";
+    databaseTask(async()=>{
+      if(!$("db-import").hidden)throw Error("Bấm Đọc chuỗi trước.");
+      const profile={};
+      for(const key of ["name","host","port","database","user","ssl"])profile[key]=$("db-"+key).value.trim();
+      profile.port=Number(profile.port);profile.password=$("db-password").value;
+      profile.engine=$("db-engine").value;
+      profile.windows=profile.engine==="sqlserver"&&$("db-auth").value==="windows";
+      if(profile.windows){profile.user="";profile.password="";}
+      profile.name||=profile.database+" @ "+profile.host;
+      const id=dbCurrent.id||"";
+      dbMessage(action==="save"?"Đang lưu…":"Đang xác thực "+dbTypes[profile.engine]+"…","starting");
+      const data=await dbRequest(action,{id,profile,reuse:!!dbCurrent.secret&&!profile.password&&!profile.windows});
+      if(action==="test"){dbMessage("Kiểm tra thành công · "+data.info+" · Đã đóng phiên thử","good");return;}
+      await refreshSources();selectDb(data.profile||data);
+      if(action==="connect"){explorer.forget(data.profile.id);await explorer.open(data.profile.id);}
+      dbMessage(action==="save"?"Đã lưu bằng Windows DPAPI.":"Đã kết nối · "+data.info,"good");
+    });
+  };
+  for(const action of ["disconnect","delete","clear","apply"]){
+    click("db-"+action,async()=>{
+      const id=dbCurrent.id,p=dbProject();
+      if(action==="delete"&&await ask("Xóa kết nối đã lưu?",dbCurrent.name+" sẽ bị gỡ và đóng phiên. Dữ liệu trên máy chủ được giữ nguyên.",[["cancel","Hủy"],["yes","Xóa",true]])!=="yes")return;
+      await databaseTask(async()=>{
+        if(action==="clear")await call("db_binding",{path:p.path,clear:true});
+        else await dbRequest(action,{id,path:p?.path});
+        await refreshSources();await bindingNote();
+        if(action==="disconnect"||action==="delete"){explorer.forget(id);selectDb(dbSaved.find(x=>x.id===id));}
+        dbMessage(({disconnect:"Đã đóng phiên.",delete:"Đã xóa cấu hình.",apply:"Đã đặt DATABASE_URL cho lần Run tiếp theo trong phiên WorkSpace này.",clear:"Đã khôi phục cấu hình project."})[action],"good");
+      });
+    });
+  }
   function groupOptions(){
     const filter=$("group-filter"),old=filter.value;
     const names=[...new Set([...projects.values()].map(p=>p.group).filter(Boolean))].sort();
@@ -983,6 +1166,7 @@
       throw Error("Chưa thể gỡ khi project hoặc terminal đang chuyển trạng thái.");
     }
     for(const p of list){
+      if(!demo)await call("db_binding",{path:p.path,clear:true});
       projects.delete(p.id);selected.delete(p.id);draftCommands.delete(p.id);logViews.delete(p.id);
     }
     if(!projects.has(inspectId)){
@@ -1714,8 +1898,14 @@
         const valid=saved.map(normalize).filter(Boolean);
         const dotnet=valid.filter(p=>p.stack==="dotnet"&&p.runCommand.startsWith("dotnet run --project "));
         let repairs={};
+        for(const p of valid.filter(p=>p.stack==="go" && p.runCommand==="go run .")){
+          try{
+            const {command}=await tauri.core.invoke("project_defaults",{path:p.path,stack:p.stack});
+            if(command && command!==p.runCommand) repairs[p.id]={...p,runCommand:command};
+          }catch(e){toast("Không kiểm tra được lệnh Go của "+p.name+": "+errorText(e),true);}
+        }
         if(dotnet.length){
-          try{repairs=await tauri.core.invoke("repair_dotnet",{saved:dotnet});}
+          try{Object.assign(repairs,await tauri.core.invoke("repair_dotnet",{saved:dotnet}));}
           catch(e){toast("Không kiểm tra được cấu hình .NET: "+errorText(e),true);}
         }
         for(const p of valid){

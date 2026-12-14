@@ -1,5 +1,40 @@
 # WorkSpace — Hợp đồng frontend ↔ backend (Tauri 2)
 
+## Database
+
+### Duyệt dữ liệu và chạy SQL
+
+- Bấm **＋ SQL** hoặc **Ctrl+Alt+Q** để mở thêm tab truy vấn. Nhấp đúp vào bảng hoặc view để mở tab dữ liệu riêng. Nhấp đúp lại để quay về tab đã mở. Dùng dấu × hoặc nút chuột giữa để đóng tab.
+- Mỗi tab giữ bản nháp, kết quả và vị trí cuộn trong bộ nhớ của phiên. Các tab cùng kết nối dùng chung transaction. Đóng tab không hủy lệnh đã gửi. Ngắt kết nối, kết nối lại hoặc thoát ứng dụng sẽ xóa các tab của phiên.
+- Khi kết nối thành công, WorkSpace mở màn hình dữ liệu. Chọn phiên ở góc trên để chuyển nguồn. Nút Kết nối quay về cấu hình mà vẫn giữ phiên. Bấm Mở dữ liệu để trở lại.
+- PostgreSQL và SQL Server hiển thị bảng và view theo schema. Tìm theo tên, chọn đối tượng, chọn 25–200 dòng mỗi trang. Bấm vào ô để mở nội dung. Trang có thể thay đổi thứ tự khi dữ liệu thay đổi hoặc DB không đảm bảo thứ tự. Dùng ORDER BY với khóa duy nhất trong SQL Console khi cần thứ tự ổn định.
+- SQL Console chạy ngay phần chọn hoặc toàn bộ SQL bằng Ctrl+Enter, không hỏi xác nhận. Lệnh dùng quyền và transaction của phiên hiện tại, có thể ghi dữ liệu. Giới hạn hiển thị 500 dòng mỗi bộ kết quả, có cắt bớt ô lớn. PostgreSQL nhận kết quả trước khi giới hạn hiển thị, nên dùng LIMIT cho bảng lớn. SQL Server nhận T-SQL trực tiếp, không tách batch theo GO. Thời gian chờ mặc định 30 giây.
+- Gõ lệnh tắt rồi bấm Tab. Ví dụ `ssf` chọn tất cả cột, `st100` giới hạn 100 dòng, `sll` thêm WITH (NOLOCK) trên SQL Server. Quản lý lệnh trong nút Lệnh tắt. Mỗi hệ DB có bộ lệnh riêng lưu trên máy. Dùng `#{1:tên}`, `#{2}` để tạo vị trí nhảy Tab và `#{0}` cho điểm cuối. Khôi phục đặt lại các mã mặc định và giữ mã tự thêm.
+- Ctrl+Space gọi gợi ý. Gõ tên bảng hoặc bí danh và dấu chấm để chọn cột. Cây bên trái có thể thu gọn theo schema. Ctrl+nhấp bảng để chèn tên đầy đủ, nhấp mũi tên để mở cột, nhấp cột để chèn vào SQL. Kéo đường phân cách để đổi chiều cao trình soạn.
+- Redis duyệt bằng SCAN. Nhập mẫu như user:* và bấm Tìm. Bấm Tải thêm để tiếp tục quét. Chọn key dạng văn bản để xem TTL và giá trị string (1 MiB đầu), hash, list, set, zset hoặc stream. Dữ liệu dạng tập hợp dùng con trỏ hoặc phân trang. Không có lệnh ghi Redis trong trình duyệt.
+
+Chọn **Thêm**, chọn loại kết nối rồi nhập thông tin. Với URL hoặc chuỗi .NET, bấm **Đọc chuỗi** rồi kiểm tra lại máy chủ và tài khoản. **Test Connection** mở phiên thử và đóng ngay. **Kết nối** giữ phiên. **Lưu** mã hóa theo tài khoản Windows. Các kết nối PostgreSQL đã lưu vẫn dùng được.
+
+### SQL Server
+
+- Host và cổng mặc định là `localhost` và `1433`. Thử `master` bằng Windows Authentication hoặc chọn SQL Server Authentication để nhập tài khoản SQL.
+- Instance có tên như `.\SQLEXPRESS` hoặc `(localdb)\MSSQLLocalDB` dùng cơ chế phân giải instance của Windows. LocalDB cần cài sẵn. Trường cổng sẽ bị khóa.
+- Có thể nhập `mssql://user:password@localhost:1433/App`, `jdbc:sqlserver://localhost:1433;databaseName=App;integratedSecurity=true` hoặc `Server=.\SQLEXPRESS;Database=App;Trusted_Connection=True;TrustServerCertificate=True`. Mã hóa ký tự đặc biệt trong URL bằng percent encoding.
+- WorkSpace dùng System.Data.SqlClient qua một tiến trình Windows PowerShell ẩn cho mỗi phiên. Chế độ tin cậy chứng chỉ local chỉ dành cho máy cục bộ. Máy chủ từ xa cần chứng chỉ hợp lệ.
+
+### Redis
+
+- Mặc định `127.0.0.1:6379`, DB số 0. Có thể để trống thông tin đăng nhập, chỉ nhập mật khẩu hoặc dùng tài khoản ACL cùng mật khẩu.
+- Hỗ trợ `redis://localhost:6379/0`, `rediss://user:password@host:6380/1` và chuỗi .NET một máy chủ như `localhost:6379,defaultDatabase=0`. Redis từ xa yêu cầu TLS. Kiểm tra bằng PING và dùng SELECT nếu chọn DB khác 0.
+- Quét URL và nhóm biến REDIS_ADDR hoặc REDIS_HOST, REDIS_PORT, REDIS_DB, REDIS_USER, REDIS_USERNAME, REDIS_PASSWORD, REDIS_TLS. Chỉ áp dụng biến môi trường khi Run cho PostgreSQL.
+
+### PostgreSQL
+
+- PostgreSQL dùng driver Rust. Trong Database, chọn project rồi Quét cấu hình. WorkSpace đọc các file .env, .env.*, appsetting.json, appsettings.json và các biến thể JSON theo môi trường ngay trong thư mục project. Danh sách hiển thị tên file và khóa. File mẫu cũng có thể xuất hiện.
+- Tạo kết nối bằng host và cổng, URL PostgreSQL, JDBC PostgreSQL hoặc chuỗi .NET dạng Host, Port, Database, Username, Password. Dán chuỗi rồi bấm Đọc chuỗi. Bổ sung tài khoản nếu URL thiếu. Máy chủ từ xa yêu cầu TLS có xác minh chứng chỉ.
+- Test Connection mở phiên thử và đóng ngay. Kết nối giữ phiên đến khi ngắt hoặc thoát. Có thể mở nhiều nguồn đồng thời. Nút Lưu ghi cấu hình, gồm mật khẩu, vào postgres.dpapi trong thư mục dữ liệu cục bộ của WorkSpace, mã hóa theo tài khoản Windows. Lần sau chọn nguồn đã lưu và bấm Kết nối. Đổi host, cổng hoặc tài khoản cần nhập lại mật khẩu.
+- Dùng phiên này khi Run đặt DATABASE_URL tạm cho project đang chọn. Khôi phục .env xóa thiết lập này. Cần Run hoặc Restart để nhận thay đổi. Việc ngắt phiên quản lý không thay đổi cấu hình Run. Project cần hỗ trợ DATABASE_URL. Không ghi vào mã nguồn backend.
+
 ## Trạng thái khởi động và Git trên bảng điều khiển
 
 - `start_project` trả thêm `waitForPort`. Khi khởi động, giao diện đếm giây và lấy mẫu mỗi giây. Với dịch vụ web nhận diện được, chuyển sang Running khi cây process lắng nghe TCP (nếu người dùng chỉ định port thì chờ đúng port đó). Với lệnh khác, chờ ít nhất hai giây và kiểm tra process còn sống hoặc đã mở port. Stop và Restart khả dụng khi đã có PID.
@@ -14,6 +49,8 @@
 - Terminal hỗ trợ Copy/Paste qua clipboard WebView, Ctrl+Shift+C/V, Ctrl+V và Ctrl+C khi đã chọn văn bản. Ctrl+C khi chưa chọn vẫn gửi tín hiệu đến shell.
 
 ## Quét và quản lý project
+
+- Go ưu tiên `go run .` khi thư mục gốc có `package main`, sau đó thử `go run ./cmd`, rồi thư mục con duy nhất có `package main` trong `cmd` (ví dụ `go run ./cmd/api`). Khi mở WorkSpace, project Go đã lưu với lệnh cũ `go run .` được kiểm tra lại. Nếu có nhiều chương trình trong `cmd`, chọn lệnh cụ thể trong tab Process. Thư mục làm việc vẫn là thư mục chứa `go.mod`.
 
 - Tên hiển thị .NET lấy từ tên file .csproj. Khi gặp solution ở giới hạn độ sâu 3, quét thêm thư mục con trực tiếp. `repair_dotnet(saved: ProjectInfo[])` trả bản đồ từ ID cũ tới ProjectInfo đã sửa. Chỉ suy đoán thay thế lệnh mặc định bị thiếu khi có một project web phù hợp. Cấu hình nhóm, port tùy chọn và đường dẫn mở nhanh được lưu ở frontend.
 - Chuột phải hoặc nút … mở menu project. Gỡ từng project hoặc gỡ các dòng đã chọn chỉ cập nhật danh sách WorkSpace. Nếu có tiến trình do WorkSpace quản lý hoặc terminal đang mở, yêu cầu xác nhận trước khi dừng và đóng. Phiên ngoài tiếp tục chạy.
@@ -53,7 +90,7 @@ Tên command snake_case, tham số camelCase từ JS (Tauri tự map).
    Nhận diện: `*.csproj` → dotnet (tiếp tục quét project con trong thư mục `.sln`); `go.mod` → go; `Cargo.toml` → rust; `package.json` → node (đọc scripts + dependencies để phân loại React/Vite/Next/Node).
    ProjectInfo: `{ id, name, path, stack: "dotnet"|"go"|"rust"|"react"|"next"|"node", stackLabel, runCommand, port: number|null, gitBranch: string|null, gitDirty: number|null }`
    - id: hash ổn định từ path (hex).
-   - runCommand mặc định: dotnet `dotnet run --project "<file>.csproj"`, go `go run .`, rust `cargo run`, react/next/node: `npm run dev` nếu có script dev, không thì `npm start`.
+   - runCommand mặc định: dotnet `dotnet run --project "<file>.csproj"`, Go theo quy tắc ở mục Quét và quản lý project, rust `cargo run`, react/next/node: `npm run dev` nếu có script dev, không thì `npm start`.
    - port suy ra: launchSettings.json (applicationUrl), vite.config (port:), package.json script (--port N), .env (PORT=), mặc định dotnet 5000 / react 5173 / next 3000 / go 8080 / rust null / node 3000.
    - git: nếu có `.git` ở project hoặc thư mục cha gần nhất trong root: branch + số file dirty (git status --porcelain).
 3. `start_project(id: String, path: String, runCommand: String, port?: number | null) -> Result<RunInfo, String>`

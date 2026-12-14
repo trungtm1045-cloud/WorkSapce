@@ -1,6 +1,12 @@
 WorkSpace
 
-[Tổng hợp tiến độ, hướng dẫn sử dụng và kết quả kiểm thử ngày 14/12/2026](./WorkSpace-TONG-HOP.md)
+Build bản chạy trực tiếp trên Windows bằng `./build-release.ps1`. Đóng phiên cũ trước khi thay thế. Script luôn cập nhật một file `WorkSpace.exe` tại thư mục gốc.
+
+Mục Database hỗ trợ kết nối đồng thời PostgreSQL, SQL Server và Redis, quét cấu hình backend, kiểm tra đăng nhập và lưu bằng Windows DPAPI. Xem [hướng dẫn Database](docs/CONTRACT.md#database).
+
+SQL Console dùng CodeMirror đóng gói sẵn trong ui/vendor. Khi sửa mã trình soạn, chạy `npm ci --prefix tools/sql-editor --ignore-scripts` rồi `node tools/sql-editor/build.mjs` trước khi build EXE.
+
+[Tổng hợp tiến độ, hướng dẫn sử dụng và kết quả kiểm thử ngày 14/12/2026](./docs/PROGRESS.md)
 
 WorkSpace (identifier com.modozu.workspace) là ứng dụng desktop Windows-first đóng vai trò bảng điều khiển chạy code: quét một thư mục gốc để nhận diện nhiều project (.NET, Go, Rust, React/Vite, Next.js, Node.js), chạy/dừng nhiều project cùng lúc mà không cần mở IDE, theo dõi CPU/RAM/port/uptime từng process, xem log realtime, kiểm tra Git cơ bản, mở terminal tích hợp và tự kiểm tra/cài toolchain còn thiếu (có hỏi quyền).
 
