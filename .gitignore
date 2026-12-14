@@ -1,0 +1,32 @@
+# Rust / Tauri build output
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Node (chỉ dùng Tauri CLI qua npx)
+node_modules/
+
+# File tạm khi build/test trên máy dev
+*.log
+check.log
+build.log
+*.zip
+workspace-shot*.png
+_clipboard/
+check.cmd
+build.cmd
+shot*.ps1
+dump-clip.ps1
+
+# Hệ điều hành / editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Môi trường cục bộ
+.env
+.env.*
+!.env.example
