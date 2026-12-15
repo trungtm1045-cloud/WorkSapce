@@ -32,11 +32,34 @@ main:has(#page-database.browsing:not([hidden])) :is(.stats,.statusbar){display:n
 #ex-tabs,#ex-strip,.ex-tab {display:flex;align-items:stretch}
 #ex-tabs {background:var(--side);border-bottom:1px solid var(--line);flex:none}
 #ex-strip {overflow-x:auto;scrollbar-width:thin;min-width:0}
-.ex-tab {flex:none;border-right:1px solid var(--line);color:var(--sub)}
-.ex-tab.active {background:var(--inset);box-shadow:inset 0 -2px var(--accent);color:var(--accent)}
-#ex-tabs button {background:transparent;border:0;border-radius:0;color:inherit;white-space:nowrap;padding:8px 9px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
-#ex-tabs button:hover {background:var(--sel)}
-#ex-tabs .ex-close {padding:0 7px;font-size:16px;color:var(--mut)}
+#term-tabs,#ex-strip {gap:3px;padding:3px 4px;scrollbar-width:thin}
+:is(#term-tabs,#ex-strip) :is(.term-tab,.ex-tab) {
+  display:inline-flex;position:relative;flex:none;align-items:center;border-radius:5px;
+  background:color-mix(in srgb,var(--sub) 7%,transparent);color:var(--sub)
+}
+:is(#term-tabs,#ex-strip) :is(.term-tab,.ex-tab):hover {background:var(--sel)}
+:is(#term-tabs,#ex-strip) :is(.term-tab,.ex-tab):has([aria-pressed=true]) {
+  background:color-mix(in srgb,var(--accent) 14%,var(--panel));color:var(--accent);
+  box-shadow:inset 0 -2px var(--accent)
+}
+:is(#term-tabs,#ex-strip) button[aria-pressed] {
+  height:28px;min-height:28px;max-width:234px;padding:0 25px 0 8px;
+  border:0;border-radius:inherit;background:transparent;color:inherit;font-size:12px
+}
+#term-tabs .tab-label,#ex-strip button[aria-pressed] {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ex-strip button[aria-pressed] {display:block;text-align:left}
+#ex-strip .ex-tab:has(.ex-close:disabled) button {padding-right:8px}
+#ex-strip .ex-close:disabled {display:none}
+#term-tabs .term-tab .close-tab,#ex-strip .ex-tab .ex-close {
+  position:absolute;right:3px;top:50%;transform:translateY(-50%);width:19px;height:19px;
+  min-height:0;padding:0;border:0;border-radius:4px;background:transparent;
+  font:16px/1 "Segoe UI",sans-serif;color:inherit;opacity:.75
+}
+:is(#term-tabs,#ex-strip) :is(.term-tab,.ex-tab) :is(.close-tab,.ex-close):is(:hover,:focus-visible) {
+  background:color-mix(in srgb,currentColor 15%,transparent);opacity:1
+}
+#ex-tabs #ex-new {border:0;background:transparent;padding:0 9px}
+#ex-tabs #ex-new:hover {background:var(--sel)}
 #ex-tabs #ex-new {color:var(--accent);flex:none}
 #ex-editor>.ex-bar {justify-content:flex-start}
 #ex-snippets {margin-left:auto}
@@ -46,11 +69,15 @@ main:has(#page-database.browsing:not([hidden])) :is(.stats,.statusbar){display:n
 #ex-divider:hover,#ex-divider:focus {background:var(--accent)}
 #ex-title {font-size:12px;color:var(--sub)}
 #ex-items .ex-schema {color:var(--blue);font-weight:bold;background:var(--side)}
-.ex-object {display:flex;align-items:center;padding-left:7px}
+#ex-items .ex-group {padding-left:18px;color:var(--sub);font-weight:600}
+.ex-object {display:flex;align-items:center;padding-left:23px}
+#ex-items .ex-meta {padding-left:25px}
+#ex-items .ex-meta span {color:var(--accent)}
+#ex-items .ex-meta small {color:var(--mut)}
 #ex-items .ex-toggle {width:22px;flex:none;color:var(--mut);padding:0;text-align:center}
 #ex-items .ex-object [data-i] {padding-left:3px;min-width:0}
 #ex-items [data-i] span {color:var(--good)}
-#ex-items .ex-column {padding-left:51px;color:var(--sub);font-size:11px}
+#ex-items .ex-column {padding-left:67px;color:var(--sub);font-size:11px}
 #ex-items .ex-column small {color:var(--mut)}
 #ex-sql .cm-editor {height:100%;color:var(--text);outline:none}
 #ex-sql .cm-scroller {font:14px/1.65 var(--mono);overflow:auto}
@@ -82,12 +109,84 @@ main:has(#page-database.browsing:not([hidden])) :is(.stats,.statusbar){display:n
 #ex-grid table {width:max-content;min-width:100%;font:12px/1.55 var(--mono);border-collapse:separate;border-spacing:0}
 #ex-grid th,#ex-grid td {padding:5px 10px;border-right:1px solid var(--line);max-width:360px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 #ex-grid th {position:sticky;top:0;background:var(--sel);color:var(--sub);font-size:12px;z-index:1}
+#ex-grid table.manual-width {table-layout:fixed;min-width:0}
+#ex-grid .manual-width :is(th,td) {max-width:none}
+#ex-grid th {padding-right:16px}
+.column-grip {position:absolute;inset:0 0 0 auto;width:8px;cursor:col-resize;touch-action:none;border-right:2px solid var(--line)}
+.column-grip:is(:hover,:active,:focus-visible) {border-color:var(--accent);background:var(--line)}
 #ex-grid td:first-child {position:sticky;left:0;background:var(--panel);color:var(--mut);text-align:right}
 #ex-grid tbody tr:nth-child(even) {background:var(--panel)}
 #ex-grid tbody tr:hover {background:var(--sel)}
-#ex-grid td:hover {outline:1px solid var(--accent);outline-offset:-1px;cursor:zoom-in}
+#ex-grid td:hover {outline:1px solid var(--accent);outline-offset:-1px;cursor:default}
 #ex-grid pre,.ex-detail {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;color:var(--text);padding:14px;margin:0;font:13px/1.6 var(--mono)}
 #ex-grid .is-null {font-style:italic;color:var(--mut)}
+.db-logo {width:25px;height:25px;object-fit:contain;flex:none}
+#db-tree button {grid-template-columns:30px minmax(0,1fr);position:relative;gap:8px}
+#db-tree .db-online:after {content:"";position:absolute;top:calc(50% + 6px);left:26px;width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px var(--panel)}
+.db-engine-picker {display:flex;align-items:center;position:relative}
+#db-engine-icon {position:absolute;left:10px;pointer-events:none;width:21px;height:21px}
+#db-engine {padding-left:39px}
+@supports (appearance:base-select) {
+  #db-engine,#db-engine::picker(select) {appearance:base-select}
+  #db-engine::picker(select) {background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 24px #0003}
+  #db-engine option {padding:8px 10px;gap:10px;border-radius:5px;cursor:pointer}
+  #db-engine option:is(:checked,:hover) {background:var(--sel)}
+  #db-engine option[hidden] {display:none}
+}
+#ex-grid th:first-child {left:0;z-index:2}
+#ex-grid table {user-select:none}
+#ex-grid table:focus-visible {outline:1px solid var(--accent);outline-offset:-1px}
+#ex-grid tr.row-selected td {background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+#ex-output {margin-left:auto;min-width:0}
+.ex-bar:has(#ex-output) {flex-wrap:wrap}
+#ex-toggle-all svg {display:block}
+.result-options {display:grid;gap:9px;color:var(--sub);white-space:normal}
+.result-options label {display:flex;align-items:center;gap:6px;color:var(--text)}
+.result-options input[type=checkbox] {width:auto;accent-color:var(--accent)}
+#print-data {display:none}
+@media print {
+  body:has(#print-data)>:not(#print-data) {display:none!important}
+  body:has(#print-data) {background:white;color:black;height:auto;overflow:visible}
+  #print-data {display:table;width:100%;border-collapse:collapse;table-layout:fixed}
+  #print-data :is(th,td) {border:1px solid #aaa;padding:4px;white-space:pre-wrap;overflow-wrap:anywhere;color:black;background:white;position:static}
+}
+#ex-selected {white-space:nowrap}
+#ex-set {min-width:0;max-width:24%}
+#ex-tree-actions {gap:2px;margin-left:auto}
+#ex-tree-actions button {font-size:17px;padding-inline:5px}
+#ex-limit {flex:none}
+#ex-scope {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #ex-grid .ex-error {color:var(--bad)}
 #ex-editor small,#ex-total {color:var(--mut)}
 #ex-grid:focus-visible {outline:1px solid var(--accent);outline-offset:-1px}
+#dialog[open]:has(.ex-detail,.query-history) {display:flex;flex-direction:column;overflow:hidden;width:min(960px,94vw)}
+#dialog:has(.ex-detail,.query-history) :is(.dialog-head,#dialog-actions) {flex:none}
+#dialog:has(.ex-detail,.query-history) #dialog-title {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dialog:has(.ex-detail,.query-history) #dialog-body {min-height:0;overflow:auto;padding:0}
+#dialog .ex-detail {white-space:pre;overflow-wrap:normal}
+#ex-server.active {color:var(--accent);border-color:var(--accent)}
+#ex-server {max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#ex-editor>.ex-bar {flex-wrap:wrap}
+.query-history {padding:12px;display:grid;gap:8px;white-space:normal}
+.query-history input {width:100%}
+.query-history button {display:block;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono)}
+.query-history small {display:block;color:var(--sub);margin-bottom:4px}
+.server-form {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;white-space:normal}
+.server-form :is(input,select) {min-width:0;width:100%}
+.server-form small {grid-column:1/-1}
+#dialog:has(.db-diagram,.db-monitor) {width:min(1060px,94vw);overflow:hidden}
+#dialog:has(.db-diagram,.db-monitor) #dialog-body {max-height:60vh;overflow:auto;white-space:normal}
+.db-diagram>div {display:grid;grid-template-columns:1fr minmax(110px,25%) 1fr;align-items:center;margin:10px 0}
+.db-diagram section {border:1px solid var(--line);border-radius:7px;padding:12px;background:var(--inset)}
+.db-diagram .current,#ex-lock.active {border-color:var(--accent);color:var(--accent)}
+.db-diagram code {display:block;margin-top:6px;color:var(--sub)}
+.db-diagram small {white-space:pre-wrap;text-align:center;color:var(--sub)}
+.db-monitor table {width:max-content;min-width:100%;user-select:text}
+.db-monitor td {max-width:340px;white-space:pre-wrap;overflow-wrap:anywhere}
+.db-monitor tr:first-child td {position:sticky;top:0;background:var(--side);color:var(--accent)}
+#ex-items .redis-folder {color:var(--blue);font-weight:600}
+#ex-editor .ex-bar small {min-width:0}
+#ex-lock {white-space:nowrap}
+.mongo-fields {display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:center;white-space:normal}
+.mongo-fields textarea {font:12px/1.4 var(--mono);padding:7px;resize:vertical;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:5px}
+.mongo-fields small {grid-column:1/-1;color:var(--sub)}

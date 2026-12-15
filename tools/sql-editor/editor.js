@@ -4,7 +4,7 @@ import {defaultKeymap,history,historyKeymap,indentWithTab} from "@codemirror/com
 import {autocompletion,acceptCompletion,closeCompletion,completionStatus,closeBrackets,closeBracketsKeymap,snippet,snippetCompletion,startCompletion,nextSnippetField} from "@codemirror/autocomplete";
 import {HighlightStyle,syntaxHighlighting,bracketMatching,syntaxTree} from "@codemirror/language";
 import {tags as t} from "@lezer/highlight";
-import {sql,PostgreSQL,MSSQL} from "@codemirror/lang-sql";
+import {sql,PostgreSQL,MSSQL,MySQL,SQLite} from "@codemirror/lang-sql";
 
 const theme=HighlightStyle.define([
   {tag:t.keyword,color:"var(--accent)",fontWeight:"600"},
@@ -25,7 +25,7 @@ const base={
   cas:"CASE WHEN #{1} THEN #{2} ELSE #{3} END#{0}",
   st100:"SELECT * FROM #{1} LIMIT 100#{0}"
 };
-const defaults={
+const defaults={mysql:base,mariadb:base,sqlite:base,mongodb:base,
   sqlserver:{...base,sll:"SELECT * FROM #{1} WITH (NOLOCK)#{0}",st100:"SELECT TOP (100) * FROM #{1}#{0}",st10:"SELECT TOP (10) * FROM #{1}#{0}",nol:"WITH (NOLOCK)#{0}",getd:"GETDATE()#{0}"},
   postgres:{...base,st10:"SELECT * FROM #{1} LIMIT 10#{0}",ret:"RETURNING #{1:*}#{0}",exp:"EXPLAIN #{1}#{0}",now:"NOW()#{0}"}
 };
@@ -78,7 +78,7 @@ function templates(){
   sn("reset").title="Khôi phục bộ lệnh mặc định, giữ các mã tự thêm";
   sn("close").onclick=()=>sn("dialog").close();
   document.getElementById("ex-snippets").onclick=()=>{
-    sn("title").textContent="Lệnh tắt · "+(engine==="postgres"?"PostgreSQL":"SQL Server");
+    sn("title").textContent="Lệnh tắt · "+({mysql:"MySQL",mariadb:"MariaDB",sqlite:"SQLite",postgres:"PostgreSQL",sqlserver:"SQL Server"})[engine];
     sn("filter").value="";edit(entries().some(([k])=>k==="sll")?"sll":"");sn("dialog").showModal();
   };
   return {setEngine,entries};
@@ -112,7 +112,7 @@ window.createSqlEditor=(parent,run)=>{
     }
     return (completionStatus(state)==="active"&&acceptCompletion(view))||nextSnippetField(view);
   }
-  const dialect=()=>engine==="sqlserver"?MSSQL:PostgreSQL;
+  const dialect=()=>engine==="sqlserver"?MSSQL:engine==="sqlite"?SQLite:["mysql","mariadb"].includes(engine)?MySQL:PostgreSQL;
   function support(schema){
     return [sql({dialect:dialect(),schema,defaultSchema:engine==="sqlserver"?"dbo":"public",upperCaseKeywords:true}),
       dialect().language.data.of({autocomplete:snippets})];
@@ -126,6 +126,7 @@ window.createSqlEditor=(parent,run)=>{
       autocompletion({activateOnTypingDelay:100,maxRenderedOptions:40}),
       keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,indentWithTab]),
       EditorView.updateListener.of(update=>{
+        if(update.docChanged)parent.dispatchEvent(new Event("draftchange"));
         if(update.selectionSet||update.docChanged)document.getElementById("ex-scope").textContent=update.state.selection.main.empty?"Ctrl + Enter · Toàn bộ SQL":"Ctrl + Enter · Đoạn đã chọn";
       })
     ]});
@@ -137,9 +138,9 @@ window.createSqlEditor=(parent,run)=>{
       closeCompletion(view);
       return {state:view.state,scroll:view.scrollSnapshot()};
     },
-    restore(type,saved){
+    restore(type,saved,text=""){
       engine=type;tpl.setEngine(engine);
-      view.setState(saved?.state??state(""));
+      view.setState(saved?.state??state(text));
       if(saved)view.dispatch({effects:saved.scroll});
       document.getElementById("ex-scope").textContent=view.state.selection.main.empty?"Ctrl + Enter · Toàn bộ SQL":"Ctrl + Enter · Đoạn đã chọn";
     },
@@ -150,8 +151,18 @@ window.createSqlEditor=(parent,run)=>{
       view.dispatch({effects:language.reconfigure(support(schema))});
     },
     text:()=>view.state.doc.toString(),
+    selection:()=>view.state.sliceDoc(view.state.selection.main.from,view.state.selection.main.to),
+    comment(){toggleSqlComment(view);view.focus();},
+    format(){
+      const range=view.state.selection.main;
+      const from=range.empty?0:range.from,to=range.empty?view.state.doc.length:range.to;
+      const insert=formatSql(view.state.sliceDoc(from,to),{language:({sqlserver:"transactsql",mysql:"mysql",mariadb:"mariadb",sqlite:"sqlite"})[engine]||"postgresql",keywordCase:"upper"});
+      view.dispatch({changes:{from,to,insert}});view.focus();
+    },
     query(){const {from,to}=view.state.selection.main;return (from===to?view.state.doc.toString():view.state.sliceDoc(from,to)).trim();},
     focus(){view.requestMeasure();view.focus();},
     insert(name){view.dispatch(view.state.replaceSelection(name));view.focus();}
   };
 };
+import {format as formatSql} from "sql-formatter";
+import {toggleLineComment as toggleSqlComment} from "@codemirror/commands";

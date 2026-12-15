@@ -1,26 +1,139 @@
 window.createExplorer=({request,ask,esc,live,select})=>{
+  const CM=window.ContextMenu;
   const el=k=>document.getElementById("ex-"+k);
   const page=document.getElementById("page-database");
   const spaces=new Map();
   let space,active,columnRows=[];
   const editor=window.createSqlEditor(el("sql"),execute);
   const expanded=new Set(),collapsed=new Set(),columns=new Map();
-  const quote=name=>session.engine==="sqlserver"?"["+name.replaceAll("]","]]")+"]":'"'+name.replaceAll('"','""')+'"';
+  const mongo=()=>session?.engine==="mongodb";
+  const extra=()=>["sqlite","mysql","mariadb","mongodb","oracle","duckdb","clickhouse"].includes(session?.engine);
+  async function indexes(table){
+    const owner=session;
+    const result=await request("browse",{op:"indexes",id:owner.id,schema:table[0],table:table[1]});
+    if(session!==owner)return;
+    const set=result.sets[0];
+    const content=mongo()?JSON.stringify(set.rows.map(r=>r[0]),null,2):[set.columns,...set.rows].map(row=>row.map(asText).join("    ")).join("\n");
+    return details("Index · "+table[1],set.rows.length?content:"Không có index.");
+  }
+  async function mongoQuery(){
+    const tab=active;
+    if(!tab?.table||tab.pending)return;
+    const box=document.createElement("div");box.className="mongo-fields";
+    const inputs={};
+    for(const [key,label,hint] of [["filter","Filter",'{"status":"active"}'],["projection","Projection",'{"name":1}'],["sort","Sort",'{"_id":-1}'],["pipeline","Aggregation",'[{"$group":{"_id":"$status","n":{"$sum":1}}}]']]){
+      const area=document.createElement("textarea");
+      area.placeholder=hint;area.rows=key==="pipeline"?4:2;area.spellcheck=false;
+      area.value=tab.server?.[key]?JSON.stringify(tab.server[key],null,2):"";
+      area.setAttribute("aria-label",label);inputs[key]=area;
+      box.append(label,area);
+    }
+    const warn=document.createElement("small");box.append(warn);
+    let opts={};
+    const validate=()=>{
+      try{
+        opts={};
+        for(const [k,field] of Object.entries(inputs)){
+          if(!field.value.trim())continue;
+          const v=JSON.parse(field.value);
+          if(!v||typeof v!=="object"||Array.isArray(v)!==(k==="pipeline"))throw Error(k+" · "+(k==="pipeline"?"Cần mảng JSON":"Cần object JSON"));
+          opts[k]=v;
+        }
+        warn.textContent="Filter → Sort → Projection → Pipeline · Chỉ đọc";return true;
+      }catch(e){warn.textContent=e.message;return false;}
+    };
+    const choice=await ask("MongoDB · "+tab.name,box,[["cancel","Hủy"],["reset","Đặt lại"],["ok","Truy vấn",true]],buttons=>{
+      const check=()=>buttons.lastElementChild.disabled=!validate();
+      box.oninput=check;check();
+    });
+    if(tab!==active||!["ok","reset"].includes(choice))return;
+    tab.server=choice==="ok"?opts:{};
+    tab.offset=offset=0;await loadPage();
+  }
+  const quote=name=>["mysql","mariadb"].includes(session.engine)?"`"+name.replaceAll("`","``")+"`":session.engine==="sqlserver"?"["+name.replaceAll("]","]]")+"]":'"'+name.replaceAll('"','""')+'"';
   let session,redis,items=[],cursor="0",target=null,offset=0,mode="table",token=0,sets=[],elapsed=0;
   const size=()=>Number(el("size").value);
   const message=s=>el("status").textContent=s;
-  const label=p=>p.name+" · "+p.host+(p.host.includes("\\")?"":":"+p.port)+" / "+p.database;
+  const label=p=>["sqlite","duckdb"].includes(p.engine)?p.name+" · "+p.database:p.name+" · "+p.host+(p.host.includes("\\")?"":":"+p.port)+" / "+p.database;
   const show=(key,yes)=>el(key).hidden=!yes;
+  const draftKey=p=>JSON.stringify([p.engine,...(p.engine==="mongodb"?[p.authSource]:[]),p.host.toLowerCase(),p.port,p.database,p.user,p.windows,
+    p.id.startsWith("db")?p.id:p.name]);
+  let saving=Promise.resolve(),timer,dirty=false;
+  function scheduleSave(){
+    if(!space||space.readOnly)return;
+    dirty=true;clearTimeout(timer);
+    timer=setTimeout(flush,300);
+  }
+  function flush(){
+    clearTimeout(timer);
+    if(!dirty||!space)return saving;
+    dirty=false;
+    const key=space.key;
+    const data={locked:!!space.locked,remember:!!space.remember,history:space.remember?space.history:[],index:space.tabs.indexOf(active),count:space.count,
+      tabs:space.tabs.map(t=>({
+        name:t.name,pinned:!!t.pinned,table:t.table,offset:t.server?.links||t.server?.filterColumn||t.server?.sortColumn?0:t.offset,size:t.size,
+        sql:t.table||space.mongo?"":t===active?editor.text():t.snapshot?.state.doc.toString()??t.sql??""
+      }))};
+    saving=saving.then(()=>request("drafts",{key,data})).catch(error=>{
+      CM.error(error);
+      if(space?.key===key)dirty=true;
+    });
+    return saving;
+  }
+  async function restore(profile){
+    await saving;
+    const key=draftKey(profile),saved={tabs:[],count:0,key};
+    try{
+      const data=await request("drafts",{key});
+      if(data?.tabs?.length){
+        saved.count=data.count;
+        saved.locked=!!data.locked;saved.remember=!!data.remember;saved.history=data.history||[];
+        saved.tabs=data.tabs.map(t=>({...t,index:0}));
+        saved.active=saved.tabs[data.index]||saved.tabs[0];
+      }
+    }catch(error){saved.readOnly=true;saved.locked=true;CM.error(error);}
+    return saved;
+  }
+  el("sql").addEventListener("draftchange",scheduleSave);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)void flush();});
+  // Tauri destroys the webview after onCloseRequested unless explicitly prevented.
+  // Keep X and tray Quit on the same SQL draft flush path.
+  const tauri=window.__TAURI__;
+  let quitting=false;
+  async function quit(){
+    if(quitting)return;
+    quitting=true;
+    try{
+      await flush();
+      if(dirty){
+        await tauri.core.invoke("restore_workspace");
+        if(!confirm("Chưa lưu được tab SQL. Vẫn đóng ứng dụng?"))return;
+      }
+      await tauri.core.invoke("quit_workspace");
+    }finally{quitting=false;}
+  }
+  tauri?.event.listen("quit-workspace",()=>quit().catch(CM.error)).catch(CM.error);
+  tauri?.window.getCurrentWindow().onCloseRequested(async event=>{
+    event.preventDefault();
+    try{
+      if(await tauri.core.invoke("hide_to_tray")){void flush();return;}
+      await quit();
+    }catch(error){CM.error(error);}
+  }).catch(CM.error);
   function close(){
+    void flush();
     saveTab();active=space=null;
     el("strip").replaceChildren();
     session=null;token++;page.classList.remove("browsing");
     document.getElementById("explorer").hidden=true;
-    el("items").replaceChildren();el("grid").replaceChildren();sets=[];items=[];
+    el("items").replaceChildren();reset();items=[];
   }
   function reset(){
+    show("cancel",false);show("output",false);show("format",false);
+    for(const id of ["copy","export","print"])el(id).onclick=null;
+    el("format").onchange=null;
     el("grid").replaceChildren();show("set",false);show("next",false);show("prev",false);
-    show("size",false);show("reload",false);message("");sets=[];
+    show("server",false);show("size",false);show("reload",false);message("");sets=[];
   }
   async function fetchData(input,render){
     const seq=++token,start=performance.now();
@@ -40,42 +153,273 @@ window.createExplorer=({request,ask,esc,live,select})=>{
       el("grid").append(pre);message("Không hoàn tất được yêu cầu.");
     }
   }
+  async function details(title,value){
+    const pre=document.createElement("pre");pre.className="ex-detail";pre.textContent=value;
+    await ask(title,pre,[["ok","Đóng",true]],()=>{document.getElementById("dialog-body").scrollTo(0,0);});
+  }
+  const asText=v=>v===null?"NULL":typeof v==="object"?JSON.stringify(v):String(v);
+  const jsonView=v=>details("JSON",JSON.stringify(typeof v==="string"?JSON.parse(v):v,null,2));
+  async function input(title,value=""){
+    const field=document.createElement("input");field.value=value;
+    if(await ask(title,field,[["cancel","Hủy"],["ok","Áp dụng",true]],()=>setTimeout(()=>field.select(),0))==="ok")return field.value;
+  }
+  function queryDraft(text){
+    const tab=newTab();activate(tab);editor.insert(text);
+  }
+  const groups=new Map([
+    ["COLLECTION","Collections"],["INDEX","Indexes"],["EVENT","Events"],["BASE TABLE","Tables"],["FOREIGN","Foreign Tables"],["VIEW","Views"],
+    ["MATERIALIZED VIEW","Materialized Views"],["PROCEDURE","Stored Procedures"],
+    ["FUNCTION","Functions"],["TRIGGER","Triggers"],["SEQUENCE","Sequences"],["SYNONYM","Synonyms"]
+  ]);
+  const closedGroups=new Set(),widthCache=new Map();
+  const metadata=item=>["EVENT","INDEX","PROCEDURE","FUNCTION","TRIGGER","SEQUENCE","SYNONYM"].includes(item[2]);
+  const order=Array.from(groups.keys());
+  const groupKey=item=>JSON.stringify([item[0],item[2]]);
+  function describe(item){
+    const [,name,kind,,detail]=item;
+    if(["FUNCTION","PROCEDURE"].includes(kind)&&session.engine==="postgres")return name+"("+(detail||"")+")";
+    return name+(detail?" · "+detail:"");
+  }
+  async function definition(item){
+    const [schema,name,kind,objectId]=item,owner=session;
+    const title=kind+" · "+schema+"."+name;
+    if(["SEQUENCE","SYNONYM"].includes(kind))return details(title,describe(item));
+    const result=await request("browse",{op:"definition",id:owner.id,kind,objectId,schema,ownerTable:item[4]});
+    if(session!==owner)return;
+    const set=result.sets[0];
+    return details(title,(set?.rows[0]?.[0]||"Không có định nghĩa hoặc tài khoản chưa được cấp quyền xem.")+(set?.cut?"\n… Nội dung bị giới hạn.":""));
+  }
+  function objectMenu(item){
+    const name=item.slice(0,2).map(quote).join(".");
+    return [item[1],[
+      ["logs","Xem chi tiết",()=>definition(item)],
+      ["plus","Chèn tên vào SQL",()=>insertIdentifier(name)],
+      ["copy","Sao chép tên đầy đủ",()=>CM.copy(name)],
+      ["restart","Làm mới danh sách",()=>catalog()]
+    ]];
+  }
+  function tableMenu(item,i,b){
+    if(mongo())return [item[1],[["grid","Mở collection",()=>openTable(b)],["logs","Index",()=>indexes(item)],["copy","Sao chép tên",()=>CM.copy(item[1])]]];
+    const name=item.slice(0,2).map(quote).join(".");
+    const cols=columns.get(JSON.stringify(item.slice(0,2)))||[];
+    const list=cols.map(c=>quote(c[0])).join(", ");
+    const top=session.engine==="oracle"?"SELECT * FROM "+name+" FETCH FIRST 1000 ROWS ONLY;":session.engine==="sqlserver"?"SELECT TOP (1000) * FROM "+name+";":"SELECT * FROM "+name+" LIMIT 1000;";
+    return [item[1],[
+      ["grid","Mở dữ liệu",()=>openTable(b)],
+      ["logs","SELECT 1000 dòng · bản nháp",()=>queryDraft(top)],
+      ["logs","COUNT · bản nháp",()=>queryDraft("SELECT COUNT(*) FROM "+name+";")],
+      ["plus","Tạo SQL",[
+        ["logs","SELECT các cột",()=>queryDraft("SELECT "+list+"\nFROM "+name+";"),!list],
+        ["plus","INSERT",()=>queryDraft("INSERT INTO "+name+" ("+list+")\nVALUES ("+cols.map(()=>"?").join(", ")+");"),!list||item[2]!=="BASE TABLE"],
+        ["settings","UPDATE",()=>queryDraft("UPDATE "+name+"\nSET "+cols.map(c=>quote(c[0])+" = ?").join(",\n    ")+"\nWHERE 1 = 0;"),!list||item[2]!=="BASE TABLE"]
+      ]],
+      ...(item[2]==="MATERIALIZED VIEW"?[["logs","Xem định nghĩa",()=>definition(item)]]:[]),
+      ["database","Xem cấu trúc",()=>{expanded.add(i);renderItems();return details(name,cols.map(c=>c.join("    ")).join("\n"));},!cols.length],
+      ...(extra()?tableTools(item):item[2]==="BASE TABLE"?tableTools(item):[]),
+      ["copy","Sao chép tên bảng",()=>CM.copy(item[1])],
+      ["restart","Làm mới danh sách",()=>catalog()]
+    ]];
+  }
+  function columnMenu(item,name,type){
+    const table=item.slice(0,2).map(quote).join("."),col=quote(name);
+    return [name,[
+      ["copy","Sao chép tên cột",()=>CM.copy(name)],
+      ["copy","Sao chép kiểu dữ liệu",()=>CM.copy(type)],
+      ["plus","Chèn vào SQL",()=>insertIdentifier(col)],
+      ["grid","ORDER BY",["ASC","DESC"].map(dir=>["logs",dir,()=>queryDraft("SELECT * FROM "+table+" ORDER BY "+col+" "+dir+";")])],
+      ["search","Lọc theo cột",async()=>{
+        const value=await input("Giá trị bằng · tạo bản nháp SQL");
+        if(value!==undefined)queryDraft("SELECT * FROM "+table+" WHERE "+col+" = '"+value.replaceAll("'","''")+"';");
+      }]
+    ]];
+  }
+  function redisMenu(key){
+    const id=session.id;
+    const read=async fn=>{
+      const data=await request("browse",{id,op:"value",key,cursor:"0"});
+      return fn(data);
+    };
+    return [key||"(key trống)",[
+      ["copy","Sao chép key",()=>CM.copy(key)],
+      ["copy","Sao chép giá trị · trang đầu",()=>read(d=>CM.copy(asText(d.value)))],
+      ["logs","Xem JSON · trang đầu",()=>read(d=>jsonView(d.value))],
+      ["pulse","Xem TTL",()=>read(d=>details("TTL",String(d.ttl)==="-1"?"Không hết hạn":String(d.ttl)==="-2"?"Key không tồn tại":d.ttl+" giây"))],
+      ["restart","Tải lại giá trị",()=>{target=key;history=[];valueCursor="0";renderItems();return loadPage();}]
+    ]];
+  }
+  function tabMenu(tab){
+    const others=space.tabs.filter(t=>!t.pinned&&t!==tab);
+    const close=async list=>{
+      const owner=space;
+      if(await ask("Đóng "+list.length+" tab?","Bản nháp sẽ mất. Truy vấn đang chạy không bị hủy.",[["cancel","Hủy"],["ok","Đóng",true]])!=="ok"||owner!==space)return;
+      for(const t of list)if(space.tabs.includes(t))removeTab(t);
+    };
+    return [tab.name,[
+      ["settings","Đổi tên",async()=>{const name=await input("Tên tab",tab.name);if(name?.trim()){tab.name=name.trim();drawTabs();}}],
+      ["copy","Nhân bản",()=>{
+        saveTab();const clone=newTab(tab.table);
+        Object.assign(clone,{name:tab.name+" (copy)",snapshot:tab.snapshot,sql:tab.sql,size:tab.size,offset:tab.offset,server:tab.server,fields:tab.fields});
+        activate(clone);if(tab.table)return loadPage();
+      }],
+      ["panel",tab.pinned?"Bỏ ghim":"Ghim tab",()=>{
+        tab.pinned=!tab.pinned;space.tabs.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));drawTabs();
+      }],
+      null,["x","Đóng tab",()=>close([tab]),tab.pinned],
+      ["x","Đóng tab khác",()=>close(others),!others.length],
+      ["trash","Đóng tất cả tab chưa ghim",()=>close(space.tabs.filter(t=>!t.pinned)),!others.length&&tab.pinned]
+    ]];
+  }
+  CM.bind(el("sql"),()=>["SQL",[
+    ["play",editor.selection()?"Chạy đoạn đã chọn":"Chạy truy vấn",execute,el("run").disabled,"Ctrl+Enter"],
+    ["settings","Định dạng SQL",()=>editor.format(),!editor.text()],
+    ["logs","Bật / tắt chú thích",()=>editor.comment()],
+    null,["copy","Sao chép",()=>CM.copy(editor.selection()||editor.text()),!editor.text(),"Ctrl+C"],
+    ["plus","Dán",async()=>editor.insert(await navigator.clipboard.readText()),false,"Ctrl+V"],
+    ["down","Lưu file SQL",()=>CM.save("sql",editor.text()),!editor.text()]
+  ]]);
+  const foldedKeys=new Set();
+  let tree=true;
+  const tools=window.createDbTools({
+    state:()=>({session,active,space,live:live()}),request,ask,quote,details,draft:queryDraft,
+    follow:(table,server)=>{
+      const tab=newTab(table);tab.server=server;activate(tab);return loadPage();
+    },reload:loadPage,save:()=>{scheduleSave();updateLock();}
+  });
+  function updateLock(){
+    if(!space)return;
+    el("lock").classList.toggle("active",!!space.locked);
+    el("lock").textContent=space.locked?"🔒 Chỉ đọc":"Bật chỉ đọc";
+    el("run").disabled=!!active?.pending||!!space.locked;
+  }
+  el("lock").onclick=()=>tools.lock().catch(CM.error);
+  el("cancel").onclick=async()=>{
+    const tab=active;
+    if(!tab?.pending)return;
+    try{
+      await request("cancel",{job:tab.job});
+      if(tab===active&&tab.pending)message("Đã gửi yêu cầu hủy, đang chờ máy chủ…");
+    }catch(e){CM.error(e);}
+  };
+  function tableTools(table){
+    if(extra())return [
+      ["logs","Xem index",()=>indexes(table),table[2]==="VIEW"],
+      ...(!mongo()?[["database","Xem DDL",()=>definition([table[0],table[1],table[2]==="VIEW"?"VIEW":"TABLE",table[1]])]]:[])
+    ];
+    return [
+      ["grid","Sơ đồ quan hệ",()=>tools.diagram(table)],
+      ["logs","Tạo DDL · bản nháp",()=>tools.ddl(table)],
+      ["database","So sánh với kết nối khác",()=>tools.compare(table)]
+    ];
+  }
+  el("tools").onclick=e=>{
+    const r=e.currentTarget.getBoundingClientRect();
+    if(redis){
+      tree=!tree;el("tools").textContent=tree?"Danh sách":"Cây key";renderItems();return;
+    }
+    if(extra()){
+      CM.open({clientX:r.left,clientY:r.bottom},"Database",[
+        ...(active.table?tableTools(active.table):[]),
+        ...(mongo()?[["search","Truy vấn JSON",mongoQuery,!active.table]]:[["logs","Lịch sử SQL",queryHistory]]),
+        ["restart","Làm mới danh sách",()=>catalog()]
+      ]);return;
+    }
+    CM.open({clientX:r.left,clientY:r.bottom},"Database",[
+      ["pulse","Phiên, khóa và truy vấn đang chạy",tools.monitor],
+      ["logs","Kế hoạch truy vấn ước tính",()=>{
+        const sql=editor.query();
+        if(!sql.trim())throw Error("Nhập SQL trước.");
+        return runTab({op:"plan",sql});
+      },!!active.table||space.locked||active.pending],
+      ...(active.table?.[2]==="BASE TABLE"?tableTools(active.table):[]),
+      ["logs","Lịch sử SQL",queryHistory]
+    ]);
+  };
+  function keyFolder(item,nodes,seen,button){
+    if(!tree)return false;
+    const parts=item.split(":");
+    let prefix="";
+    for(let depth=0;depth<Math.min(parts.length-1,30);depth++){
+      prefix+=parts[depth]+":";
+      const path=prefix;
+      if(!seen.has(path)){
+        seen.add(path);
+        const folder=document.createElement("button");folder.className="redis-folder";
+        folder.style.paddingLeft=(6+depth*13)+"px";
+        folder.textContent=(foldedKeys.has(path)?"▸ ":"▾ ")+parts[depth]+":";
+        folder.title=path;
+        folder.onclick=()=>{if(!foldedKeys.delete(path))foldedKeys.add(path);renderItems();};
+        nodes.append(folder);
+      }
+      if(foldedKeys.has(path))return true;
+    }
+    button.style.paddingLeft=(6+Math.min(30,parts.length-1)*13)+"px";
+    return false;
+  }
   function renderItems(){
-    let schema=null;
+    const toggleAll=el("toggle-all"),open=collapsed.size>0||closedGroups.size>0;
+    toggleAll.title=open?"Mở các schema để hiện bảng":"Thu gọn tất cả schema";
+    toggleAll.setAttribute("aria-label",toggleAll.title);
+    toggleAll.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2 9h16v2H2z '+(open?"M5 7l5-5 5 5z M5 13l5 5 5-5z":"M5 2l5 5 5-5z M5 18l5-5 5 5z")+'"/></svg>';
+    let schema=null,previousGroup=null;
+    const counts=new Map(),seen=new Set();
     const f=el("search").value.toLowerCase();
     const nodes=document.createDocumentFragment();
     let total=0;
+    const matches=item=>!f||[item[0]+"."+item[1],item[2],groups.get(item[2]),item[4]].join(" ").toLowerCase().includes(f);
+    if(!redis)for(const item of items)if(matches(item)){
+      const k=groupKey(item);counts.set(k,(counts.get(k)||0)+1);
+    }
     items.forEach((item,i)=>{
-      if(!redis&&!item.slice(0,2).join(".").toLowerCase().includes(f))return;
+      if(!redis&&!matches(item))return;
       if(!redis&&schema!==item[0]){
         schema=item[0];const name=schema;
         const h=document.createElement("button");h.className="ex-schema";
-        h.textContent=(collapsed.has(name)&&!f?"▸ ":"▾ ")+name;
+        h.textContent=(collapsed.has(name)?"▸ ":"▾ ")+name;
         h.onclick=()=>{if(collapsed.has(name))collapsed.delete(name);else collapsed.add(name);renderItems();};
         nodes.append(h);
       }
       total++;
-      if(!redis&&collapsed.has(schema)&&!f)return;
+      if(!redis&&collapsed.has(schema))return;
       const button=document.createElement("button");
+      if(!redis){
+        const key=groupKey(item);
+        if(previousGroup!==key){
+          previousGroup=key;
+          const g=document.createElement("button");g.className="ex-group";
+          g.textContent=(closedGroups.has(key)?"▸ ":"▾ ")+(groups.get(item[2])||item[2])+" ("+counts.get(key)+")";
+          g.onclick=()=>{if(!closedGroups.delete(key))closedGroups.add(key);renderItems();};
+          nodes.append(g);
+        }
+        if(closedGroups.has(key))return;
+        if(metadata(item)){
+          button.dataset.i=i;button.className="ex-meta";
+          button.title=describe(item)+" · Nhấp đúp để xem chi tiết";
+          button.innerHTML="<span>"+({EVENT:"◷",INDEX:"I",FUNCTION:"ƒ",PROCEDURE:"P",TRIGGER:"↯",SEQUENCE:"#",SYNONYM:"↗"})[item[2]]+"</span>"+esc(describe(item));
+          CM.bind(button,()=>objectMenu(item));nodes.append(button);return;
+        }
+      }
+      if(redis&&keyFolder(item,nodes,seen,button))return;
       button.dataset.i=i;button.classList.toggle("picked",redis?target===item:sameTable(target,item));
       button.title=redis?String(item):item[0]+"."+item[1];
+      CM.bind(button,()=>redis?redisMenu(item):tableMenu(item,i,button));
       if(!redis){
         const toggle=document.createElement("button");toggle.className="ex-toggle";toggle.textContent=expanded.has(i)?"▾":"▸";
         toggle.title="Hiện cột";toggle.onclick=()=>{if(expanded.has(i))expanded.delete(i);else expanded.add(i);renderItems();};
-        const line=document.createElement("div");line.className="ex-object";line.append(toggle,button);nodes.append(line);
-        button.title+=" · Nhấp đúp để mở dữ liệu · Ctrl + nhấp để chèn vào SQL";
+        const line=document.createElement("div");line.className="ex-object";if(!mongo())line.append(toggle);line.append(button);nodes.append(line);
+        button.title+=mongo()?" · Nhấp đúp để mở document":" · Nhấp đúp để mở dữ liệu · Ctrl + nhấp để chèn vào SQL";
       }else nodes.append(button);
-      button.innerHTML="<span>"+(redis?"#":item[2]==="VIEW"?"◇":"▦")+"</span>"+esc(redis?item||"(key trống)":item[1]);
+      button.innerHTML="<span>"+(redis?"#":item[2].includes("VIEW")?"◇":"▦")+"</span>"+esc(redis?(tree?item.split(":").slice(Math.min(30,item.split(":").length-1)).join(":")||item:item)||"(key trống)":item[1]);
       if(!redis&&expanded.has(i)){
         for(const [name,type] of columns.get(JSON.stringify(item.slice(0,2)))||[]){
           const col=document.createElement("button");col.className="ex-column";
           col.innerHTML=esc(name)+" <small>"+esc(type)+"</small>";
+          CM.bind(col,()=>columnMenu(item,name,type));
           col.title="Chèn "+name+" vào SQL";col.onclick=()=>insertIdentifier(quote(name));nodes.append(col);
         }
       }
     });
     el("items").replaceChildren(nodes);
-    el("total").textContent=total+(redis?" key":" bảng / view");
+    el("total").textContent=total+(redis?" key":" đối tượng");
     show("more",redis&&cursor!=="0");
   }
   function insertIdentifier(name){
@@ -85,22 +429,24 @@ window.createExplorer=({request,ask,esc,live,select})=>{
   const sameTable=(a,b)=>a&&a[0]===b[0]&&a[1]===b[1];
   function saveTab(){
     if(!active)return;
-    if(!active.table)active.snapshot=editor.capture();
+    if(!active.table&&!mongo())active.snapshot=editor.capture();
     active.top=el("grid").scrollTop;active.left=el("grid").scrollLeft;
     active.index=el("set").selectedIndex;
     active.offset=offset;active.size=size();
   }
   function drawTabs(){
+    scheduleSave();
     el("strip").replaceChildren(...space.tabs.map(tab=>{
       const box=document.createElement("div"),button=document.createElement("button"),x=document.createElement("button");
       box.className="ex-tab"+(active===tab?" active":"");
-      button.textContent=(tab.pending?"… ":tab.error?"! ":tab.table?"▦ ":"")+tab.name;
+      CM.bind(box,()=>tabMenu(tab));
+      button.textContent=(tab.pinned?"★ ":"")+(tab.pending?"… ":tab.error?"! ":tab.table?"▦ ":"")+tab.name;
       button.title=tab.name;button.setAttribute("aria-pressed",String(active===tab));
       button.onclick=()=>activate(tab);
       x.textContent="×";x.className="ex-close";x.title="Đóng "+tab.name;x.setAttribute("aria-label",x.title);
-      x.onclick=()=>removeTab(tab);
+      x.disabled=!!tab.pinned;x.onclick=()=>removeTab(tab);
       box.onmousedown=e=>{if(e.button===1)e.preventDefault();};
-      box.onauxclick=e=>{if(e.button===1)removeTab(tab);};
+      box.onauxclick=e=>{if(e.button===1&&!tab.pinned)removeTab(tab);};
       box.append(button,x);return box;
     }));
     el("strip").querySelector(".active")?.scrollIntoView({block:"nearest",inline:"nearest"});
@@ -114,7 +460,7 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     activate(space.tabs[i]||space.tabs[i-1]||newTab());
   }
   function newTab(table=null){
-    const tab={table,name:table?table.slice(0,2).join("."):"Query "+(++space.count),offset:0,size:50,index:0};
+    const tab={table,name:table?table.slice(0,2).join("."):mongo()?"Collections":"Query "+(++space.count),offset:0,size:50,index:0};
     space.tabs.push(tab);
     return tab;
   }
@@ -123,39 +469,84 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     saveTab();active=space.active=tab;
     target=tab.table;mode=target?"table":"console";
     offset=tab.offset;el("size").value=tab.size;
-    show("editor",!target);
-    if(!target){
+    show("editor",!target&&!mongo());
+    if(!target&&!mongo()){
       space.lastQuery=tab;
-      editor.restore(session.engine,tab.snapshot);
-      editor.schema(items,columnRows);editor.focus();
+      editor.restore(session.engine,tab.snapshot,tab.sql);
+      editor.schema(items.filter(t=>!metadata(t)),columnRows);editor.focus();
     }
     drawTabs();renderItems();paint(tab);
   }
   function paint(tab){
     reset();
+    if(mongo()&&!tab.table){el("title").textContent="Collections";message("Nhấp đúp collection để xem document.");return;}
     el("title").textContent=tab.table?tab.name:"Kết quả · "+tab.name;
     show("reload",!!tab.table);
-    el("run").disabled=!!tab.pending;
+    if(tab.table){
+      const opts=tab.server||{},btn=el("server"),parts=[];
+      if(mongo()&&Object.keys(opts).length)parts.push("JSON");
+      if(opts.links)parts.push("FK · "+opts.links.map(p=>p[0]).join(", "));
+      if(opts.filterColumn)parts.push(opts.filterColumn+" "+opts.operator);
+      if(opts.sortColumn)parts.push(opts.sortColumn+(opts.descending?" ↓":" ↑"));
+      btn.textContent=parts.length?"Server · "+parts.join(" · "):"Lọc trên server";
+      if(mongo())btn.textContent=parts.length?"Truy vấn JSON ●":"Truy vấn JSON";
+      btn.title=btn.textContent;btn.classList.toggle("active",!!parts.length);
+      btn.disabled=!!tab.pending;
+      show("server",!!tab.fields?.length||!!parts.length);
+    }
+    show("cancel",!!tab.pending&&!extra());updateLock();
     if(tab.pending)return message("Đang tải…");
     if(tab.error){
       const pre=document.createElement("pre");pre.className="ex-error";pre.textContent=tab.error;
       el("grid").append(pre);message("Không hoàn tất được yêu cầu.");
+    }else if(tab.data&&tab.plan){
+      const pre=document.createElement("pre"),lines=[];
+      for(const set of tab.data.sets||[]){
+        for(const row of set.rows){
+          const raw=String(row[0]??"");
+          if(session.engine==="sqlserver"){
+            const xml=new DOMParser().parseFromString(raw,"application/xml");
+            for(const op of xml.getElementsByTagNameNS("*","RelOp")){
+              let depth=0;
+              for(let p=op.parentElement;p;p=p.parentElement)if(p.localName==="RelOp")depth++;
+              lines.push("  ".repeat(depth)+op.getAttribute("PhysicalOp")+" · "+op.getAttribute("EstimateRows")+" dòng · cost "+op.getAttribute("EstimatedTotalSubtreeCost"));
+            }
+            lines.push("",raw.replaceAll("><",">\n<"));
+          }else lines.push(raw);
+        }
+        if(set.cut)lines.push("… Kế hoạch bị giới hạn.");
+      }
+      pre.textContent=lines.join("\n");el("grid").append(pre);
+      message("Kế hoạch ước tính · kết nối riêng · "+tab.elapsed+" ms");
     }else if(tab.data){
       elapsed=tab.elapsed;sqlResult(tab.data,tab.index);
-    }else message("Ctrl + Enter để chạy SQL · Nhấp đúp vào bảng để mở dữ liệu.");
+    }else message(tab.table?"Tab đã khôi phục · Bấm Tải lại để xem dữ liệu.":"Ctrl + Enter để chạy SQL · Nhấp đúp vào bảng để mở dữ liệu.");
     el("grid").scrollTo(tab.left||0,tab.top||0);
   }
   async function runTab(input){
-    const tab=active,seq=(tab.seq||0)+1,start=performance.now();
-    Object.assign(tab,{seq,pending:true,error:null,data:null});
+    const ownerSession=session.id,owner=space,tab=active,seq=(tab.seq||0)+1,start=performance.now();
+    Object.assign(tab,{seq,plan:input.op==="plan",job:crypto.randomUUID(),pending:true,error:null,data:null});
     drawTabs();paint(tab);
     try{
-      const data=await request("browse",{...input,id:session.id});
+      const data=await request("browse",{...input,job:tab.job,id:session.id});
       if(tab.seq===seq)tab.data=data;
     }catch(error){if(tab.seq===seq)tab.error=error.message||String(error);}
     if(tab.seq!==seq)return;
     Object.assign(tab,{pending:false,elapsed:Math.round(performance.now()-start),index:0,left:0,top:0});
+    if(input.op==="page"&&tab.data?.sets?.[0])tab.fields=tab.data.sets[0].columns;
+    if(input.op==="query"){
+      const entries=owner.history??=[];
+      entries.unshift({sql:input.sql,time:new Date().toLocaleString("vi-VN"),elapsed:tab.elapsed,failed:!!tab.error});
+      if(entries.length>50)entries.pop();
+      let budget=2000000;
+      for(let i=0;i<entries.length;i++)if((budget-=entries[i].sql.length)<0){entries.length=i;break;}
+    }
     if(space?.tabs.includes(tab))drawTabs();
+    else if(owner.remember&&input.op==="query"&&spaces.get(ownerSession)===owner){
+      const data={index:owner.tabs.indexOf(owner.active),count:owner.count,locked:!!owner.locked,remember:true,history:owner.history,
+        tabs:owner.tabs.map(t=>({name:t.name,pinned:!!t.pinned,table:t.table,size:t.size,offset:t.server?0:t.offset,sql:t.table?"":t.snapshot?.state.doc.toString()??t.sql??""}))};
+      saving=saving.then(()=>request("drafts",{key:owner.key,data})).catch(CM.error);
+    }
     if(tab===active)paint(tab);
   }
   function catalog(more=false){
@@ -164,11 +555,22 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     const pattern=term&& !/[*?\[]/.test(term)?"*"+term+"*":term||"*";
     return fetchData(redis?{op:"keys",cursor,pattern}:{op:"catalog"},data=>{
       if(redis){
-        cursor=data.cursor;items=[...new Set([...items,...data.keys.filter(k=>typeof k==="string")])];
+        cursor=data.cursor;items=[...new Set([...items,...data.keys.filter(k=>typeof k==="string")])].sort();
       }else{
         items=data.sets[0]?.rows||[];
+        if(mongo()){renderItems();if(!target)message("Nhấp đúp collection để xem document.");return;}
         const current=token;columnRows=[];
-        columns.clear();expanded.clear();editor.schema(items,[]);
+        columns.clear();expanded.clear();editor.schema(items.filter(t=>!metadata(t)),[]);
+        request("browse",{op:"objects",id:session.id}).then(result=>{
+          if(token!==current)return;
+          const set=result.sets[0];
+          const schemas=new Intl.Collator(undefined,{numeric:true});
+          items=items.concat(set?.rows||[]).sort((a,b)=>schemas.compare(a[0],b[0])||
+            (a[0]===b[0]?0:a[0]<b[0]?-1:1)||order.indexOf(a[2])-order.indexOf(b[2])||schemas.compare(a[1],b[1]));
+          expanded.clear();
+          editor.schema(items.filter(t=>!metadata(t)),columnRows);renderItems();
+          if(set?.cut)message("Danh sách đối tượng bị giới hạn.");
+        }).catch(error=>{if(token===current)CM.error(error);});
         request("browse",{op:"columns",id:session.id}).then(result=>{
           if(token!==current)return;
           const rows=result.sets[0]?.rows||[];
@@ -178,14 +580,14 @@ window.createExplorer=({request,ask,esc,live,select})=>{
             if(!columns.has(k))columns.set(k,[]);
             columns.get(k).push([name,type]);
           }
-          columnRows=rows;editor.schema(items,rows);renderItems();
+          columnRows=rows;editor.schema(items.filter(t=>!metadata(t)),rows);renderItems();
         }).catch(()=>{if(token===current)el("total").textContent=("Không lấy được danh sách cột. Gợi ý bảng vẫn hoạt động.");});
       }
       renderItems();
       if(redis)message(items.length?"Chọn "+(redis?"key":"bảng")+" để xem dữ liệu.":cursor!=="0"?"Chưa thấy key ở đợt này. Bấm Tải thêm.":"Không tìm thấy dữ liệu.");
     });
   }
-  function grid(columns,rows,base=0){
+  function grid(columns,rows,base=0,cut=false){
     const root=el("grid");root.replaceChildren();
     const table=document.createElement("table");
     const head=table.createTHead().insertRow();
@@ -199,19 +601,24 @@ window.createExplorer=({request,ask,esc,live,select})=>{
         const cell=tr.insertCell();
         const value=v===null?"NULL":typeof v==="object"?JSON.stringify(v,null,2):String(v);
         cell.textContent=value;cell.classList.toggle("is-null",v===null);
-        cell.title="Bấm để xem đầy đủ";
-        cell.onclick=()=>{
-          const pre=document.createElement("pre");pre.className="ex-detail";pre.textContent=value;
-          ask(columns[j]+" · dòng "+(base+i+1),pre,[["close","Đóng",true]]);
-        };
       });
     });
+    const key=JSON.stringify([session.id,redis?"redis":active?.table||active?.name,columns]);
+    const widths=widthCache.get(key)||[];
+    if(widthCache.size>=100)widthCache.delete(widthCache.keys().next().value);
+    widthCache.set(key,widths);
+    const source=active?.table;
+    const actions=!extra()&&source?.[2]==="BASE TABLE"?(row,j)=>[
+      ["database","Mở dòng liên kết · FK",()=>tools.related(source,columns,row,j)],
+      ["settings","Sửa ô trong database…",()=>tools.edit(source,columns,row,j),!!space.locked],null
+    ]:null;
+    window.DbResults.attach(table,columns,rows,cut,{ask,input,jsonView,message,widths,actions,server:!mongo()&&!redis&&mode==="table"?serverOptions:null});
     root.append(table);root.scrollTop=root.scrollLeft=0;
     if(!rows.length){const p=document.createElement("p");p.textContent="Không có dòng nào.";root.append(p);}
   }
   function showSet(){
     const data=sets[Number(el("set").value)||0];if(!data)return;
-    grid(data.columns,data.rows,mode==="table"?offset:0);
+    grid(data.columns,data.rows,mode==="table"?offset:0,data.cut);
     const n=data.rows.length;
     if(mode==="table"){
       show("size",true);show("prev",true);show("next",true);
@@ -228,24 +635,134 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     show("set",sets.length>1);showSet();
   }
   let history=[],valueCursor="0",nextCursor="0";
+  // Preserve number literals (including 64-bit IDs), escapes and duplicate keys.
+  function formatJson(raw,compact){
+    let depth=0,previous="";
+    const newline=()=>compact?"":"\n"+"  ".repeat(Math.min(depth,40));
+    return raw.replace(/"(?:\\.|[^"\\])*"|\s+|[^\s]/g,token=>{
+      if(/^\s/.test(token))return "";
+      let prefix="";
+      if(token==="}"||token==="]"){
+        depth--;
+        if(previous!=="{"&&previous!=="[")prefix=newline();
+      }else if(["{","[",","].includes(previous))prefix=newline();
+      if(token==="{"||token==="[")depth++;
+      previous=token;
+      return prefix+token+(token===":"&&!compact?" ":"");
+    });
+  }
   function redisResult(data){
     const {kind,ttl,count,value}=data;
     nextCursor=data.cursor;
     el("title").textContent=kind+" · "+(target||"(key trống)");
     const time=ttl==="-1"?"Không hết hạn":"TTL "+ttl+" s";
     message(count+(kind==="string"?" byte":" phần tử")+" · "+time+" · "+elapsed+" ms"+(kind==="string"&&Number(count)>1048576?" · Hiển thị 1 MiB đầu":""));
-    if(kind==="string"){
+    const format=el("format");
+    show("format",true);
+    format.value="auto";
+    format.onchange=()=>{
+      const root=el("grid");root.replaceChildren();show("output",false);
+      for(const id of ["copy","export","print"])el(id).onclick=null;
+      if(kind!=="string"&&format.value==="auto"){
+        if(["hash","zset"].includes(kind)){
+          const pairs=[];for(let i=0;i<value.length;i+=2)pairs.push(value.slice(i,i+2));
+          grid(kind==="hash"?["Field","Value"]:["Member","Score"],pairs);
+        }else if(kind==="stream")grid(["ID","Fields"],value);
+        else grid(["Value"],value.map(v=>[v]),kind==="list"?Number(valueCursor):0);
+        return;
+      }
+      const raw=typeof value==="string"?value:JSON.stringify(value);
       const pre=document.createElement("pre");
-      pre.textContent=typeof value==="string"?value:JSON.stringify(value,null,2);
-      el("grid").append(pre);
-    }else if(["hash","zset"].includes(kind)){
-      const pairs=[];for(let i=0;i<value.length;i+=2)pairs.push(value.slice(i,i+2));
-      grid(kind==="hash"?["Field","Value"]:["Member","Score"],pairs);
-    }else if(kind==="stream")grid(["ID","Fields"],value);
-    else grid(["Value"],value.map(v=>[v]),kind==="list"?Number(valueCursor):0);
+      let result=raw;
+      try{
+        switch(format.value){
+          case "raw":break;
+          case "base64":result=new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(atob(raw),c=>c.charCodeAt(0)));break;
+          case "url":result=decodeURIComponent(raw);break;
+          default:
+            JSON.parse(raw);
+            result=formatJson(raw,format.value==="compact");
+        }
+      }catch{
+        if(format.value!=="auto")result="Không thể định dạng. Dữ liệu gốc được giữ bên dưới.\n\n"+raw;
+      }
+      pre.textContent=result;
+      CM.bind(pre,()=>redisMenu(target));
+      root.append(pre);
+    };
+    format.onchange();
     show("next",nextCursor!=="0");show("prev",history.length>0);
     el("next").disabled=el("prev").disabled=false;
   }
+  async function serverOptions(initial,value){
+    const tab=active;
+    if(!tab?.table||tab.pending)return;
+    const current=tab.server||{};
+    const fields=tab.fields||columns.get(JSON.stringify(tab.table.slice(0,2)))?.map(c=>c[0])||[];
+    const box=document.createElement("div");box.className="server-form";
+    function control(label,options,selected){
+      const input=document.createElement(options?"select":"input");
+      if(options)for(const [id,text] of options)input.add(new Option(text,id));
+      if(selected!==undefined)input.value=selected;
+      input.setAttribute("aria-label",label);box.append(label,input);return input;
+    }
+    const list=fields.map(c=>[c,c]);
+    const field=control("Cột lọc",[["","Không lọc"],...list],initial??current.filterColumn);
+    const ops=control("Điều kiện",[["contains","Chứa"],...["=","<>",">",">=","<","<="].map(op=>[op,op]),["null","IS NULL"],["notnull","IS NOT NULL"]],initial?(value===null?"null":"="):current.operator);
+    const val=control("Giá trị",null,initial?(value==null?"":asText(value)):current.value||"");
+    const sort=control("Sắp xếp",[["","Mặc định"],...list],current.sortColumn??initial);
+    const dir=control("Thứ tự",[["asc","Tăng dần"],["desc","Giảm dần"]],current.descending?"desc":"asc");
+    function sync(){
+      ops.disabled=!field.value;val.disabled=!field.value||["null","notnull"].includes(ops.value);
+      dir.disabled=!sort.value;
+    }
+    field.onchange=ops.onchange=sort.onchange=sync;sync();
+    const hint=document.createElement("small");
+    hint.textContent="Áp dụng cho toàn bộ bảng hoặc view trước khi chia trang. Thay đổi sẽ tải lại từ trang đầu.";
+    box.append(hint);
+    const choice=await ask("Lọc và sắp xếp trên server",box,[["cancel","Hủy"],["reset","Đặt lại"],["ok","Áp dụng",true]]);
+    if(tab!==active||!["ok","reset"].includes(choice))return;
+    const options={};
+    if(choice==="ok"){
+      if(current.links)options.links=current.links;
+      if(field.value)Object.assign(options,{filterColumn:field.value,operator:ops.value,value:val.disabled?"":val.value});
+      if(sort.value)Object.assign(options,{sortColumn:sort.value,descending:dir.value==="desc"});
+    }
+    tab.server=options;offset=tab.offset=0;
+    await loadPage();
+  }
+  el("server").onclick=()=>(mongo()?mongoQuery():serverOptions()).catch(CM.error);
+  async function queryHistory(){
+    const owner=space,entries=owner.history||[];
+    const box=document.createElement("div");box.className="query-history";
+    const search=document.createElement("input"),list=document.createElement("div");
+    search.placeholder="Tìm trong lịch sử SQL của kết nối…";
+    const remember=document.createElement("input"),label=document.createElement("label");
+    remember.type="checkbox";remember.checked=!!owner.remember;remember.style.width="auto";
+    remember.onchange=()=>{owner.remember=remember.checked;scheduleSave();};
+    label.append(remember," Lưu lịch sử mã hóa trên máy khi thoát (SQL có thể chứa dữ liệu nhạy cảm)");
+    box.append(search,label,"Tối đa 50 lệnh gần nhất. Chọn để mở bản nháp.",list);
+    let chosen;
+    function render(){
+      list.replaceChildren();
+      for(const entry of entries){
+        if(!entry.sql.toLowerCase().includes(search.value.toLowerCase()))continue;
+        const button=document.createElement("button"),meta=document.createElement("small");
+        meta.textContent=entry.time+" · "+entry.elapsed+" ms · "+(entry.failed?"Lỗi":"Thành công");
+        button.append(meta,entry.sql.slice(0,300)+(entry.sql.length>300?"…":""));
+        button.onclick=()=>{chosen=entry.sql;box.closest("dialog").close("open");};
+        list.append(button);
+      }
+      if(!list.childElementCount)list.textContent="Không có truy vấn phù hợp.";
+    }
+    search.oninput=render;render();
+    const choice=await ask("Lịch sử SQL",box,[["clear","Xóa lịch sử"],["cancel","Đóng",true]]);
+    box.replaceChildren();
+    if(owner!==space)return;
+    if(choice==="clear"){owner.history=[];scheduleSave();}
+    if(choice==="open"&&chosen)queryDraft(chosen);
+  }
+  el("history").onclick=()=>queryHistory().catch(CM.error);
   function loadPage(){
     if(target===null)return;
     reset();show("reload",true);
@@ -255,28 +772,33 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     }
     const [schema,table,kind]=target;
     el("title").textContent=schema+"."+table;
-    return runTab({op:"page",schema,table,kind,offset,size:size()});
+    return runTab({...active.server,op:"page",schema,table,kind,offset,size:size()});
   }
   async function execute(){
-    if(!session||redis||mode!=="console"||el("run").disabled)return;
+    if(!session||redis||mongo()||mode!=="console"||el("run").disabled)return;
     const sql=editor.query();
     if(!sql){message("Nhập câu lệnh SQL trước.");return;}
-    editor.focus();await runTab({op:"query",sql});
+    editor.focus();await runTab({op:"query",sql,limit:Number(el("limit").value)});
   }
   async function open(id){
     close();session=live().find(x=>x.profile.id===id)?.profile;
     if(!session)return;
-    redis=session.engine==="redis";
+    redis=session.engine==="redis";foldedKeys.clear();show("lock",!redis&&!mongo());show("new",!mongo());el("tools").textContent=redis?(tree?"Danh sách":"Cây key"):"Công cụ ▾";
     page.classList.add("browsing");document.getElementById("explorer").hidden=false;
     el("session").replaceChildren(...live().map(x=>new Option(label(x.profile),x.profile.id)));
     el("session").value=id;el("heading").textContent=redis?"Redis keys":"Database Explorer";
-    el("engine").textContent=redis?"Redis":session.engine==="sqlserver"?"SQL Server":"PostgreSQL";
-    expanded.clear();collapsed.clear();columns.clear();
+    el("engine").textContent=extra()?({oracle:"Oracle",clickhouse:"ClickHouse",duckdb:"DuckDB",mongodb:"MongoDB",mysql:"MySQL",mariadb:"MariaDB",sqlite:"SQLite"})[session.engine]:redis?"Redis":session.engine==="sqlserver"?"SQL Server":"PostgreSQL";
+    expanded.clear();collapsed.clear();closedGroups.clear();columns.clear();
     columnRows=[];mode="table";target=null;
-    el("search").value="";el("search").placeholder=redis?"Tên key hoặc user:*":"Lọc schema, bảng…";
-    show("tabs",!redis);show("find",redis);show("editor",false);
+    el("search").value="";el("search").placeholder=redis?"Tên key hoặc user:*":mongo()?"Tìm collection…":"Tìm schema, bảng, hàm…";
+    reset();show("tabs",!redis);show("find",redis);show("editor",false);show("tree-actions",!redis);
     if(!redis){
-      space=spaces.get(id)||{tabs:[],count:0};
+      const profile=session;
+      const restored=spaces.get(id)||await restore(profile);
+      if(session!==profile)return;
+      await request("browse",{op:"lock",id,enabled:!!restored.locked});
+      if(session!==profile)return;
+      space=restored;space.mongo=mongo();
       spaces.set(id,space);activate(space.active||newTab());
     }
     await catalog();
@@ -284,12 +806,18 @@ window.createExplorer=({request,ask,esc,live,select})=>{
   el("session").onchange=()=>open(el("session").value);
   el("back").onclick=()=>select(session);
   el("refresh").onclick=()=>catalog();
+  function expandAll(open){
+    expanded.clear();collapsed.clear();closedGroups.clear();
+    if(!open)items.forEach(item=>collapsed.add(item[0]));
+    renderItems();el("items").scrollTop=0;
+  }
+  el("toggle-all").onclick=()=>expandAll(collapsed.size>0||closedGroups.size>0);
   el("filter").onsubmit=e=>{e.preventDefault();if(redis)catalog();else renderItems();};
-  el("search").oninput=()=>{if(!redis)renderItems();};
+  el("search").oninput=()=>{if(!redis){collapsed.clear();closedGroups.clear();renderItems();}};
   el("more").onclick=()=>catalog(true);
   el("items").onclick=e=>{
     const b=e.target.closest("button[data-i]");if(!b)return;
-    if(e.ctrlKey&&!redis){insertIdentifier(items[Number(b.dataset.i)].slice(0,2).map(quote).join("."));return;}
+    if(e.ctrlKey&&!redis&&!mongo()){insertIdentifier(items[Number(b.dataset.i)].slice(0,2).map(quote).join("."));return;}
     if(!redis){
       el("items").querySelector(".picked")?.classList.remove("picked");b.classList.add("picked");
       return;
@@ -299,8 +827,11 @@ window.createExplorer=({request,ask,esc,live,select})=>{
   };
   function openTable(b){
     const item=items[Number(b.dataset.i)];
-    const found=space.tabs.find(t=>sameTable(t.table,item));
-    activate(found||newTab(item));
+    if(metadata(item))return definition(item).catch(CM.error);
+    const found=space.tabs.find(t=>!t.server?.links&&sameTable(t.table,item));
+    if(mongo()&&!found&&!active.table){
+      active.table=item.slice(0,3);active.name=item[1];target=active.table;mode="table";offset=0;drawTabs();
+    }else activate(found||newTab(item.slice(0,3)));
     if(!found)loadPage();
   }
   el("items").ondblclick=e=>{
@@ -314,7 +845,7 @@ window.createExplorer=({request,ask,esc,live,select})=>{
   };
   el("new").onclick=()=>activate(newTab());
   document.getElementById("explorer").addEventListener("keydown",e=>{
-    if(space&&e.ctrlKey&&e.altKey&&e.code==="KeyQ"){e.preventDefault();activate(newTab());}
+    if(space&&!mongo()&&e.ctrlKey&&e.altKey&&e.code==="KeyQ"){e.preventDefault();activate(newTab());}
   });
   el("size").onchange=()=>{offset=0;loadPage();};
   el("reload").onclick=loadPage;
@@ -328,5 +859,11 @@ window.createExplorer=({request,ask,esc,live,select})=>{
   divider.onpointerdown=e=>divider.setPointerCapture(e.pointerId);
   divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId))resize(e.clientY-el("sql").getBoundingClientRect().top);};
   divider.onkeydown=e=>{if(["ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();resize(el("sql").clientHeight+(e.key==="ArrowUp"?-20:20));}};
-  return {open,close,forget:id=>spaces.delete(id)};
+  async function forget(id,deleted=false,profile){
+    if(session?.id===id)close();
+    spaces.delete(id);
+    await saving;
+    if(deleted&&profile?.engine!=="redis")await request("drafts",{key:draftKey(profile),data:null});
+  }
+  return {open,close,forget};
 };

@@ -4,6 +4,28 @@
   const panel=$("notes"),body=$("note-body"),title=$("note-title"),list=$("note-list");
   const key="workspace-notes-v1";
   const floating=window.workspaceNoteId;
+  const CM=window.ContextMenu;
+  if(floating)CM.error=e=>$("note-saved").textContent=String(e);
+  CM.bind(panel,()=>{
+    const range=getSelection().rangeCount?getSelection().getRangeAt(0).cloneRange():null;
+    function apply(action){
+      if(range&&body.contains(range.commonAncestorContainer)){
+        getSelection().removeAllRanges();getSelection().addRange(range);
+      }
+      format(action);
+    }
+    return [active.title||"Ghi chú",[
+      ["panel",active.pinned?"Bỏ ghim":"Ghim lên màn hình",()=>$("note-pin").click()],
+      ["copy","Nhân bản",()=>{
+        save();const n={...active,id:crypto.randomUUID(),title:(active.title||"Ghi chú")+" (copy)",pinned:false};
+        notes.unshift(n);select(n);save();
+      },!!floating],
+      ["settings","Đổi tiêu đề",()=>title.select()],
+      ["grid","Danh sách công việc",()=>apply("task"),false,"Ctrl+Shift+Enter"],
+      ["logs","Định dạng",[["logs","In đậm",()=>apply("bold"),false,"Ctrl+B"],["logs","In nghiêng",()=>apply("italic"),false,"Ctrl+I"],["logs","Gạch đầu dòng",()=>apply("bullet")]]],
+      null,["trash","Xóa ghi chú",()=>$("note-delete").click(),!!floating]
+    ]];
+  });
   const bridge=window.__TAURI__;
   if(floating){
     document.documentElement.classList.add("floating-note");

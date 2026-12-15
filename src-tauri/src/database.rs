@@ -10,6 +10,8 @@ use drivers::{Engine, Session};
 pub(crate) struct Profile {
     #[serde(default)]
     engine: Engine,
+    #[serde(default,rename="authSource")]
+    auth_source: String,
     #[serde(default)]
     windows: bool,
     host: String,
@@ -56,7 +58,7 @@ fn parse_env(contents: &str) -> Result<Profile, String> {
         return Err("Chỉ hỗ trợ PostgreSQL.".into());
     }
     let profile = Profile {
-        engine: Engine::Postgres,
+        engine: Engine::Postgres,auth_source:String::new(),
         windows: false,
         host: url.host_str().unwrap_or_default().into(),
         port: url.port().unwrap_or(5432),
@@ -232,7 +234,7 @@ fn parse(raw: &str) -> Result<Profile, String> {
         return drivers::sql_fields(&fields);
     }
     let p = Profile {
-        engine: Engine::Postgres,
+        engine: Engine::Postgres,auth_source:String::new(),
         windows: false,
         host: field(&["host", "server"]),
         port: if port.is_empty() {
@@ -317,7 +319,7 @@ fn scan_file(name: &str, body: &str, out: &mut Vec<Profile>) {
             };
             let first = |a, b| if get(a).is_empty() { get(b) } else { get(a) };
             let p = Profile {
-                engine: Engine::Postgres,
+                engine: Engine::Postgres,auth_source:String::new(),
                 windows: false,
                 name: format!("{name} · {prefix}"),
                 host: get("HOST").into(),
@@ -365,7 +367,7 @@ fn scan(dir: &Path) -> Vec<Profile> {
     out
 }
 
-fn protect(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
     let input = CRYPT_INTEGER_BLOB {
         cbData: bytes.len() as u32,
@@ -406,6 +408,42 @@ fn protect(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
     }
 }
 type Profiles = BTreeMap<String, Profile>;
+
+// Drafts are separate from credentials and must not wait behind running queries.
+fn sql_drafts(dir: &Path, input: &Value) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard=LOCK.lock().map_err(|_|"Không thể truy cập bản nháp.")?;
+    let key=input["key"].as_str().filter(|s|!s.is_empty()).ok_or("Thiếu khóa kết nối.")?;
+    let hash:String=Sha256::digest(key.as_bytes()).iter().map(|b|format!("{b:02x}")).collect();
+    let file=dir.join(format!("tabs-{hash}.dpapi"));
+    let err="Không thể đọc hoặc ghi bản nháp SQL trên máy.";
+    if let Some(data)=input.get("data") {
+        let mut bytes=serde_json::to_vec(data).map_err(|_|err)?;
+        if bytes.len()>16*1024*1024 {return Err("Bản nháp vượt giới hạn 16 MiB mỗi kết nối.".into());}
+        let encrypted=protect(&mut bytes,true)?;
+        let mut temp=tempfile::NamedTempFile::new_in(dir).map_err(|_|err)?;
+        std::io::Write::write_all(&mut temp,&encrypted).map_err(|_|err)?;
+        temp.persist(file).map_err(|_|err)?;
+        return Ok(Value::Null);
+    }
+    if !file.try_exists().map_err(|_|err)? {return Ok(Value::Null);}
+    let mut raw=fs::read(file).map_err(|_|err)?;
+    serde_json::from_slice(&protect(&mut raw,false)?).map_err(|_|err.into())
+}
+
+#[test]
+fn encrypted_tabs_per_connection(){
+    let dir=tempfile::tempdir().unwrap();
+    for text in ["SELECT 12345","SELECT 22222"] {
+        let data=json!({"tabs":[{"sql":text}]});
+        sql_drafts(dir.path(),&json!({"key":"a","data":data})).unwrap();
+        assert_eq!(sql_drafts(dir.path(),&json!({"key":"a"})).unwrap(),data);
+        assert!(sql_drafts(dir.path(),&json!({"key":"b"})).unwrap().is_null());
+        let bytes=fs::read(fs::read_dir(dir.path()).unwrap().next().unwrap().unwrap().path()).unwrap();
+        assert!(!bytes.windows(text.len()).any(|s|s==text.as_bytes()));
+    }
+}
 fn read_store(file: &Path) -> Result<Profiles, String> {
     if !file.try_exists().map_err(|_| "Không đọc được kho.")? {
         return Ok(Profiles::new());
@@ -494,14 +532,20 @@ fn connect(p: &Profile) -> Result<(postgres::Client, String), String> {
 
 #[derive(Default)]
 pub(crate) struct Pool(Mutex<Sources>);
+impl Pool {
+    pub(crate) fn idle_for_update(&self) -> bool {
+        self.0.try_lock().is_ok_and(|s| s.live.is_empty())
+    }
+}
 #[derive(Default)]
 struct Sources {
+    locked: std::collections::HashSet<String>,
     drafts: Profiles,
     live: BTreeMap<String, (Profile, Session, String)>,
     seq: u64,
 }
 fn public(id: &str, p: &Profile) -> Value {
-    json!({"id":id,"engine":p.engine,"windows":p.windows,"name":p.name,"host":p.host,"port":p.port,"database":p.database,"user":p.user,"ssl":p.ssl,"secret":!p.password.is_empty()})
+    json!({"id":id,"engine":p.engine,"authSource":p.auth_source,"windows":p.windows,"name":p.name,"host":p.host,"port":p.port,"database":p.database,"user":p.user,"ssl":p.ssl,"secret":!p.password.is_empty()})
 }
 #[tauri::command(async)]
 pub(crate) fn db_binding(
@@ -543,9 +587,41 @@ fn execute(
     action: &str,
     input: &Value,
 ) -> Result<Value, String> {
+    if action=="cancel" {return drivers::explorer::cancel(input);}
+    drivers::duck::configure(dir);
+    if action=="duck_install"{return drivers::duck::install(dir)}
+    if action=="sqlite_file"||action=="duck_file"{
+        let duck=action=="duck_file";
+        let picker=if duck{rfd::FileDialog::new().add_filter("DuckDB",&["duckdb","ddb","db"])}else{rfd::FileDialog::new().add_filter("SQLite",&["db","sqlite","sqlite3","db3"])};
+        let create=input["create"]==true;
+        let path=if create {picker.set_file_name(if duck{"database.duckdb"}else{"database.sqlite"}).save_file()}else{picker.pick_file()};
+        let Some(path)=path else{return Ok(Value::Null)};
+        if create{
+            if path.to_string_lossy().starts_with(r"\\"){return Err("Chọn ổ đĩa cục bộ.".into())}
+            if duck {drivers::duck::create(&path)?;return Ok(json!(path))}
+            fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_|"Không thể tạo file. Chọn tên chưa tồn tại.")?;
+            rusqlite::Connection::open(&path).and_then(|c|c.execute_batch("PRAGMA user_version=0")).map_err(|e|e.to_string())?;
+        }
+        return Ok(json!(path))
+    }
+    if action == "drafts" {
+        return sql_drafts(dir, input);
+    }
     let mut s = pool.0.lock().map_err(|_| "Lỗi trạng thái.")?;
     if action == "browse" {
         let id = input["id"].as_str().ok_or("Thiếu phiên.")?;
+        if input["op"]=="lock" {
+            if input["enabled"]==true {s.locked.insert(id.into());}else{s.locked.remove(id);}
+            return Ok(Value::Null);
+        }
+        if s.locked.contains(id) && matches!(input["op"].as_str(),Some("query"|"plan"|"commit")) {
+            return Err("Kết nối chỉ đọc. Hãy dùng trình duyệt bảng.".into());
+        }
+        if matches!(input["op"].as_str(),Some("plan"|"commit")){
+            let profile=&s.live.get(id).ok_or("Phiên đã đóng.")?.0;
+            let (mut isolated,_)=drivers::open(profile)?;
+            return isolated.browse(input);
+        }
         let (_, session, _) = s
             .live
             .get_mut(id)
@@ -616,6 +692,9 @@ fn execute(
     let mut p: Profile = serde_json::from_value(input["profile"].clone())
         .map_err(|_| "Kiểm tra cổng và các trường kết nối.")?;
     p.validate()?;
+    if p.engine == Engine::Redis && p.ssl=="private-plain" && input["confirmPlain"]!=true {
+        return Err("Cần xác nhận dùng Redis không TLS trong mạng nội bộ.".into());
+    }
     if input["reuse"] == true {
         let old = s
             .live
@@ -629,6 +708,7 @@ fn execute(
             || old.host != p.host
             || old.port != p.port
             || old.user != p.user
+            || old.auth_source != p.auth_source
         {
             return Err("Máy chủ, cổng hoặc tài khoản đã đổi. Nhập lại mật khẩu.".into());
         }

@@ -4,14 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (0.1.0)</title>
+  <title>WorkSpace (0.1.2)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="explorer.css">
+  <link rel="stylesheet" href="api.css">
   <script defer src="vendor/xterm.js"></script>
   <script defer src="vendor/sql-editor.js"></script>
+  <script defer src="context-menu.js"></script>
+  <script defer src="db-tools.js"></script>
+  <script defer src="db-results.js"></script>
   <script defer src="explorer.js"></script>
+  <script defer src="infra.js"></script>
+  <script defer src="services.js"></script>
+  <script defer src="openapi.js"></script>
+  <script defer src="api.js"></script>
+  <script defer src="utilities.js"></script>
+  <script defer src="tool-guides.js"></script>
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
 </head>
@@ -20,7 +30,7 @@
     <aside id="sidebar" aria-label="Điều hướng">
       <div class="brand">
         <img src="logo.png" width="32" height="32" alt="">
-        <strong>WorkSpace <small id="version">(0.1.0)</small></strong>
+        <strong>WorkSpace</strong>
       </div>
       <div class="side-caption">KHÔNG GIAN LÀM VIỆC</div>
       <nav id="nav"></nav>
@@ -44,7 +54,7 @@
           <div class="stat">
             <div class="stat-label"><span data-icon="cpu"></span>CPU</div>
             <div class="stat-value"><strong id="cpu-total">—</strong><span id="cpu-trend" class="mini"></span></div>
-            <small>cộng theo cây process</small>
+            <small>% CPU toàn máy của các project</small>
           </div>
           <div class="stat">
             <div class="stat-label"><span data-icon="ram"></span>RAM</div>
@@ -58,6 +68,11 @@
         </div>
         <div class="actions"><button id="note-corner" title="Ghi chú nhanh">Ghi chú</button></div>
       </header>
+      <div id="update-banner" class="banner inline" hidden role="status">
+        <strong id="update-title"></strong>
+        <button class="primary" id="update-now">Cập nhật ngay</button>
+        <button id="update-later">Để sau</button>
+      </div>
       <div id="preview-banner" class="banner" hidden>Bản xem giao diện — mở trong app WorkSpace để chạy thật</div>
       <div id="bridge-error" class="banner danger-text" role="alert" hidden></div>
 
@@ -122,6 +137,7 @@
             <div class="actions">
               <button id="inspect-restart"><span data-icon="restart"></span>Restart</button>
               <button id="quick-open" hidden></button>
+              <button id="inspect-api" title="Mở API Client cho project này">API</button>
               <button id="expand" aria-label="Phóng to Inspector" title="Phóng to Inspector">⤢</button>
             </div>
           </div>
@@ -242,20 +258,25 @@
         </header>
         <div id="explorer" hidden>
           <section class="panel objects">
-            <div class="ex-bar"><strong id="ex-heading">Database Explorer</strong><button id="ex-refresh" title="Đọc lại danh sách và cột" aria-label="Làm mới">↻</button></div>
+            <div class="ex-bar"><strong id="ex-heading">Database Explorer</strong><span id="ex-tree-actions" class="actions">
+              <button id="ex-toggle-all" aria-label="Thu gọn tất cả schema"></button>
+            </span><button id="ex-refresh" title="Đọc lại danh sách và cột" aria-label="Làm mới">↻</button></div>
             <form id="ex-filter"><input id="ex-search" type="search" aria-label="Tìm bảng hoặc key"><button id="ex-find">Tìm</button></form>
             <div id="ex-items"></div>
             <div class="ex-bar"><small id="ex-total"></small><button id="ex-more" hidden>Tải thêm</button></div>
           </section>
           <section class="panel ex-main">
-            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-back">Kết nối</button></div>
+            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-lock" hidden></button><button id="ex-tools" hidden>Công cụ ▾</button><button id="ex-back">Kết nối</button></div>
             <div id="ex-tabs"><div id="ex-strip" role="group" aria-label="Các tab đang mở"></div><button id="ex-new" title="Mở tab truy vấn mới (Ctrl+Alt+Q)">＋ SQL</button></div>
             <div id="ex-editor" hidden>
-              <div class="ex-bar"><button id="ex-run" class="primary" title="Chạy phần chọn hoặc toàn bộ SQL (Ctrl+Enter)">▶ Chạy SQL</button><small id="ex-scope">Ctrl + Enter · Toàn bộ SQL</small><small id="ex-suggest">Ctrl + Space · Gợi ý</small><button id="ex-snippets">Lệnh tắt</button></div>
+              <div class="ex-bar"><button id="ex-run" class="primary" title="Chạy phần chọn hoặc toàn bộ SQL (Ctrl+Enter)">▶ Chạy SQL</button><select id="ex-limit" title="Số dòng tối đa mỗi bộ kết quả" aria-label="Giới hạn dòng"><option value="500">500 dòng</option><option value="1000">1.000 dòng</option><option value="5000">5.000 dòng</option></select><small id="ex-scope">Ctrl + Enter · Toàn bộ SQL</small><small id="ex-suggest">Ctrl + Space · Gợi ý</small><button id="ex-history">Lịch sử</button><button id="ex-snippets">Lệnh tắt</button></div>
               <div id="ex-sql"></div>
               <div id="ex-divider" role="separator" tabindex="0" aria-label="Chiều cao trình soạn SQL" title="Kéo để thay đổi chiều cao"></div>
             </div>
-            <div class="ex-bar"><strong id="ex-title"></strong><select id="ex-set" aria-label="Bộ kết quả" hidden></select><button id="ex-reload">Tải lại</button></div>
+            <div class="ex-bar"><button id="ex-cancel" class="danger-text" hidden>Hủy lệnh</button><strong id="ex-title"></strong><select id="ex-format" aria-label="Định dạng Redis" hidden>
+              <option value="auto">Tự động</option><option value="raw">Gốc</option><option value="json">JSON đẹp</option><option value="compact">JSON gọn</option><option value="base64">Giải mã Base64</option><option value="url">Giải mã URL</option></select><select id="ex-set" aria-label="Bộ kết quả" hidden></select>
+              <div class="actions" id="ex-output" hidden><small id="ex-selected"></small><button id="ex-copy">Sao chép ▾</button><button id="ex-export">Xuất file ▾</button><button id="ex-print">In ▾</button></div>
+              <button id="ex-server" hidden>Lọc trên server</button><button id="ex-reload">Tải lại</button></div>
             <div id="ex-grid" tabindex="0"></div>
             <div class="ex-bar ex-bottom">
               <span id="ex-status" role="status"></span>
@@ -289,7 +310,7 @@
             <div class="panel-head"><h2 id="db-title">Kết nối mới</h2><span id="db-status" class="count"></span></div>
             <form id="db-form" class="pad" autocomplete="off">
               <div class="db-fields">
-                <label>Loại kết nối<select id="db-engine"><option value="postgres">PostgreSQL</option><option value="sqlserver">SQL Server</option><option value="redis">Redis</option></select></label>
+                <label>Loại kết nối<span class="db-engine-picker"><img id="db-engine-icon" class="db-logo" alt=""><select id="db-engine"><option value="postgres">PostgreSQL</option><option value="sqlserver">SQL Server</option><option value="redis">Redis</option><option value="mysql">MySQL</option><option value="mariadb">MariaDB</option><option value="sqlite">SQLite</option><option value="mongodb">MongoDB</option><option value="oracle">Oracle</option><option value="clickhouse">ClickHouse</option><option value="duckdb">DuckDB</option></select></span></label>
                 <label>Tên kết nối<input id="db-name" placeholder="Tự đặt theo database và host"></label>
                 <label>Kiểu nhập<select id="db-mode"><option value="fields">Host và cổng</option><option value="url">URL / JDBC</option><option value="net">Chuỗi kết nối .NET</option></select></label>
                 <label id="db-auth-label">Xác thực<select id="db-auth"><option value="windows">Windows Authentication</option><option value="sql">SQL Server Authentication</option></select></label>
@@ -299,11 +320,15 @@
                 <label>Cổng<input id="db-port" required type="number" min="1" max="65535"></label>
                 <button type="button" id="db-local" hidden>Dùng PostgreSQL cục bộ · 5432</button>
                 <label><span id="db-catalog">Database</span><input id="db-database" required></label>
+                <div id="db-files" class="actions" hidden><button type="button" id="db-pick">Chọn file…</button><button type="button" id="db-create">Tạo file…</button></div>
+                <label id="db-source-label" hidden>Auth source<input id="db-source" placeholder="Mặc định là database đã chọn"></label>
                 <label>Tài khoản<input id="db-user" required></label>
                 <label>Mật khẩu<input type="password" autocomplete="new-password" id="db-password"></label>
-                <label>SSL / TLS<select id="db-ssl"><option value="prefer">Tự động</option><option value="verify-full">Xác minh chứng chỉ</option><option value="trust">Tin cậy chứng chỉ local</option><option value="disable">Tắt trên localhost</option></select></label>
+                <label>SSL / TLS<select id="db-ssl"><option value="prefer">Tự động</option><option value="verify-full">Xác minh chứng chỉ</option><option value="trust">Tin cậy chứng chỉ local</option><option value="disable">Tắt trên localhost</option><option value="private-plain" hidden>Không TLS · Redis IP nội bộ</option></select></label>
               </div>
               <p class="path" id="db-hint"></p>
+              <button type="button" id="db-duck-install" hidden>Cài driver DuckDB</button>
+              <button type="button" id="db-oci" hidden>Tải Oracle Instant Client x64</button>
               <div class="actions"><button type="submit" id="db-test">Test Connection</button><button type="submit" id="db-save">Lưu</button><button type="submit" id="db-connect" class="primary">Kết nối</button>
                 <button type="button" id="db-disconnect">Ngắt kết nối</button><button type="button" id="db-delete" class="danger-text">Xóa</button></div>
             </form>
@@ -311,6 +336,138 @@
             <div class="panel-foot"><span id="db-run-note"></span><div class="actions"><button id="db-apply">Dùng phiên này khi Run</button><button id="db-clear">Khôi phục .env</button></div></div>
           </section>
         </div>
+      </section>
+      <section id="page-infra" class="page browsing" hidden>
+        <header class="page-head"><div><div class="eyebrow accent">INFRASTRUCTURE</div><h1>Hạ tầng</h1></div>
+          <div class="actions"><span class="muted" id="infra-time"></span><button id="infra-refresh"><span data-icon="restart"></span>Làm mới</button></div>
+        </header>
+        <div id="infra-tabs" class="actions">
+          <button data-kind="services">Windows Services</button><button data-kind="iis">IIS</button>
+          <button data-kind="docker">Docker</button><button data-kind="compose">Compose</button>
+        </div>
+        <div class="panel" id="infra-list">
+          <div class="panel-head"><input type="search" id="infra-search" placeholder="Tìm tên, project, cổng…" aria-label="Tìm tài nguyên">
+            <select id="infra-filter" aria-label="Trạng thái"><option value="">Tất cả</option><option value="on">Đang chạy</option><option value="off">Đã dừng</option><option value="other">Khác</option></select>
+            <span class="muted" id="infra-count" role="status"></span>
+          </div>
+          <div id="infra-rows"></div>
+        </div>
+        <div class="panel" id="infra-detail">
+          <div class="panel-head"><h3 id="infra-title">Chọn một mục để xem chi tiết</h3><div class="actions" id="infra-actions"></div></div>
+          <pre id="infra-log" tabindex="0"></pre>
+        </div>
+      </section>
+      <section id="page-services" class="page browsing" hidden>
+        <header class="page-head">
+          <div><div class="eyebrow accent">MESSAGING / STORAGE / SEARCH</div><h1>Dịch vụ</h1></div>
+          <div class="actions"><span class="badge running">Chỉ đọc</span><button id="svc-add" class="primary">+ Kết nối mới</button></div>
+        </header>
+        <div class="svc-layout">
+          <aside class="panel">
+            <div class="panel-head"><h3>Kết nối đã lưu</h3></div>
+            <div id="svc-profiles"></div>
+          </aside>
+          <section class="panel">
+            <div class="panel-head">
+              <div class="svc-head"><h3 id="svc-title">Chưa kết nối</h3><small id="svc-endpoint"></small></div>
+              <div class="actions" id="svc-controls" hidden>
+                <button id="svc-edit">Sửa</button><button id="svc-remove">Gỡ</button>
+                <button id="svc-close">Ngắt</button>
+              </div>
+            </div>
+            <form id="svc-tools" class="panel-head" hidden>
+              <button type="button" id="svc-back" hidden>← Quay lại</button>
+              <select id="svc-view" aria-label="Loại tài nguyên"></select>
+              <input type="search" id="svc-q" aria-label="Tìm kiếm tài nguyên">
+              <button id="svc-go" class="primary">Tìm / Tải lại</button>
+            </form>
+            <div class="panel-foot"><span id="svc-status" role="status"></span><div class="actions">
+              <button id="svc-prev" hidden>Trước</button><button id="svc-next" hidden>Tiếp</button>
+            </div></div>
+            <div id="svc-items"></div>
+            <div class="panel-head" id="svc-detail" hidden><h3>Chi tiết</h3>
+              <div class="actions"><button id="svc-open" hidden></button><button id="svc-copy">Sao chép JSON</button></div>
+            </div>
+            <pre id="svc-json" hidden tabindex="0"></pre>
+          </section>
+        </div>
+      </section>
+      <section id="page-api" class="page browsing" hidden>
+        <header class="page-head">
+          <h1>API Client</h1>
+          <div class="actions">
+            <select id="api-project" aria-label="Project cho API"></select>
+            <select id="api-env" aria-label="Môi trường"><option>Local</option><option>Dev</option><option>Test</option><option>Production</option></select>
+            <button id="api-settings"><span data-icon="settings"></span>Môi trường</button>
+          </div>
+        </header>
+        <div class="api-line"><label for="api-base">Base URL</label><input id="api-base" placeholder="https://api.example.com" spellcheck="false">
+          <button id="api-detect" title="Dùng lại cổng và đường dẫn từ project">Theo project</button>
+          <button id="api-save">Lưu cấu hình</button>
+        </div>
+        <div class="api-grid">
+          <section class="panel api-spec">
+            <div class="api-line"><h3>Swagger Explorer</h3><button id="api-file-btn">Mở file</button>
+              <input id="api-file" type="file" accept=".json,.yaml,.yml" hidden></div>
+            <div class="api-line"><input id="api-doc" aria-label="Đường dẫn OpenAPI" list="api-hints" placeholder="/swagger/v1/swagger.json" spellcheck="false"><datalist id="api-hints"></datalist><button id="api-load">Tải</button></div>
+            <small id="api-info" role="status">Tải OpenAPI hoặc mở file JSON / YAML.</small>
+            <input type="search" id="api-filter" placeholder="Tìm endpoint, tag, method…" aria-label="Tìm endpoint">
+            <div id="api-ops"></div>
+          </section>
+          <div class="api-work">
+            <section class="panel api-request">
+              <div class="api-line">
+                <select id="api-method" aria-label="HTTP method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+                <input id="api-path" aria-label="Đường dẫn request" placeholder="/api/orders/{id}" spellcheck="false">
+                <button class="primary" id="api-send" title="Ctrl + Enter"><span data-icon="play"></span>Gửi</button>
+              </div>
+              <div class="api-line api-tabs" id="api-tabs">
+                <button data-edit="params">Params</button><button data-edit="headers">Headers</button>
+                <button data-edit="body">Body</button><button data-edit="auth">Auth</button>
+                <button data-edit="schema">OpenAPI</button><button id="api-new" title="Soạn request mới">+ Mới</button>
+              </div>
+              <div id="api-params" class="api-edit"></div>
+              <textarea class="api-edit" id="api-headers" hidden aria-label="Request headers" spellcheck="false" placeholder="Mỗi dòng một header, ví dụ Accept: application/json"></textarea>
+              <textarea class="api-edit" id="api-body" hidden aria-label="Request body" spellcheck="false" placeholder="Nội dung request · hỗ trợ {{biến}}"></textarea>
+              <div class="api-edit" id="api-auth" hidden><label>Bearer token<input id="api-token" type="password" autocomplete="off" placeholder="Chỉ giữ trong phiên hiện tại"></label>
+                <small>Áp dụng cho request và tài liệu cùng máy chủ. Đổi Base URL sẽ xóa token. Với API key, nhập trong Headers.</small></div>
+              <pre class="api-edit" id="api-schema" hidden></pre>
+            </section>
+            <section class="panel api-response">
+              <div class="api-line api-tabs"><button id="api-output-body">Body</button><button id="api-output-headers">Headers</button>
+                <button id="api-output-raw">Raw</button>
+                <span id="api-status" role="status"></span><button id="api-copy" title="Sao chép nội dung" aria-label="Sao chép phản hồi"><span data-icon="copy"></span></button></div>
+              <pre id="api-result" tabindex="0"></pre>
+            </section>
+          </div>
+        </div>
+      </section>
+      <section id="page-utilities" class="page browsing" hidden>
+        <header class="page-head"><h1>Công cụ</h1><div id="ut-tabs" class="actions">
+          <button data-ut="dev">Developer Tools</button><button data-ut="logs">Log Viewer</button><button data-ut="ports">Port Manager</button>
+        </div></header>
+        <section id="ut-dev" class="panel">
+          <div class="panel-head"><select id="ut-op" aria-label="Công cụ chuyển đổi"></select>
+            <div class="actions"><button id="ut-swap">Đổi chiều</button><button id="ut-clear">Xóa</button><button id="ut-run" class="primary">Chạy · Ctrl + Enter</button></div></div>
+          <div class="ut-pair"><textarea id="ut-input" spellcheck="false" aria-label="Đầu vào" placeholder="Nhập nội dung…"></textarea><textarea id="ut-output" spellcheck="false" aria-label="Kết quả" readonly placeholder="Kết quả"></textarea></div>
+          <div class="panel-foot"><span id="ut-info" role="status">Xử lý cục bộ trong WorkSpace</span><button id="ut-copy">Sao chép kết quả</button></div>
+        </section>
+        <section id="ut-logs" class="panel" hidden>
+          <div class="panel-head"><select id="ut-src" aria-label="Nguồn log"></select>
+            <button id="ut-import">Mở file</button><input type="file" id="ut-file" accept=".log,.txt,.json,.jsonl" hidden>
+            <select id="ut-level" aria-label="Mức log"><option value="">Mọi mức</option><option>error</option><option>warn</option><option>info</option></select>
+            <input type="search" id="ut-find" placeholder="Lọc nội dung…" aria-label="Lọc log"><button id="ut-follow">Tạm dừng</button></div>
+          <pre id="ut-lines" tabindex="0"></pre>
+          <div class="panel-foot"><span id="ut-count"></span><div class="actions"><button id="ut-log-copy">Sao chép</button><button id="ut-log-save">Xuất log</button></div></div>
+        </section>
+        <section id="ut-ports" class="panel" hidden>
+          <div class="panel-head"><h3>TCP đang lắng nghe</h3><input type="search" id="ut-search" placeholder="Cổng, PID, tiến trình, project…" aria-label="Lọc cổng">
+            <button id="ut-refresh">Làm mới</button><button id="ut-port-copy">Sao chép</button></div>
+          <div class="table-scroll"><table><thead><tr><th>Cổng</th><th>PID</th><th>Tiến trình</th><th>CPU</th><th>RAM</th><th>Project</th></tr></thead><tbody id="ut-table"></tbody></table></div>
+          <div class="panel-foot"><span id="ut-state" role="status"></span>
+            <div class="actions"><input type="number" min="1" max="65535" id="ut-number" aria-label="Cổng cần kiểm tra" value="8080">
+            <button id="ut-check">Kiểm tra</button><select id="ut-project" aria-label="Project đổi cổng"></select><button id="ut-assign">Lưu cổng</button></div></div>
+        </section>
       </section>
       <section id="page-doctor" class="page" hidden>
         <header class="page-head"><div><div class="eyebrow accent">ENVIRONMENT / 03</div><h1>Environment Doctor</h1>
@@ -326,7 +483,16 @@
       <section id="page-settings" class="page" hidden>
         <header class="page-head"><div><div class="eyebrow accent">PREFERENCES / 04</div><h1>Settings</h1>
           <p>Tùy chọn lưu trên máy này. Đổi theme không khởi động lại terminal.</p></div></header>
+        <div class="setting panel pad" id="updates" hidden>
+          <div><h3>Cập nhật WorkSpace</h3><small id="update-status" aria-live="polite"></small></div>
+          <div class="actions"><button id="show-license">Giấy phép MIT</button><button id="check-update">Kiểm tra cập nhật</button>
+          <button id="install-update" class="primary" hidden>Cập nhật và mở lại</button></div>
+        </div>
         <section class="panel"><div class="panel-head"><h2>Giao diện</h2></div><div id="themes"></div></section>
+        <div id="tray-setting" class="setting panel" hidden>
+          <div><h3>Chạy nền khi đóng cửa sổ</h3><small>Nhấn × để giữ phiên trong khay hệ thống và tạm dừng quét Git, CPU/RAM. Nhấp biểu tượng để mở lại hoặc chuột phải để thoát.</small></div>
+          <input type="checkbox" id="tray-enabled" aria-label="Chạy nền khi đóng cửa sổ">
+        </div>
         <section class="panel">
           <div class="setting"><div><h3>Thư mục gốc mặc định</h3><small>Dùng khi chưa có thư mục đang quản lý; thay đổi không dừng process.</small></div>
             <form id="root-form" class="actions"><input id="default-root" placeholder="D:\Dev" aria-label="Thư mục mặc định">
@@ -363,7 +529,7 @@
     <div class="dialog-head"><div class="eyebrow accent">WORKSPACE</div><h2 id="dialog-title"></h2></div>
     <div id="dialog-body"></div><div id="dialog-actions" class="actions"></div>
   </dialog>
-  <div id="project-menu" role="menu" aria-label="Tác vụ project" tabindex="-1" hidden></div>
+  <div id="context-menu" role="menu" aria-label="Tác vụ" tabindex="-1" hidden></div>
   <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>

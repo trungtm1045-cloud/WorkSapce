@@ -30,8 +30,30 @@ try {
         $reader=$null
         try {
             $job=ConvertFrom-Json -InputObject $line
+            if($job.plan){
+                $query.CommandText='SET SHOWPLAN_XML ON'
+                $null=$query.ExecuteNonQuery()
+            }
             $query.CommandText=$job.sql
-            $reader=$query.ExecuteReader()
+            if($job.edit){
+                $tx=$cn.BeginTransaction()
+                $query.Transaction=$tx
+                try {
+                    if($query.ExecuteNonQuery() -ne 1){throw 'Update conflict. Rolled back.'}
+                    $tx.Commit()
+                } catch {$tx.Rollback();throw}
+                [Console]::WriteLine('{"affected":1}')
+                [Console]::Out.Flush()
+                continue
+            }
+            if($job.flag){
+                $pending=$query.ExecuteReaderAsync()
+                while(!$pending.IsCompleted){
+                    if([IO.File]::Exists($job.flag)){$query.Cancel();break}
+                    [Threading.Thread]::Sleep(80)
+                }
+                $reader=$pending.GetAwaiter().GetResult()
+            } else {$reader=$query.ExecuteReader()}
             $sets=New-Object Collections.ArrayList
             $budget=4000000
             do {
@@ -40,6 +62,7 @@ try {
                 $rows=New-Object Collections.ArrayList
                 $cut=$false
                 while($reader.Read()){
+                    if($job.flag -and [IO.File]::Exists($job.flag)){$query.Cancel();throw "Query cancelled"}
                     if($rows.Count -ge $job.limit -or $budget -le 0){$cut=$true;break}
                     $row=New-Object 'object[]' $reader.FieldCount
                     for($i=0;$i -lt $reader.FieldCount;$i++){

@@ -7,6 +7,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "@lezer/highlight": "^1.2.5",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "sql-formatter": "^15.10.1"
   }
 }

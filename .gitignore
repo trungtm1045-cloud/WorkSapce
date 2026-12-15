@@ -33,5 +33,6 @@ Desktop.ini
 
 # Local builds and handover notes
 /*.exe
+/*.exe.previous
 /WorkSpace-HANDOVER.md
 /WorkSpace-TONG-HOP.md

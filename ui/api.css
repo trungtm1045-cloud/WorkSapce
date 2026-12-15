@@ -1,0 +1,43 @@
+#page-api {display:flex;flex:1;flex-direction:column;min-height:0;gap:10px;padding-block:12px}
+#page-api .page-head,#page-api .panel {margin:0}
+#page-api h1 {font-size:25px}
+#api-project {max-width:19vw}
+.api-grid,.api-work {display:grid;gap:10px;min-height:0;min-width:0}
+.api-grid {flex:1;grid-template-columns:clamp(245px,26%,395px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.api-work {grid-template-rows:minmax(0,1.12fr) minmax(0,1fr)}
+.api-grid .panel {display:flex;flex-direction:column;min-height:0;min-width:0}
+.api-line {display:flex;align-items:center;gap:7px;min-width:0}
+.api-line input {min-width:0;flex:1}
+.api-spec {padding:10px;gap:8px}
+.api-spec h3 {flex:1}
+#api-info {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text}
+#api-ops,.api-edit,#api-result {overflow:auto;min-height:0;flex:1}
+#api-ops h3 {font-size:11px;color:var(--mut);padding:6px 4px;background:var(--panel);position:sticky;top:0;overflow-wrap:anywhere}
+#api-ops button {width:100%;display:flex;justify-content:start;align-items:start;text-align:left;padding:8px 6px;white-space:normal;overflow-wrap:anywhere;border:0;background:transparent}
+#api-ops button:hover {background:var(--inset)}
+#api-ops button[aria-pressed=true] {background:var(--sel);box-shadow:inset 2px 0 var(--accent)}
+#api-ops b {font:700 11px/19px var(--mono);width:47px;flex:none;color:var(--blue)}
+#api-ops .verb-GET {color:var(--good)}
+#api-ops .verb-POST {color:var(--warn)}
+#api-ops .verb-DELETE {color:var(--bad)}
+#api-ops small {display:block;font-weight:400}
+.api-request>.api-line:first-child {padding:9px}
+.api-tabs {padding:4px 8px;gap:3px;border-bottom:1px solid var(--line)}
+.api-tabs button {min-height:28px;padding:3px 7px;font-size:12px;border:0;background:transparent;color:var(--sub)}
+.api-tabs button[aria-pressed=true] {background:var(--sel);color:var(--accent)}
+#api-new {margin-left:auto}
+.api-edit,#api-result,.api-vars {padding:10px;background:var(--inset);color:var(--text);user-select:text;overflow-wrap:anywhere}
+#page-api pre,#page-api textarea,.api-vars,#api-path {font:12px/1.55 var(--mono);white-space:pre-wrap;border:0;resize:none}
+.api-vars {display:block;width:100%;height:190px;margin-top:10px}
+#api-params .api-line {margin-bottom:5px}
+#api-params small {width:54px}
+#api-params input {background:var(--panel)}
+#api-auth input {display:block;width:100%;margin-block:6px}
+#api-status {margin-left:auto;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text}
+@media(max-width:1100px) {
+  #page-api {padding:8px;gap:6px}
+  #page-api .page-head {gap:4px}
+  #api-project {max-width:155px}
+  .api-grid {grid-template-columns:235px minmax(0,1fr);gap:6px}
+  .api-tabs button {padding-inline:4px}
+}

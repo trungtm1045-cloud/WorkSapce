@@ -1,0 +1,244 @@
+(() => {
+  const CM=window.ContextMenu;
+  const text=v=>v===null?"NULL":typeof v==="object"?JSON.stringify(v):String(v);
+  function names(columns){
+    const seen=new Set();
+    return columns.map((c,i)=>{
+      const base=c||"column_"+(i+1);
+      let name=base,n=1;
+      while(seen.has(name))name=base+"_"+(++n);
+      seen.add(name);return name;
+    });
+  }
+  const xml=s=>String(s).replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,"\ufffd")
+    .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("\r","&#13;");
+  function serialize(format,columns,rows,headers=true){
+    if(!headers&&format==="json")return JSON.stringify(rows,null,2);
+    const keys=names(columns);
+    if(format==="json")return JSON.stringify(rows.map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]??null]))),null,2);
+    if(format==="xml"){
+      const lines=rows.map(r=>"  <row>\n"+keys.map((k,i)=>{
+        const start=!headers?'    <field':'    <field name="'+xml(k)+'"';
+        return r[i]==null?start+' null="true" />':start+'>'+xml(text(r[i]))+'</field>';
+      }).join("\n")+"\n  </row>");
+      return '<?xml version="1.0" encoding="UTF-8"?>\n<rows>\n'+lines.join("\n")+"\n</rows>";
+    }
+    const sep=format==="csv"?",":"\t";
+    const quote=value=>{
+      const raw=text(value);
+      const s=/^\s*[=+@-]/.test(raw)&&!/^-\d+(\.\d+)?$/.test(raw)?"'"+raw:raw;
+      return s.includes(sep)||/["\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;
+    };
+    return (headers?[keys,...rows]:rows).map(row=>row.map(quote).join(sep)).join("\r\n");
+  }
+  function printRows(headers,data){
+    const table=document.createElement("table");table.id="print-data";
+    function add(group,row,tag){
+      const line=group.insertRow();
+      for(const value of row){
+        const cell=document.createElement(tag);cell.textContent=text(value);line.append(cell);
+      }
+    }
+    if(headers)add(table.createTHead(),headers,"th");
+    const body=table.createTBody();
+    for(const row of data)add(body,row,"td");
+    document.body.append(table);
+    try{window.print();}finally{table.remove();}
+  }
+  function resizeColumns(table,widths){
+    const heads=Array.from(table.tHead.rows[0].cells);
+    const group=document.createElement("colgroup");
+    const cols=heads.map(()=>group.appendChild(document.createElement("col")));
+    table.prepend(group);
+    function apply(){
+      table.classList.add("manual-width");
+      table.style.width=widths.reduce((sum,w)=>sum+w,0)+"px";
+      cols.forEach((c,i)=>c.style.width=widths[i]+"px");
+    }
+    if(widths.length===heads.length)apply();
+    function setWidth(i,value){
+      if(!widths.length)widths.push(...heads.map(h=>h.getBoundingClientRect().width));
+      widths[i]=Math.max(48,Math.min(3000,Math.round(value)));
+      apply();
+    }
+    heads.forEach((th,i)=>{
+      if(!i)return;
+      const grip=document.createElement("span");
+      grip.className="column-grip";
+      grip.title="Kéo chỉnh độ rộng · Nhấp đúp để vừa nội dung · Dùng phím ← → khi có tiêu điểm";
+      grip.tabIndex=0;grip.setAttribute("role","separator");grip.setAttribute("aria-orientation","vertical");
+      grip.setAttribute("aria-label","Độ rộng "+th.textContent);
+      grip.onpointerdown=e=>{
+        if(e.button!==0)return;
+        e.preventDefault();
+        const start=e.clientX,w=th.getBoundingClientRect().width;
+        grip.setPointerCapture(e.pointerId);
+        grip.onpointermove=m=>setWidth(i,w+m.clientX-start);
+      };
+      grip.onlostpointercapture=()=>grip.onpointermove=null;
+      grip.onkeydown=e=>{
+        if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
+        e.preventDefault();setWidth(i,th.getBoundingClientRect().width+(e.key==="ArrowLeft"?-10:10));
+      };
+      grip.ondblclick=()=>{
+        const ctx=document.createElement("canvas").getContext("2d");
+        let max=0;
+        for(const row of table.rows){
+          const cell=row.cells[i];
+          if(!row.rowIndex||row.rowIndex===1)ctx.font=getComputedStyle(cell).font;
+          max=Math.max(max,ctx.measureText(cell.textContent.slice(0,800)).width);
+          if(max>=3000)break;
+        }
+        setWidth(i,max+36);
+      };
+      th.append(grip);
+    });
+  }
+  function attach(table,columns,original,cut,{ask,input,jsonView,message,widths=[],server,actions}){
+    resizeColumns(table,widths);
+    const el=id=>document.getElementById("ex-"+id);
+    const body=table.tBodies[0],lines=Array.from(body.rows);
+    const ids=lines.map((tr,i)=>{tr.dataset.index=i;return i;});
+    const selected=new Set(),collator=new Intl.Collator(undefined,{numeric:true});
+    let rows=original.slice(),visible=ids.slice(),anchor=-1,column=0,changed=false;
+    table.tabIndex=0;
+    el("selected").title="Ctrl + bấm để chọn thêm · Shift + bấm để chọn khoảng · Ctrl+A chọn tất cả · Ctrl+C sao chép TSV";
+    function refresh(){
+      for(const i of ids)lines[i].classList.toggle("row-selected",selected.has(i));
+      el("selected").textContent=(changed?"Bản tạm · ":"")+(selected.size?"Chọn "+selected.size+" / ":"")+visible.length+" dòng";
+    }
+    function show(list,sortIndex=-1,dir=1){
+      columns.forEach((name,j)=>table.tHead.rows[0].cells[j+1].firstChild.nodeValue=(name||"(ẩn danh)")+(sortIndex===j?(dir>0?" ↑":" ↓"):""));
+      visible=list;
+      const keep=new Set(list);
+      for(const i of selected)if(!keep.has(i))selected.delete(i);
+      if(!keep.has(anchor))anchor=-1;
+      body.replaceChildren(...list.map(i=>lines[i]));
+      refresh();
+      message("Hiển thị "+list.length+"/"+ids.length+" dòng · Chuột phải tiêu đề để đặt lại");
+    }
+    body.onclick=e=>{
+      const cell=e.target.closest("td");if(!cell)return;
+      table.focus({preventScroll:true});
+      const i=Number(cell.parentNode.dataset.index);
+      column=Math.max(0,cell.cellIndex-1);
+      if(!e.ctrlKey)selected.clear();
+      if(e.shiftKey&&anchor>=0){
+        const a=visible.indexOf(anchor),b=visible.indexOf(i);
+        for(let n=Math.min(a,b);n<=Math.max(a,b);n++)selected.add(visible[n]);
+      }else{
+        if(selected.has(i))selected.delete(i);else selected.add(i);
+        anchor=i;
+      }
+      refresh();
+    };
+    const picked=()=>visible.filter(i=>selected.has(i)).map(i=>rows[i]);
+    async function output(action){
+      const box=document.createElement("div");box.className="result-options";
+      const scope=document.createElement("select"),format=document.createElement("select");
+      const groups=[picked(),visible.map(i=>rows[i]),original];
+      ["Dòng đã chọn","Dòng đang hiển thị","Kết quả gốc đã tải"].forEach((name,i)=>{
+        const opt=new Option(name+" ("+groups[i].length+")",i);
+        opt.disabled=!groups[i].length;scope.add(opt);
+      });
+      scope.selectedIndex=groups.findIndex(group=>group.length);
+      for(const kind of ["tsv","csv","json","xml"])format.add(new Option(kind==="tsv"?"TSV · Excel":kind.toUpperCase(),kind));
+      box.append("Phạm vi",scope);
+      if(action!=="print")box.append("Định dạng",format);
+      const label=document.createElement("label"),headers=document.createElement("input");
+      headers.type="checkbox";headers.checked=true;
+      label.append(headers," Kèm tên cột");box.append(label);
+      box.append((cut?"Đã chạm giới hạn truy vấn. ":"")+"Chỉ gồm bộ kết quả hoặc trang đã tải. Không chạy lại truy vấn.");
+      const title={copy:"Sao chép",export:"Xuất file",print:"In"}[action];
+      if(await ask(title,box,[["cancel","Hủy"],["ok",title,true]])!=="ok"||!table.isConnected)return;
+      const data=groups[scope.selectedIndex],kind=format.value;
+      if(action==="print")return printRows(headers.checked?columns:null,data);
+      const result=serialize(kind,columns,data,headers.checked);
+      if(action==="export")return CM.save(kind,(["tsv","csv"].includes(kind)?"\uFEFF":"")+result);
+      await CM.copy(result);message("Đã sao chép "+data.length+" dòng");
+    }
+    for(const action of ["copy","export","print"])el(action).onclick=()=>output(action).catch(CM.error);
+    el("output").hidden=!rows.length;
+    function compare(a,b){
+      if(a===b)return 0;
+      if(a===null||b===null)return a===null?-1:1;
+      const x=text(a),y=text(b);
+      if(/^[+-]?\d+$/.test(x)&&/^[+-]?\d+$/.test(y))return Number(BigInt(x)-BigInt(y));
+      if(x.trim()&&y.trim()&&Number.isFinite(+x)&&Number.isFinite(+y))return +x-+y;
+      return collator.compare(x,y);
+    }
+    async function find(j){
+      const box=document.createElement("div");box.className="result-options";
+      const query=document.createElement("input"),replacement=document.createElement("input");
+      box.append("Tìm trong "+columns[j],query,"Thay bằng",replacement,"Chỉ thay trên các dòng đang hiển thị. Bản tạm mất khi chuyển tab. Không ghi vào database.");
+      const choice=await ask("Tìm và thay thế",box,[["cancel","Hủy"],["find","Tìm"],["replace","Thay tất cả",true]]);
+      const q=query.value;
+      if(!q||!table.isConnected)return;
+      const found=visible.filter(i=>rows[i][j]!=null&&text(rows[i][j]).includes(q));
+      if(choice==="find")return show(found);
+      if(choice!=="replace")return;
+      for(const i of found){
+        rows[i]=rows[i].slice();
+        rows[i][j]=text(rows[i][j]).replaceAll(q,()=>replacement.value);
+        lines[i].cells[j+1].textContent=rows[i][j];
+      }
+      changed ||= !!found.length;refresh();message("Đã thay trên bản tạm · "+found.length+" dòng");
+    }
+    async function filter(j,initial=""){
+      const q=await input("Lọc "+columns[j]+" chứa",initial);
+      if(q!==undefined)show(ids.filter(i=>text(rows[i][j]).toLowerCase().includes(q.toLowerCase())));
+    }
+    function reset(){
+      if(changed){
+        rows=original.slice();changed=false;
+        ids.forEach(i=>rows[i].forEach((v,j)=>lines[i].cells[j+1].textContent=text(v)));
+      }
+      show(ids.slice());
+    }
+    CM.bind(table,e=>{
+      const cell=e.target.closest("td,th");if(!cell)return;
+      const j=Math.max(0,cell.cellIndex-1),name=columns[j]||"Cột "+(j+1);
+      column=j;
+      const i=cell.tagName==="TD"?Number(cell.parentNode.dataset.index):visible.find(n=>selected.has(n))??visible[0];
+      const row=rows[i],value=row?.[j],raw=row?text(value):"";
+      const sort=dir=>show(visible.slice().sort((a,b)=>dir*compare(rows[a][j],rows[b][j])),j,dir);
+      const operators=source=>["=","<>",">","<"].map(op=>["search",name+" "+op+" "+(source==="cell"?raw.slice(0,48):"…"),async()=>{
+        const v=source==="cell"?value:source==="clipboard"?await navigator.clipboard.readText():await input(name+" "+op);
+        if(v===undefined)return;
+        show(ids.filter(n=>{
+          const a=rows[n][j],equal=a===null||v===null?a===v:text(a)===text(v);
+          if(op==="="||op==="<>")return op==="="?equal:!equal;
+          return a!==null&&v!==null&&(op===">"?compare(a,v)>0:compare(a,v)<0);
+        }));
+      }]);
+      return [name,[
+        ...(actions&&row?actions(original[i],j):[]),
+        ...(server?[["database","Lọc / sắp xếp trên server…",()=>server(name,row?value:undefined)],null]:[]),
+        ["up",server?"Trang này · ASC":"Sắp xếp tăng · ASC",()=>sort(1)],["down",server?"Trang này · DESC":"Sắp xếp giảm · DESC",()=>sort(-1)],
+        ["search","Tìm và thay thế",()=>find(j),false,"Ctrl+F"],
+        ["search",server?"Lọc trong trang":"Lọc theo giá trị",()=>filter(j,raw),false,"Ctrl+F11"],null,
+        ["grid","Giá trị ô · "+raw.slice(0,32),operators("cell"),!row],
+        ["settings","Nhập giá trị",operators("custom")],["copy","Clipboard",operators("clipboard")],
+        ["restart","Bỏ lọc và sắp xếp",()=>show(ids.slice())],
+        ...(changed?[["restart","Khôi phục dữ liệu gốc",reset]]:[]),null,
+        ["copy","Sao chép ô",()=>CM.copy(raw),!row],
+        ["copy","Sao chép dòng",()=>CM.copy(serialize("tsv",columns,[row],false)),!row],
+        ["copy","Sao chép dòng kèm tên cột",()=>CM.copy(serialize("tsv",columns,[row])),!row],
+        ["logs","Xem JSON",()=>jsonView(value),!row],
+        ["copy","Sao chép…",()=>output("copy")],["down","Xuất file…",()=>output("export")],["panel","In…",()=>output("print")]
+      ]];
+    });
+    table.onkeydown=e=>{
+      if(!e.ctrlKey)return;
+      const key=e.key.toLowerCase();
+      if(!["a","c","f","f11"].includes(key))return;
+      e.preventDefault();e.stopPropagation();
+      if(key==="a"){visible.forEach(i=>selected.add(i));refresh();}
+      if(key==="c"&&selected.size)CM.copy(serialize("tsv",columns,picked())).catch(CM.error);
+      if(key==="f")find(column).catch(CM.error);
+      if(key==="f11")filter(column).catch(CM.error);
+    };
+    refresh();
+  }
+  window.DbResults={attach,serialize};
+})();

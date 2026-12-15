@@ -2,7 +2,10 @@ use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::{Child, Stdio};
-mod explorer;
+pub(super) mod explorer;
+mod extra;
+pub(super) mod duck;
+mod analytics;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -11,6 +14,7 @@ pub(super) enum Engine {
     Postgres,
     Sqlserver,
     Redis,
+    Mysql, Mariadb, Sqlite, Mongodb, Oracle, Clickhouse, Duckdb,
 }
 
 trait Stream: Read + Write + Send {}
@@ -18,6 +22,7 @@ impl<T: Read + Write + Send> Stream for T {}
 type Redis = BufReader<Box<dyn Stream>>;
 pub(super) struct Session(Driver);
 enum Driver {
+    Extra(Box<extra::Extra>),
     Pg(postgres::Client),
     Sql(Child),
     Redis(Redis),
@@ -33,6 +38,7 @@ impl Drop for Session {
 impl Session {
     pub(super) fn is_closed(&mut self) -> bool {
         match &mut self.0 {
+            Driver::Extra(_)=>false,
             Driver::Pg(c) => c.is_closed(),
             Driver::Sql(c) => !matches!(c.try_wait(), Ok(None)),
             Driver::Redis(c) => request(c, &["PING"], "+PONG").is_err(),
@@ -48,13 +54,14 @@ pub(super) fn open(p: &Profile) -> Result<(Session, String), String> {
         }
         Engine::Sqlserver => sql(p)?,
         Engine::Redis => redis(p)?,
+        _=>extra::open(p)?,
     };
     Ok((Session(driver), info))
 }
 fn blank(engine: Engine) -> Profile {
     let sql = engine == Engine::Sqlserver;
     Profile {
-        engine,
+        engine,auth_source:String::new(),
         windows: false,
         name: String::new(),
         host: "localhost".into(),
@@ -72,6 +79,7 @@ fn local(h: &str) -> bool {
     )
 }
 pub(super) fn validate(p: &Profile) -> Result<(), String> {
+    if matches!(p.engine,Engine::Mysql|Engine::Mariadb|Engine::Sqlite|Engine::Mongodb|Engine::Oracle|Engine::Clickhouse|Engine::Duckdb){return extra::validate(p)}
     let (host, instance) = p.host.split_once('\\').unwrap_or((&p.host, ""));
     if host.is_empty()
         || p.port == 0
@@ -99,7 +107,9 @@ pub(super) fn validate(p: &Profile) -> Result<(), String> {
     } else if p.host.contains('\\') || p.database.parse::<u32>().is_err() {
         return Err("Redis cần máy chủ và số DB từ 0 trở lên.".into());
     }
-    if !local(host) && p.ssl != "verify-full" {
+    let internal_redis = p.engine == Engine::Redis && p.ssl == "private-plain"
+        && host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip|ip.is_private());
+    if !local(host) && p.ssl != "verify-full" && !internal_redis {
         return Err("Kết nối từ xa cần bật TLS và xác minh chứng chỉ.".into());
     }
     Ok(())
@@ -133,7 +143,7 @@ fn options(p: &mut Profile, fields: &BTreeMap<String, String>) {
             "password" | "pwd" => p.password = v.clone(),
             "integratedsecurity" | "trusted_connection" => p.windows = yes(v),
             "instancename" if !p.host.contains('\\') => p.host = format!("{}\\{}", p.host, v),
-            "ssl" | "encrypt" => {
+            "ssl" | "encrypt" | "tls" => {
                 p.ssl = if yes(v) || v.eq_ignore_ascii_case("mandatory") {
                     "verify-full"
                 } else {
@@ -327,7 +337,7 @@ fn request(c: &mut Redis, args: &[&str], expected: &str) -> Result<(), String> {
     Err(match reply.split_whitespace().next() {
         Some("-WRONGPASS" | "-NOAUTH") => "Redis yêu cầu tài khoản hoặc mật khẩu hợp lệ.",
         Some("-NOPERM") => "Redis ACL từ chối lệnh.",
-        _ if args[0] == "SELECT" => "Redis không hỗ trợ số DB này.",
+        _ if args[0] == "SELECT" => "Redis từ chối chọn số DB này. Kiểm tra lại số DB hoặc thử DB 0 (không gửi SELECT).",
         _ => "Redis không trả về phản hồi hợp lệ.",
     }
     .into())
@@ -350,7 +360,7 @@ fn redis(p: &Profile) -> Result<(Driver, String), String> {
             native_tls::TlsConnector::new()
                 .map_err(|_| "Lỗi TLS.")?
                 .connect(host, socket)
-                .map_err(|_| "Redis không bắt tay TLS được. Kiểm tra chứng chỉ.")?,
+                .map_err(|_| "Không bắt tay được TLS với Redis. Kiểm tra cổng TLS, tên máy trên chứng chỉ và CA. Nếu cổng Redis nội bộ dùng TCP thường, chọn chế độ không TLS cho IP riêng rồi xác nhận. Chưa gửi mật khẩu.")?,
         )
     } else {
         Box::new(socket)
@@ -376,6 +386,14 @@ mod tests {
     use super::*;
     #[test]
     fn formats() {
+        let mut internal=redis_string("192.168.1.10:6379").unwrap();
+        assert!(validate(&internal).is_err());
+        internal.ssl="private-plain".into();
+        assert!(validate(&internal).is_ok());
+        internal.host="203.0.113.1".into();
+        assert!(validate(&internal).is_err());
+        internal.host="example.org".into();
+        assert!(validate(&internal).is_err());
         let redis = redis_string("localhost:6380,password=example,defaultDatabase=4").unwrap();
         assert_eq!(redis.database, "4");
         assert_eq!(redis.port, 6380);

@@ -1,12 +1,26 @@
-WorkSpace
+# WorkSpace 0.1.2
+
+Mở [Công cụ](docs/PHASES.md#đợt-6) để xử lý JSON, Base64, URL, thời gian, UUID và SHA-256, xem log nhiều project hoặc tra cứu tiến trình theo cổng TCP.
+
+Chọn **API** trong Project Inspector hoặc **API Client và Swagger** trong menu chuột phải của project. Bấm **Tải** để đọc OpenAPI từ server hoặc **Mở file** để nhập JSON/YAML. Chọn endpoint, kiểm tra môi trường và bấm **Gửi**. Xem [hướng dẫn đợt 5](docs/PHASES.md#đợt-5).
+
+Mở **Dịch vụ → Kết nối mới** để duyệt RabbitMQ, Kafka, MinIO, Elasticsearch và OpenSearch ở chế độ chỉ đọc. Có thể kiểm tra quyền trước khi lưu. Xem [địa chỉ, xác thực và phạm vi hỗ trợ](docs/PHASES.md#đợt-4).
+
+Nhấn **×** để giữ phiên trong khay hệ thống. Nhấp biểu tượng WorkSpace hoặc mở lại EXE để quay lại cửa sổ cũ. Để thoát hẳn, nhấp chuột phải vào biểu tượng và chọn **Thoát WorkSpace**. Có thể tắt chế độ này trong **Settings → Chạy nền khi đóng cửa sổ**.
+
+Khi ẩn, WorkSpace tạm dừng các lượt kiểm tra Git và lấy mẫu CPU/RAM mới. Các project, terminal và kết nối đang mở vẫn có thể sử dụng tài nguyên. Thông tin Git sẽ cập nhật sau khi mở lại.
+
+Mở [Hạ tầng](docs/PHASES.md#đợt-3) để kiểm tra Windows Services, IIS, Docker và Compose. Danh sách được tải khi mở trang. Mọi thao tác chạy, dừng hoặc khởi động lại đều cần xác nhận.
+
+WorkSpace sử dụng [giấy phép MIT](./LICENSE). Các thư viện bên thứ ba giữ giấy phép riêng.
 
 Build bản chạy trực tiếp trên Windows bằng `./build-release.ps1`. Đóng phiên cũ trước khi thay thế. Script luôn cập nhật một file `WorkSpace.exe` tại thư mục gốc.
 
-Mục Database hỗ trợ kết nối đồng thời PostgreSQL, SQL Server và Redis, quét cấu hình backend, kiểm tra đăng nhập và lưu bằng Windows DPAPI. Xem [hướng dẫn Database](docs/CONTRACT.md#database).
+Mục Database hỗ trợ PostgreSQL, SQL Server, Redis, MySQL, MariaDB, SQLite, MongoDB, Oracle, ClickHouse và DuckDB. Có thể kiểm tra kết nối và lưu cấu hình bằng Windows DPAPI. Xem [hướng dẫn Database](docs/CONTRACT.md#database) và [cách cài driver đợt 7](docs/PHASES.md#đợt-7).
 
 SQL Console dùng CodeMirror đóng gói sẵn trong ui/vendor. Khi sửa mã trình soạn, chạy `npm ci --prefix tools/sql-editor --ignore-scripts` rồi `node tools/sql-editor/build.mjs` trước khi build EXE.
 
-[Tổng hợp tiến độ, hướng dẫn sử dụng và kết quả kiểm thử ngày 14/12/2026](./docs/PROGRESS.md)
+[Tiến độ và hướng dẫn sử dụng](./docs/PROGRESS.md) · [Cách cập nhật và phát hành bản Windows](./docs/UPDATES.md)
 
 WorkSpace (identifier com.modozu.workspace) là ứng dụng desktop Windows-first đóng vai trò bảng điều khiển chạy code: quét một thư mục gốc để nhận diện nhiều project (.NET, Go, Rust, React/Vite, Next.js, Node.js), chạy/dừng nhiều project cùng lúc mà không cần mở IDE, theo dõi CPU/RAM/port/uptime từng process, xem log realtime, kiểm tra Git cơ bản, mở terminal tích hợp và tự kiểm tra/cài toolchain còn thiếu (có hỏi quyền).
 
@@ -20,7 +34,7 @@ Theo dõi tài nguyên: CPU %, RAM (MB), PID, uptime cho từng project; CPU/RAM
 Log realtime qua event project-log (stream: out | err, kèm timestamp) và project-exit (kèm exit code).
 Git cơ bản: branch, dirty file count, ahead/behind, last commit, git pull --ff-only (chưa hỗ trợ commit/push ở MVP).
 Terminal tích hợp: PTY thật qua portable-pty, PowerShell / CMD / Git Bash, mở đúng thư mục project, nhiều tab, đổi kích thước, ghi dữ liệu, đóng tab.
-Doctor (kiểm tra môi trường): kiểm tra dotnet, node, go, cargo, git; thiếu thì gợi ý cài qua winget install --id <id> -e ... sau khi người dùng xác nhận.
+Doctor kiểm tra 17 công cụ. Chọn **Hướng dẫn cài** trên dòng còn thiếu để xem cách cài, lệnh kiểm tra và liên kết chính thức. Có thể mở hướng dẫn từ menu chuột phải ở cả các dòng đã cài. Nút **Cài đặt** dùng WinGet và yêu cầu xác nhận tên gói trước khi chạy. Nếu PATH thay đổi, thoát hẳn WorkSpace rồi mở lại.
 Settings / 7 theme: Dark Graphite, Light Paper, Midnight Navy, Forest, Sunset Peach, Lagoon Aqua, Mono Contrast (theme thuộc vòng 2B - frontend, backend chỉ ghi nhận).
 Yêu cầu hệ thống
 Windows 10/11 (để build và chạy; WebView2 Runtime được cài kèm offline installer trong bộ NSIS).

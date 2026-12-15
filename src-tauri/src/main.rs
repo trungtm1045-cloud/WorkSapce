@@ -18,6 +18,14 @@ use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+mod updates;
+mod menu;
+mod stacks;
+mod infra;
+mod tray;
+mod services;
+mod api;
+
 // ============================== Kiểu dữ liệu ==============================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,7 +34,6 @@ struct ProjectInfo {
     id: String,
     name: String,
     path: String,
-    /// dotnet | go | rust | react | next | node
     stack: String,
     stack_label: String,
     run_command: String,
@@ -85,6 +92,7 @@ struct ToolInfo {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
+    license: &'static str,
     version: String,
     os: String,
 }
@@ -142,38 +150,43 @@ fn hidden_command(program: &str) -> Command {
     command
 }
 
+fn iis_profile(dir:&Path)->(bool,bool,Option<u16>) {
+    let Some(config)=read_json_file(&dir.join("Properties/launchSettings.json")) else{return (false,false,None)};
+    let mut iis=false;
+    let mut project=false;
+    if let Some(profiles)=config["profiles"].as_object(){
+        for p in profiles.values(){
+            let cmd=p["commandName"].as_str().unwrap_or_default();
+            iis |= cmd.eq_ignore_ascii_case("IISExpress");
+            project |= cmd.eq_ignore_ascii_case("Project");
+        }
+    }
+    let port=config["iisSettings"]["iisExpress"]["applicationUrl"].as_str()
+        .and_then(|s|s.split(';').find_map(|url|url.trim().strip_prefix("http://")?.split('/').next()?.rsplit(':').next()?.parse::<u16>().ok().filter(|p|*p>0)));
+    (iis,project,port)
+}
+
 fn legacy_web(dir: &Path) -> bool {
-    dir.join("Web.config").is_file()
-        && !dir.join("Properties/launchSettings.json").exists()
-        && fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| {
-                let path = entry.path();
-                path.extension().is_some_and(|e| e == "csproj")
-                    && fs::read_to_string(path).is_ok_and(|xml| {
-                        xml.contains("TargetFrameworkVersion")
-                            || xml.contains("WebApplication.targets")
-                    })
-            })
+    let (iis,project,_)=iis_profile(dir);
+    if iis && !project {return true;}
+    if project {return false;}
+    let files=project_files(dir);
+    let web=dir.join("Web.config").is_file();
+    (web && files.is_empty() && ["Global.asax","Default.aspx","App_Code"].iter().any(|n|dir.join(n).exists())) ||
+    files.iter().any(|path|[path.clone(),path.with_extension("csproj.user")].iter().any(|file|fs::read_to_string(file).is_ok_and(|xml|{
+        xml.contains("WebApplication.targets") || (web && xml.contains("TargetFrameworkVersion")) ||
+        xml.split_whitespace().collect::<String>().to_ascii_lowercase().contains("<useiisexpress>true</useiisexpress>")
+    })))
 }
 
 fn iis_port(dir: &Path) -> Option<u16> {
-    for entry in fs::read_dir(dir).ok()?.flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|e| e == "csproj") {
+    if let Some(port)=iis_profile(dir).2 {return Some(port);}
+    for file in project_files(dir) {
+        for path in [file.with_extension("csproj.user"),file] {
             let xml = fs::read_to_string(path).unwrap_or_default();
             if let Some(url) = xml.split("<IISUrl>").nth(1) {
-                if let Some(port) = url
-                    .split('<')
-                    .next()?
-                    .trim()
-                    .trim_end_matches('/')
-                    .rsplit(':')
-                    .next()?
-                    .parse()
-                    .ok()
+                if let Some(port) = url.split('<').next()?.trim().split("://").nth(1)
+                    .and_then(|s|s.split('/').next()?.rsplit(':').next()?.parse::<u16>().ok()).filter(|p|*p>0)
                 {
                     return Some(port);
                 }
@@ -362,20 +375,8 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
         if command.starts_with("dotnet run") {
             let scheme = dotnet_scheme(dir, port);
             line.push_str(&format!(" --urls {scheme}://localhost:{port}"));
-        } else if matches!(command, "npm run dev" | "npm start") {
-            let script = if command == "npm start" {
-                "start"
-            } else {
-                "dev"
-            };
-            let pkg = read_json_file(&dir.join("package.json")).unwrap_or_default();
-            let script = pkg["scripts"][script].as_str().unwrap_or("");
-            if script
-                .split_whitespace()
-                .any(|word| word == "vite" || word == "next")
-            {
-                line.push_str(&format!(" -- --port {port}"));
-            }
+        } else {
+            stacks::with_port(dir,&mut line,port);
         }
     }
     let mut cmd = if cfg!(windows) {
@@ -392,6 +393,7 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
     cmd.arg("-c").arg(line);
     if let Some(port) = port {
         cmd.env("PORT", port.to_string());
+        if line.ends_with("bootRun") || line.contains("spring-boot:run") || line.contains(" bootRun ") {cmd.env("SERVER_PORT",port.to_string());}
     }
     Ok(cmd)
 }
@@ -461,12 +463,12 @@ fn configured_site(process: &sysinfo::Process) -> Option<(PathBuf, Vec<u16>)> {
     let config = PathBuf::from(option("/config")?);
     if !config.is_absolute()
         || config.to_string_lossy().starts_with(r"\\")
-        || config.file_name()? != "applicationhost.config"
+        || !config.file_name()?.eq_ignore_ascii_case("applicationhost.config")
         || config.metadata().ok()?.len() > 8_388_608
     {
         return None;
     }
-    let site = option("/site")?;
+    let site = option("/site").or_else(||option("/siteid").map(|id|format!("#{id}")))?;
     parse_site(&fs::read_to_string(config).ok()?, &site)
 }
 
@@ -487,7 +489,7 @@ fn parse_site(xml: &str, site: &str) -> Option<(PathBuf, Vec<u16>)> {
                 };
                 match tag.name().as_ref() {
                     "site" => {
-                        selected = attr("name").is_some_and(|name| name.eq_ignore_ascii_case(site))
+                        selected = attr("name").is_some_and(|name| name.eq_ignore_ascii_case(site)) || attr("id").is_some_and(|id|site==format!("#{id}"))
                     }
                     "application" if selected => root = attr("path")?.as_str() == "/",
                     "virtualDirectory" if selected && root && attr("path")? == "/" => {
@@ -589,9 +591,6 @@ fn read_json_file(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
 
-fn text_contains(haystack: &str, needle: &str) -> bool {
-    haystack.to_ascii_lowercase().contains(&needle.to_ascii_lowercase())
-}
 
 // ============================== Quét project ==============================
 
@@ -604,7 +603,7 @@ const SKIP_DIRS: &[&str] = &[
     "dist",
     ".next",
     "vendor",
-    ".vs",
+    ".vs", ".venv", "venv", "__pycache__", ".gradle", ".dart_tool", ".nuxt", ".output", ".angular", ".turbo", ".yarn", "build", "coverage", ".idea",
 ];
 
 fn detect_stack(dir: &Path) -> Option<(String, String, String)> {
@@ -612,6 +611,7 @@ fn detect_stack(dir: &Path) -> Option<(String, String, String)> {
     // A solution is a container. Scan its child projects instead of inventing app.csproj.
     let mut has_csproj = false;
     let mut has_pkg = false;
+    let mut other = false;
     if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.filter_map(Result::ok) {
             let name = e.file_name().to_string_lossy().to_lowercase();
@@ -619,12 +619,15 @@ fn detect_stack(dir: &Path) -> Option<(String, String, String)> {
                 has_csproj = true;
             } else if name == "package.json" {
                 has_pkg = true;
+            } else if matches!(name.as_str(),"artisan"|"pubspec.yaml"|"manage.py"|"pom.xml"|"build.gradle"|"build.gradle.kts"|"pyproject.toml"|"requirements.txt"|"pipfile"|"setup.py"|"main.py"|"app.py"|"run.py"|"server.py"|"__main__.py"|".venv"|"venv"){
+                other=true;
             }
         }
     }
 
-    if has_csproj {
-        return Some(("dotnet".into(), ".NET".into(), "csproj/sln".into()));
+    if has_csproj || (dir.join("Web.config").is_file() && legacy_web(dir)) {
+        let label=if legacy_web(dir)||iis_profile(dir).0 {".NET · IIS Express"}else{".NET"};
+        return Some(("dotnet".into(), label.into(), "csproj/sln".into()));
     }
     if first_file(dir, "go.mod") {
         return Some(("go".into(), "Go".into(), "go.mod".into()));
@@ -632,32 +635,7 @@ fn detect_stack(dir: &Path) -> Option<(String, String, String)> {
     if first_file(dir, "Cargo.toml") {
         return Some(("rust".into(), "Rust".into(), "Cargo.toml".into()));
     }
-    if has_pkg {
-        let pkg = read_json_file(&dir.join("package.json")).unwrap_or(serde_json::Value::Null);
-        let deps_txt = format!(
-            "{} {}",
-            pkg.get("dependencies").map(|d| d.to_string()).unwrap_or_default(),
-            pkg.get("devDependencies").map(|d| d.to_string()).unwrap_or_default()
-        );
-        let scripts_txt = pkg
-            .get("scripts")
-            .map(|s| s.to_string())
-            .unwrap_or_default();
-
-        if text_contains(&deps_txt, "\"next\"") {
-            return Some(("next".into(), "Next.js".into(), "package.json".into()));
-        }
-        if text_contains(&deps_txt, "\"react\"") && text_contains(&deps_txt, "\"vite\"") {
-            return Some(("react".into(), "React + Vite".into(), "package.json".into()));
-        }
-        // Hệ sinh thái React/Vite nhưng không đủ điều kiện trên vẫn xếp react
-        // khi script dev gọi vite; còn lại là node thuần.
-        if text_contains(&scripts_txt, "vite") {
-            return Some(("react".into(), "React + Vite".into(), "package.json".into()));
-        }
-        return Some(("node".into(), "Node.js".into(), "package.json".into()));
-    }
-    None
+    if has_pkg||other||first_file(dir,"project.json"){stacks::detect(dir,has_pkg)}else{None}
 }
 
 fn has_go_main(dir: &Path) -> bool {
@@ -706,18 +684,7 @@ fn run_command_for(dir: &Path, stack: &str) -> String {
         }
         "go" => go_command(dir),
         "rust" => "cargo run".into(),
-        // node / react / next: ưu tiên `npm run dev` nếu khai báo script dev.
-        _ => {
-            let has_dev = read_json_file(&dir.join("package.json"))
-                .and_then(|p| p.get("scripts").cloned())
-                .map(|s| s.get("dev").is_some())
-                .unwrap_or(false);
-            if has_dev {
-                "npm run dev".into()
-            } else {
-                "npm start".into()
-            }
-        }
+        _ => stacks::command(dir,stack),
     }
 }
 
@@ -726,6 +693,7 @@ fn detect_port(dir: &Path, stack: &str) -> Option<u16> {
     if stack == "dotnet" && legacy_web(dir) {
         return iis_port(dir).or(Some(5000));
     }
+    if !matches!(stack,"dotnet"|"go"|"rust"){return stacks::port(dir,stack);}
     // 1) launchSettings.json (dotnet).
     let ls = dir.join("Properties/launchSettings.json");
     if let Some(v) = read_json_file(&ls) {
@@ -746,51 +714,6 @@ fn detect_port(dir: &Path, stack: &str) -> Option<u16> {
                             .collect();
                         if let Some(Some(p)) = found.last() {
                             return Some(*p);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if let Some(pkg) = read_json_file(&dir.join("package.json")) {
-        let scripts = &pkg["scripts"];
-        let script = scripts["dev"]
-            .as_str()
-            .or_else(|| scripts["start"].as_str())
-            .unwrap_or("");
-        let mut words = script.split_whitespace();
-        while let Some(word) = words.next() {
-            let value = match word {
-                "--port" | "-p" => words.next(),
-                _ => word.strip_prefix("--port="),
-            };
-            if let Some(port) = value.and_then(|v| v.parse::<u16>().ok()).filter(|p| *p > 0) {
-                return Some(port);
-            }
-        }
-    }
-    // 2) vite.config.*.
-    for name in ["vite.config.ts", "vite.config.js", "vite.config.mts"] {
-        if let Ok(text) = fs::read_to_string(dir.join(name)) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.starts_with("//") {
-                    continue;
-                }
-                if let Some(rest) = line
-                    .split(['{', ','])
-                    .find_map(|part| part.trim_start().strip_prefix("port"))
-                {
-                    let rest = rest.trim_start();
-                    if let Some(rest) = rest.strip_prefix(':') {
-                        let num: String = rest
-                            .trim_start()
-                            .chars()
-                            .take_while(char::is_ascii_digit)
-                            .collect();
-                        if let Ok(p) = num.parse::<u16>() {
-                            return Some(p);
                         }
                     }
                 }
@@ -821,16 +744,23 @@ fn detect_port(dir: &Path, stack: &str) -> Option<u16> {
     // 5) Mặc định theo stack.
     match stack {
         "dotnet" => Some(5000),
-        "react" => Some(5173),
-        "next" => Some(3000),
-        "node" => Some(3000),
         "go" => Some(8080),
         "rust" => None,
         _ => None,
     }
 }
 
-/// Git nhanh bằng CLI, không treo: timeout ngắn bên ngoài đảm nhiệm (spawn ngắn).
+fn nearest_repo(path: &Path) -> Option<&Path> {
+    path.ancestors().find(|dir| dir.join(".git").exists())
+}
+
+// Discover shared worktrees without spawning git for every project.
+#[tauri::command(async)]
+fn git_roots(paths: Vec<String>) -> Vec<Option<String>> {
+    paths.iter().map(|path| nearest_repo(Path::new(path))
+        .map(|dir| dir.to_string_lossy().into_owned())).collect()
+}
+
 fn quick_git(path: &Path) -> (Option<String>, Option<u32>) {
     let out = hidden_command("git")
         .arg("-C")
@@ -861,17 +791,25 @@ fn quick_git(path: &Path) -> (Option<String>, Option<u32>) {
 }
 
 fn scan_dir(dir: &Path, depth: u32, out: &mut Vec<ProjectInfo>) {
-    if depth > 4 {
-        return;
-    }
+    scan_depth(dir,depth,3,out,&mut HashMap::new());
+}
+fn scan_depth(dir:&Path,depth:u32,limit:u32,out:&mut Vec<ProjectInfo>,repos:&mut HashMap<PathBuf,(Option<String>,Option<u32>)>){
+    if depth>6{return}
+    let limit=if depth<4 && stacks::workspace_root(dir){limit.max(depth+3)}else{limit};
     // Nhận diện project tại chính dir này.
+    let mut python_child=None;
     if let Some((stack, label, manifest)) = detect_stack(dir) {
+        if matches!(stack.as_str(),"fastapi"|"flask"|"python"){
+            python_child=manifest.split_once('/').map(|(child,_)|child.to_owned());
+        }
         let path_str = dir.to_string_lossy().to_string();
-        let (branch, dirty) = quick_git(dir);
+        let (branch, dirty) = nearest_repo(dir).map(|root| {
+            repos.entry(root.to_owned()).or_insert_with(|| quick_git(root)).clone()
+        }).unwrap_or_default();
         out.push(ProjectInfo {
             id: stable_id(&path_str),
             name: if stack == "dotnet" {
-                project_files(dir).first().and_then(|p| p.file_stem())
+                project_files(dir).first().and_then(|p| p.file_stem()).or_else(||dir.file_name())
                     .unwrap_or_default().to_string_lossy().into_owned()
             } else { dir
                 .file_name()
@@ -886,20 +824,19 @@ fn scan_dir(dir: &Path, depth: u32, out: &mut Vec<ProjectInfo>) {
             stack_label: label,
         });
         // Tiếp tục quét các project con.
-        let _ = manifest;
     }
 
     // At the depth limit still include the immediate children of a solution.
-    if depth >= 4 || (depth == 3 && !has_solution(dir)) { return; }
+    if depth >= 6 || depth>limit || (depth==limit && !has_solution(dir)){return;}
     if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.filter_map(Result::ok) {
             let p = e.path();
             if p.is_dir() {
                 let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                if SKIP_DIRS.contains(&name.as_str()) {
+                if SKIP_DIRS.contains(&name.as_str()) || python_child.as_deref()==Some(name.as_str()) {
                     continue;
                 }
-                scan_dir(&p, depth + 1, out);
+                scan_depth(&p,depth+1,limit,out,repos);
             }
         }
     }
@@ -955,9 +892,11 @@ fn emit_process_lines<R>(
 }
 
 fn expects_listener(dir: &Path, command: &str) -> bool {
+    if command.contains("nx.cmd serve "){return true}
     if command == "iisexpress" || command.contains("--port ") || command.contains("--urls ") {
         return true;
     }
+    if [" manage.py runserver"," -m uvicorn "," -m flask ","artisan serve","spring-boot:run"," bootRun"].iter().any(|k|command.contains(k)){return true;}
     if command.starts_with("dotnet ") {
         return fs::read_to_string(dir.join("Properties/launchSettings.json"))
             .is_ok_and(|text| text.contains("applicationUrl"))
@@ -966,7 +905,7 @@ fn expects_listener(dir: &Path, command: &str) -> bool {
             });
     }
     if let Some(package) = read_json_file(&dir.join("package.json")) {
-        let frameworks = ["vite", "next", "react-scripts", "express", "fastify", "koa", "@nestjs/core", "nuxt"];
+        let frameworks = ["vite", "next", "react-scripts", "express", "fastify", "koa", "@nestjs/core", "nuxt", "@angular/core", "@vue/cli-service"];
         if frameworks.iter().any(|&name| {
             package["dependencies"].get(name).is_some() || package["devDependencies"].get(name).is_some()
         }) {
@@ -1005,6 +944,13 @@ fn start_project(
         return Err(format!("Thư mục project không tồn tại: {path}"));
     }
 
+    let port=port.or_else(||{
+        if [" manage.py runserver"," -m uvicorn "," -m flask ","artisan serve","spring-boot:run"," bootRun"].iter().any(|s|run_command.contains(s)){
+            let stack=detect_stack(&dir)?.0;
+            if run_command==run_command_for(&dir,&stack){return detect_port(&dir,&stack)}
+        }
+        None
+    });
     let mut cmd = launch_command(&dir, &run_command, port)?;
     if let Some(profile) = st.databases.get(&path) {
         profile.configure(&mut cmd)?;
@@ -1120,8 +1066,49 @@ fn port_available(port: u16) -> bool {
     port > 0 && !listeners().values().any(|ports| ports.contains(&port))
 }
 
+#[tauri::command(async)]
+fn port_snapshot() -> Vec<serde_json::Value> {
+    use sysinfo::ProcessRefreshKind;
+    let mut sys = System::new();
+    let before = listeners();
+    let ids: Vec<_> = before.keys().copied().map(Pid::from_u32).collect();
+    let kind = ProcessRefreshKind::nothing().with_cpu().with_memory();
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&ids), true, kind);
+    thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL + std::time::Duration::from_millis(50));
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&ids), true, kind);
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+    let mut rows = Vec::new();
+    for (pid, mut ports) in listeners() {
+        let process = sys.process(Pid::from_u32(pid));
+        ports.sort_unstable();
+        ports.dedup();
+        for port in ports {
+            rows.push(serde_json::json!({
+                "port":port, "pid":pid,
+                "name":process.map(|p|p.name().to_string_lossy()),
+                "cpu":process.map(|p|(p.cpu_usage()/cores).clamp(0.0,100.0)),
+                "ram":process.map(|p|p.memory()/1048576)
+            }));
+        }
+    }
+    rows.sort_by_key(|r|r["port"].as_u64());
+    rows
+}
+
 #[cfg(all(test, windows))]
 mod tests {
+    #[test]
+    fn shared_git_roots_and_nested_worktrees() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        let nested = root.join("nested");
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join(".git"), "gitdir: elsewhere").unwrap();
+        let paths = [root.join("api"),root.join("web"),nested.join("src"),temp.path().to_owned()];
+        let roots = super::git_roots(paths.iter().map(|p|p.display().to_string()).collect());
+        assert_eq!(roots, vec![Some(root.display().to_string()),Some(root.display().to_string()),Some(nested.display().to_string()),None]);
+    }
     use super::*;
     use std::net::TcpListener;
 
@@ -1230,7 +1217,9 @@ mod tests {
         let peer = dir.join("peer").display().to_string();
         run_git(&path, &["-c", "user.name=WorkSpace", "-c", "user.email=test@example.invalid",
             "commit", "--no-gpg-sign", "--allow-empty", "-m", "second"]).unwrap();
-        git_action(peer.clone(), "fetch".into(), String::new()).unwrap();
+        assert_eq!(git_status(peer.clone()).behind, Some(0));
+        assert!(git_sync(peer.clone()));
+        assert_eq!(git_summary(peer.clone()).unwrap()["behind"], 1);
         let status = git_status(peer.clone());
         assert_eq!(status.behind, Some(1));
         assert_eq!(status.upstream.as_deref(), Some("origin/main"));
@@ -1239,6 +1228,16 @@ mod tests {
         assert_eq!(display_remote("https://user:secret@example.org/api.git?key=private"), "https://example.org/api.git");
         git_pull(peer.clone()).unwrap();
         assert_eq!(git_status(peer.clone()).behind, Some(0));
+        let action=|a:&str,v:&str|git_action(peer.clone(),a.into(),v.into());
+        let file=dir.join("peer").join("file [1].txt");
+        fs::write(&file,"data").unwrap();
+        assert!(action("files","").unwrap().contains("?? file [1].txt"));
+        action("stage","file [1].txt").unwrap();
+        assert!(action("file-diff","file [1].txt").unwrap().contains("+data"));
+        action("unstage","file [1].txt").unwrap();
+        assert!(action("discard","file [1].txt").is_err());
+        action("branch-at",&format!("{hash}\nbranch-menu")).unwrap();
+        action("delete-branch","branch-menu").unwrap();
         git_action(peer.clone(), "track".into(), "origin/feature/test".into()).unwrap();
         assert_eq!(git_status(peer).branch.as_deref(), Some("feature/test"));
         fs::remove_dir_all(dir).unwrap();
@@ -1266,6 +1265,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn iis_profiles_and_websites(){
+        let root=tempfile::tempdir().unwrap();
+        let dir=root.path();
+        fs::create_dir(dir.join("Properties")).unwrap();
+        fs::write(dir.join("Site.csproj"),"<Project/>").unwrap();
+        fs::write(dir.join("Site.csproj.user"),"<UseIISExpress> true </UseIISExpress><IISUrl>http://localhost:51001/test/</IISUrl>").unwrap();
+        assert!(legacy_web(dir));
+        assert_eq!(iis_port(dir),Some(51001));
+        let file=dir.join("Properties/launchSettings.json");
+        fs::write(&file,r#"{"iisSettings":{"iisExpress":{"applicationUrl":"http://localhost:51321/site"}},"profiles":{"Local":{"commandName":"IISExpress","launchUrl":"swagger"}}}"#).unwrap();
+        assert_eq!(detect_port(dir,"dotnet"),Some(51321));
+        assert_eq!(project_defaults(dir.display().to_string(),"dotnet".into())["command"],"iisexpress");
+        fs::write(file,r#"{"profiles":{"Kestrel":{"commandName":"Project","applicationUrl":"http://localhost:5555"},"VS":{"commandName":"IISExpress"}}}"#).unwrap();
+        assert!(!legacy_web(dir));
+        assert_eq!(detect_port(dir,"dotnet"),Some(5555));
+        assert!(detect_stack(dir).unwrap().1.contains("IIS Express"));
+        let site=dir.join("Website");
+        fs::create_dir(&site).unwrap();
+        fs::write(site.join("Web.config"),"<configuration/>").unwrap();
+        assert!(detect_stack(&site).is_none());
+        fs::write(site.join("Default.aspx"),"Test").unwrap();
+        assert!(legacy_web(&site));
+        let mut list=Vec::new();scan_dir(&site,0,&mut list);
+        assert_eq!(list[0].name,"Website");
+    }
     #[test]
     #[ignore = "requires IIS Express"]
     fn iis_express_site() {
@@ -1456,6 +1481,13 @@ fn project_metrics(
     st.external = external.iter().filter_map(|(id, (pid, start))| {
         Some((id.clone(), (pid.as_u32(), *start, paths.get(id)?.clone())))
     }).collect();
+    // sysinfo reports 100% per logical processor. Use the same CPU list
+    // sysinfo initialized when refreshing processes above.
+    let logical = st.sys.cpus().len();
+    // Attribute nested project trees to their closest root regardless of row order.
+    let roots: std::collections::HashSet<_> = ids.iter().filter_map(|id|
+        st.running.get(id).map(|r| Pid::from_u32(r.pid))
+            .or_else(|| external.get(id).map(|r| r.0))).collect();
     ids.iter()
         .map(|id| {
             let managed = st.running.get(id);
@@ -1494,7 +1526,7 @@ fn project_metrics(
                 }
 
                 for child in children.get(&current_pid).into_iter().flatten() {
-                    if seen.insert(*child) {
+                    if !roots.contains(child) && seen.insert(*child) {
                         stack.push(*child);
                     }
                 }
@@ -1510,7 +1542,7 @@ fn project_metrics(
                 external: managed.is_none(),
                 started_at: Some(started_at),
                 ports,
-                cpu: Some(cpu),
+                cpu: Some(machine_cpu(cpu, logical)),
                 // Process::memory() trả byte; hợp đồng frontend là MiB.
                 mem_mb: Some(mem_bytes as f32 / (1024.0 * 1024.0)),
                 uptime_sec: Some(uptime_sec),
@@ -1518,6 +1550,18 @@ fn project_metrics(
             }
         })
         .collect()
+}
+
+fn machine_cpu(raw: f32, logical: usize) -> f32 {
+    (raw / logical.max(1) as f32).clamp(0.0, 100.0)
+}
+
+#[test]
+fn cpu_is_a_share_of_machine_capacity() {
+    assert_eq!(machine_cpu(100., 8), 12.5);
+    assert_eq!(machine_cpu(320., 16), 20.);
+    assert_eq!(machine_cpu(801., 8), 100.);
+    assert_eq!(machine_cpu(0., 0), 0.);
 }
 
 // ============================== Git ==============================
@@ -1556,7 +1600,32 @@ fn git_summary(path: String) -> Option<serde_json::Value> {
             dirty += 1;
         }
     }
-    Some(serde_json::json!({"branch":branch,"dirty":dirty,"behind":behind}))
+    let root = run_git(&path, &["rev-parse", "--show-toplevel"]).ok()?;
+    let tip = if behind.is_some() {
+        run_git(&path, &["rev-parse", "--verify", "@{upstream}"]).ok()
+    } else { None };
+    Some(serde_json::json!({"branch":branch,"dirty":dirty,"behind":behind,
+        "root":root.trim(),"tip":tip.as_deref().map(str::trim)}))
+}
+
+// Fetch only the tracked branch. Never merge or change the working tree.
+#[tauri::command(async)]
+fn git_sync(path: String) -> bool {
+    let Ok(info) = run_git(&path, &["for-each-ref", "--points-at=HEAD",
+        "--format=%(HEAD)%09%(upstream:remotename)%09%(upstream:remoteref)", "refs/heads/"])
+        else { return false };
+    let Some((remote, source)) = info.lines().find_map(|s| s.strip_prefix("*\t")?.split_once('\t'))
+        else { return false };
+    if remote == "." { return true; }
+    if remote.is_empty() || !source.starts_with("refs/heads/") { return false; }
+    hidden_command("git").arg("-C").arg(&path)
+        .env("GIT_TERMINAL_PROMPT","0").env("GCM_INTERACTIVE","never")
+        .env("GIT_SSH_COMMAND","ssh -o BatchMode=yes -o ConnectTimeout=10")
+        .args(["-c","http.lowSpeedLimit=1","-c","http.lowSpeedTime=20",
+            "fetch","--quiet","--no-tags","--no-prune","--no-recurse-submodules",
+            "--no-auto-maintenance","--",remote,source])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().is_ok_and(|s| s.success())
 }
 
 #[tauri::command(async)]
@@ -1568,6 +1637,7 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
         run_command_for(dir, &stack)
     };
     let mut routes = Vec::<String>::new();
+    let mut spec_paths = Vec::<String>::new();
     let mut tls = Vec::<u16>::new();
     let mut sources = Vec::new();
     let mut add = |route: &str, source: &str| {
@@ -1577,11 +1647,12 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
             sources.push(source.to_owned());
         }
     };
+    if stack=="fastapi"{add("/docs","FastAPI");}
     let launch = "Properties/launchSettings.json";
     if let Some(config) = read_json_file(&dir.join(launch)) {
         if let Some(profiles) = config["profiles"].as_object() {
             for profile in profiles.values() {
-                if profile["commandName"].as_str().is_some_and(|kind| kind != "Project") { continue; }
+                if profile["commandName"].as_str().is_some_and(|kind| kind != "Project" && kind!="IISExpress") { continue; }
                 if let Some(route) = profile["launchUrl"].as_str() {
                     add(route, launch);
                 }
@@ -1612,6 +1683,18 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
                 }
             }
         }
+        for marker in ["SwaggerEndpoint(", "RouteTemplate =", "openapi_url=", "openapi_url ="] {
+            for section in code.split(marker).skip(1) {
+                let literal=section.trim_start();
+                let Some(quote @ ('"' | '\''))=literal.chars().next() else {continue};
+                let Some((value,_))=literal[1..].split_once(quote) else {continue};
+                if value.contains("://") || value.contains('?') || value.contains("..") || value.starts_with("//") {continue}
+                let path=format!("/{}",value.trim_start_matches("./").trim_start_matches('/').replace("{documentName}", "v1"));
+                if [".json",".yaml",".yml"].iter().any(|suffix|path.ends_with(suffix)) && !spec_paths.contains(&path) {
+                    spec_paths.push(path);
+                }
+            }
+        }
         if code.contains("UseSwaggerUI(") || code.contains("EnableSwaggerUi(") { add("/swagger",file); }
         if code.contains("MapOpenApi()") { add("/openapi/v1.json",file); }
         if code.contains("MapScalarApiReference(") { add("/scalar/v1",file); }
@@ -1619,7 +1702,7 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
         if code.contains("ginSwagger.") { add("/swagger/index.html",file); }
         if code.contains("swagger-ui-express") { add("/api-docs",file); }
     }
-    serde_json::json!({"command":command,"routes":routes,"sources":sources,"tls":tls})
+    serde_json::json!({"command":command,"routes":routes,"sources":sources,"tls":tls,"specPaths":spec_paths})
 }
 
 fn display_remote(raw: &str) -> String {
@@ -1722,6 +1805,19 @@ fn git_status(path: String) -> GitInfo {
 #[tauri::command(async)]
 fn git_action(path: String, action: String, value: String) -> Result<String, String> {
     match action.as_str() {
+        "files"=>menu::files(&path),
+        "stage"|"unstage"|"discard"|"open-file"|"file-diff"=>menu::file_action(&path,&action,&value),
+        "compare"|"message"|"detach"|"branch-at"|"merge"|"cherry-pick"|"revert"=>menu::revision(&path,&action,&value),
+        "delete-branch" if !value.starts_with('-')&&!value.contains("@{")=>{
+            run_git(&path,&["check-ref-format","--branch",&value])?;
+            run_git(&path,&["branch","-d","--",&value])
+        }
+        "push"=>{
+            let branch=run_git(&path,&["symbolic-ref","--short","HEAD"])?;
+            if branch.trim()!=value || value.starts_with('-'){return Err("Nhánh đã thay đổi".into())}
+            let remote=run_git(&path,&["config","--get",&format!("branch.{value}.remote")]).unwrap_or_else(|_|"origin".into());
+            run_git(&path,&["push","--",remote.trim(),&format!("refs/heads/{value}:refs/heads/{value}")])
+        }
         "fetch" => run_git(&path, &["fetch", "--all"]),
         "branches" => run_git(&path, &[
             "for-each-ref", "--sort=refname",
@@ -1766,6 +1862,14 @@ const TOOLS: &[(&str, &str, &str)] = &[
     ("go", "Go", "GoLang.Go"),
     ("cargo", "Rust (rustup)", "Rustlang.Rustup"),
     ("git", "Git", "Git.Git"),
+    ("java", "Java", "EclipseAdoptium.Temurin.21.JDK"),
+    ("python", "Python", "Python.Python.3.12"),
+    ("uv", "uv", "astral-sh.uv"),
+    ("bun", "Bun", "Oven-sh.Bun"),
+];
+const MANUAL_TOOLS: &[(&str, &str)] = &[
+    ("mvn","Maven"), ("gradle","Gradle"), ("php","PHP"), ("flutter","Flutter"),
+    ("poetry","Poetry"), ("pnpm","pnpm"), ("yarn","Yarn"), ("npm","npm"),
 ];
 
 fn check_tool_version(cmd: &str, args: &[&str]) -> Option<String> {
@@ -1793,7 +1897,7 @@ fn doctor() -> Vec<ToolInfo> {
                 "go" => check_tool_version("go", &["version"]),
                 "cargo" => check_tool_version("cargo", &["--version"]),
                 "git" => check_tool_version("git", &["--version"]),
-                _ => None,
+                _ => stacks::runtime_path(id),
             };
             ToolInfo {
                 id: id.to_string(),
@@ -1802,11 +1906,14 @@ fn doctor() -> Vec<ToolInfo> {
                 winget_id: Some(winget.to_string()),
             }
         })
+        .chain(MANUAL_TOOLS.iter().copied().map(|(id,label)|ToolInfo{
+            id:id.into(),label:label.into(),version:stacks::runtime_path(id),winget_id:None
+        }))
         .collect()
 }
 
-#[tauri::command]
-fn install_tool(id: String) -> Result<String, String> {
+#[tauri::command(async)]
+fn install_tool(id: String, upgrade: Option<bool>) -> Result<String, String> {
     let winget_id = TOOLS
         .iter()
         .find(|(tid, _, _)| *tid == id)
@@ -1815,10 +1922,11 @@ fn install_tool(id: String) -> Result<String, String> {
 
     let out = hidden_command("winget")
         .args([
-            "install",
+            if upgrade.unwrap_or(false) {"upgrade"} else {"install"},
             "--id",
             &winget_id,
             "-e",
+            "--source", "winget",
             "--accept-source-agreements",
             "--accept-package-agreements",
         ])
@@ -2146,6 +2254,7 @@ fn open_external(target: String) -> Result<(), String> {
 fn app_info(app: AppHandle) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
+        license: include_str!("../../LICENSE"),
         os: std::env::consts::OS.to_string(),
     }
 }
@@ -2189,10 +2298,27 @@ fn note_window(app: AppHandle, id: String, open: bool) -> Result<(), String> {
 mod database;
 
 fn main() {
+    tray::wait_for_update();
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::restore(app)))
+        .setup(|app| {
+            if let Err(e) = tray::setup(app) { eprintln!("Tray: {e}"); }
+            Ok(())
+        })
         .manage(Mutex::new(AppState::new()))
         .manage(database::Pool::default())
         .invoke_handler(tauri::generate_handler![
+            tray::background_mode,
+            tray::hide_to_tray,
+            tray::quit_workspace,
+            tray::restore_workspace,
+            infra::infrastructure,
+            services::service_browser,
+            api::api_client,
+            updates::check_update,
+            menu::save_text,
+            menu::tool_folder,
+            updates::install_update,
             database::db_action,
             database::db_binding,
             note_window,
@@ -2201,11 +2327,14 @@ fn main() {
             repair_dotnet,
             project_defaults,
             git_summary,
+            git_roots,
+            git_sync,
             start_project,
             stop_project,
             stop_external,
             project_metrics,
             port_available,
+            port_snapshot,
             git_status,
             git_pull,
             git_action,
