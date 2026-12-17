@@ -1,0 +1,266 @@
+<!doctype html><html lang="vi"><meta charset="utf-8">
+<title>PhoneLink · Màn hình điện thoại</title>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="appearance.css">
+<style>
+body{margin:0;height:100vh;display:grid;grid-template-rows:auto 1fr auto;background:var(--bg);color:var(--text);font:14px 'Segoe UI',sans-serif}
+header,footer{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;gap:6px;flex-wrap:wrap}
+main{min-height:0;position:relative;display:grid;place-items:center;background:#070b11}
+canvas{touch-action:none;position:absolute;width:100%;height:100%;object-fit:contain}
+p{max-width:28ch;text-align:center;color:#dfecf8;line-height:1.65}
+footer{font-variant-numeric:tabular-nums;line-height:1.55;font-size:12px;color:var(--sub)}#stop{color:var(--bad)}b{color:var(--accent)}
+#sink{max-width:180px}
+body.clean{grid-template-rows:1fr}
+body.clean header,body.clean footer{display:none}
+body.clean main{grid-row:1}
+</style>
+<header><b>PhoneLink</b><button id="control" disabled title="Chọn ứng dụng và cấp quyền điều khiển trên Android">Chỉ xem</button><button id="speed" aria-pressed="false" title="Đọc khung hình thường xuyên hơn khi đang truyền">Độ trễ thấp</button><button hidden id="mirror">Lật ảnh</button><button hidden id="clean">Chỉ hình · Esc</button><select hidden id="sink" aria-label="Đầu ra âm thanh"><option value="">Loa mặc định</option></select><button id="sound">Bật tiếng</button><button id="stop">Dừng</button></header>
+<main><p id="guide">Mở PhoneLink trên điện thoại. Chọn Chia sẻ màn hình trên Android hoặc Chia sẻ cửa sổ ứng dụng trên iPhone.</p><canvas hidden></canvas></main>
+<footer><span id="stats" role="status">Đang chờ · Chỉ xem</span><span id="audio">Tắt tiếng</span></footer>
+<script>
+const $=id=>document.getElementById(id), canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
+const invoke=action=>window.__TAURI__.core.invoke("screen_frame",{action});
+let ended=false,sound,next=0,frames=0,start=0,last=0;
+let epoch=0,enabled=false,drag=null,rapid=false,lastWheel=-Infinity;
+$("speed").onclick=()=>{
+  rapid=!rapid;$("speed").setAttribute("aria-pressed",String(rapid));
+  $("speed").textContent=rapid?"Độ trễ thấp ✓":"Độ trễ thấp";
+};
+const control=$("control");
+if(window.phoneStudio){
+  control.hidden=$("speed").hidden=true;
+  $("clean").hidden=$("mirror").hidden=false;
+  document.querySelector("b").textContent="Camera & mic";
+  $("guide").textContent="Trên Android, mở Camera & mic và chọn nguồn. Bật tiếng để nghe micro.";
+  rapid=true;
+  $("mirror").onclick=()=>canvas.style.transform=canvas.style.transform?"":"scaleX(-1)";
+  $("clean").onclick=()=>document.body.classList.add("clean");
+  addEventListener("keydown",e=>{if(e.key==="Escape")document.body.classList.remove("clean")});
+  canvas.ondblclick=()=>document.body.classList.toggle("clean");
+  if(window.AudioContext&&AudioContext.prototype.setSinkId&&navigator.mediaDevices?.enumerateDevices){
+    $("sink").hidden=false;
+    navigator.mediaDevices.enumerateDevices().then(devices=>{
+      let i=0;
+      for(const d of devices)if(d.kind==="audiooutput"&&d.deviceId&&d.deviceId!=="default")
+        $("sink").add(new Option(d.label||"Đầu ra "+(++i),d.deviceId));
+    }).catch(()=>{});
+    $("sink").onchange=async()=>{
+      if(sound)try{await sound.setSinkId($("sink").value)}catch{mute();$("audio").textContent="Không dùng được đầu ra này"}
+    };
+  }
+}
+if(window.phoneIOS){
+  control.hidden=$("sound").hidden=$("audio").hidden=true;
+  $("guide").textContent="Mở PhoneLink trên iPhone → Chia sẻ cửa sổ ứng dụng.";
+}
+function mode(id,on=false){
+  epoch=id;enabled=!!id&&on;drag=null;
+  control.disabled=!id;
+  control.textContent=enabled?"Ngắt chuột":id?"Bật chuột":"Chỉ xem";
+  control.title=enabled?"Nhấp để chạm, kéo để vuốt. Esc để ngắt":id?"Chỉ điều khiển ứng dụng đã chọn":"Chọn Chia sẻ và điều khiển trên Android, rồi mở ứng dụng đã cấp quyền";
+  canvas.style.cursor=enabled?"crosshair":"default";
+}
+function cancel(){
+  mode(epoch);
+  invoke("cancel").catch(()=>{});
+}
+control.onclick=()=>enabled?cancel():mode(epoch,true);
+addEventListener("keydown",e=>{if(e.key==="Escape"&&enabled)cancel()});
+addEventListener("blur",()=>{if(enabled)cancel()});
+function point(e){
+  const box=canvas.getBoundingClientRect(),scale=Math.min(box.width/canvas.width,box.height/canvas.height);
+  if(!scale)return null;
+  const x=(e.clientX-box.left-box.width/2)/(canvas.width*scale)+.5;
+  const y=(e.clientY-box.top-box.height/2)/(canvas.height*scale)+.5;
+  return x>=0&&x<1&&y>=0&&y<1?[Math.floor(x*10000),Math.floor(y*10000)]:null;
+}
+canvas.onwheel=e=>{
+  if(!enabled||drag||!e.deltaY||e.ctrlKey||performance.now()-last>700)return;
+  const pos=point(e);if(!pos)return;
+  e.preventDefault();
+  if(performance.now()-lastWheel<220)return;
+  lastWheel=performance.now();
+  const y=Math.max(2000,Math.min(8000,pos[1]));
+  invoke("gesture:"+JSON.stringify([epoch,pos[0],y,pos[0],y-Math.sign(e.deltaY)*1700,160]))
+    .catch(()=>{$("stats").textContent="Không gửi được cử chỉ cuộn"});
+};
+canvas.onpointerdown=e=>{
+  if(!enabled||e.button!==0||!e.isPrimary||performance.now()-last>700)return;
+  const pos=point(e);if(!pos)return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={pos,id:e.pointerId,at:performance.now(),epoch};
+};
+canvas.onpointercancel=()=>drag=null;
+canvas.onpointerup=e=>{
+  const prev=drag;drag=null;
+  if(!enabled||!prev||prev.id!==e.pointerId||prev.epoch!==epoch||performance.now()-last>700)return;
+  const end=point(e);if(!end)return;
+  const elapsed=Math.round(performance.now()-prev.at);
+  if(elapsed>1500){$("guide").textContent="Giữ quá 1,5 giây. Hãy thử thao tác ngắn hơn.";return;}
+  const tap=Math.hypot(prev.pos[0]-end[0],prev.pos[1]-end[1])<80;
+  invoke("gesture:"+JSON.stringify([epoch,...prev.pos,...(tap?prev.pos:end),tap?60:Math.max(100,Math.min(600,elapsed))]))
+    .catch(()=>{$("stats").textContent="Thao tác bị bỏ qua"});
+};
+function mute(){
+  sound?.close(); sound=null; next=0;
+  $("sound").textContent="Bật tiếng";$("audio").textContent="Tắt tiếng";
+}
+$("sound").onclick=()=>{
+  if(sound)return mute();
+  sound=new AudioContext();sound.resume();
+  if(window.phoneStudio&&$("sink").value)$("sink").onchange();
+  $("sound").textContent="Tắt tiếng";$("audio").textContent="Chờ âm thanh";
+};
+function play(bytes,n){
+  if(!sound)return;
+  $("audio").textContent=n?"Âm thanh ứng dụng":"Không có âm thanh";
+  if(!n)return;
+  const pcm=new Int16Array(bytes,8,n/2),buffer=sound.createBuffer(1,pcm.length,16000);
+  const samples=buffer.getChannelData(0);
+  for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;
+  const source=sound.createBufferSource();source.buffer=buffer;source.connect(sound.destination);
+  if(next>sound.currentTime+.55)return;
+  next=Math.max(next,sound.currentTime);source.start(next);next+=buffer.duration;
+}
+function clearFrame(){
+  mode(0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);canvas.hidden=true;$("guide").hidden=false;
+}
+function stop(){
+  if(ended)return;
+  ended=true;resetVideo();clearFrame();mute();invoke("stop").catch(()=>{});
+  $("guide").textContent="Đã dừng chia sẻ. Mở lại cửa sổ từ PhoneLink để bắt đầu phiên mới.";
+  $("stats").textContent="Đã kết thúc";$("sound").disabled=$("stop").disabled=true;
+}
+$("stop").onclick=stop;
+addEventListener("pagehide",stop);
+let lastDrop=-Infinity,burst=0,latestGrant=0;
+let decoder=null,codec="",fallback=false,pictureAt=0,firstVideo=0,sequence=0,drops=0,traffic=0,advanced=false;
+const timings=new Map();
+function resetVideo(){
+  if(decoder&&epoch){cancel();mode(0)}
+  const old=decoder;decoder=null;codec="";timings.clear();firstVideo=0;
+  if(old&&old.state!=="closed")old.close();
+}
+function useJPEG(){
+  if(ended||fallback)return;
+  fallback=true;resetVideo();clearFrame();
+  $("guide").textContent="Đang chuyển sang JPEG tương thích…";
+  $("stats").textContent="Đang chuyển chế độ";
+  invoke("jpeg").catch(stop);
+}
+function paint(image,tag){
+  if(ended)return;
+  const w=image.displayWidth||image.width,h=image.displayHeight||image.height;
+  if(!w||!h||w>4096||h>4096||w*h>4096*2160)throw Error("frame size");
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  if(epoch!==tag.grant&&!window.phoneStudio)mode(tag.grant);
+  ctx.drawImage(image,0,0,w,h);
+  canvas.hidden=false;$("guide").hidden=true;
+  last=pictureAt=performance.now();firstVideo=0;
+  if(!start)start=last;
+  frames++;
+  const label=tag.name+" · "+w+"×"+h;
+  if(last-start>=1000){
+    const seconds=(last-start)/1000;
+    $("stats").textContent=label+" · "+Math.round(frames/seconds)+" FPS · "+(traffic*8/seconds/1e6).toFixed(2)+" Mb/s · RTT "+tag.rtt+" ms · Giải mã và vẽ "+Math.round(last-tag.begin)+" ms"+(drops?" · Đồng bộ lại "+drops:"");
+    start=last;frames=0;traffic=0;
+  }else if(frames===1&&$("stats").textContent.indexOf("FPS")<0)$("stats").textContent=label;
+}
+function avcName(data){
+  for(let i=0;i+6<data.length;i++){
+    if(data[i]===0&&data[i+1]===0&&data[i+2]===1&&(data[i+3]&31)===7){
+      return "avc1."+Array.from(data.subarray(i+4,i+7),n=>n.toString(16).padStart(2,"0")).join("");
+    }
+  }
+  throw Error("missing SPS");
+}
+async function decodeVideo(bytes,n,view,begin){
+  if(fallback||ended)return;
+  const kind=view.getUint8(6);
+  const flags=view.getUint8(7),offset=8+n;
+  const grant=flags&2?view.getUint16(offset,true):0;
+  latestGrant=grant;
+  if(epoch&&grant!==epoch){cancel();mode(0)}
+  if(kind===3){if(pictureAt&&!grant)last=performance.now();return}
+  const data=new Uint8Array(bytes,offset+(flags&2?2:0)),key=kind===1;
+  if(key){
+    const name=avcName(data);
+    if(!decoder||codec!==name){
+      resetVideo();
+      let config={codec:name,hardwareAcceleration:"prefer-hardware",optimizeForLatency:true};
+      if(!(await VideoDecoder.isConfigSupported(config)).supported)config={...config,hardwareAcceleration:"no-preference"};
+      if(ended||fallback)return;
+      const current=new VideoDecoder({
+        output(frame){
+          try{
+            if(ended||decoder!==current)return;
+            const tag=timings.get(frame.timestamp);timings.delete(frame.timestamp);
+            if(tag&&tag.grant===latestGrant)paint(frame,tag);
+          }catch{useJPEG()}finally{frame.close()}
+        },
+        error(){if(decoder===current)useJPEG()}
+      });
+      decoder=current;codec=name;decoder.configure(config);
+    }
+  }
+  if(!decoder)return;
+  if(decoder.decodeQueueSize>=4||timings.size>=8){
+    drops++;resetVideo();
+    const now=performance.now();
+    burst=now-lastDrop<5000?burst+1:1;lastDrop=now;
+    if(burst>=4)return useJPEG();
+    await invoke("key");return;
+  }
+  if(!firstVideo)firstVideo=begin;
+  const timestamp=++sequence*33333;
+  timings.set(timestamp,{name:"H.264"+(flags&1?" HW Android":""),grant,begin,rtt:view.getUint16(4,true)});
+  decoder.decode(new EncodedVideoChunk({type:key?"key":"delta",timestamp,data}));
+}
+async function poll(){
+  try{
+    if(!advanced){
+      advanced=true;
+      if(!window.phoneStudio&&!window.phoneIOS&&window.VideoDecoder&&window.EncodedVideoChunk)await invoke("avc").catch(()=>{fallback=true});
+    }
+    if(ended)return;
+    const bytes=await invoke("read");
+    if(ended)return;
+    if(bytes?.byteLength){
+      const view=new DataView(bytes),prefix=view.getUint32(0,true),n=prefix&0x7fffffff;
+      const begin=performance.now();
+      traffic+=bytes.byteLength;
+      if(prefix>>>31){
+        try{await decodeVideo(bytes,n,view,begin);if(!fallback&&!ended)play(bytes,n)}
+        catch{useJPEG()}
+      }else{
+        resetVideo();
+        let image;
+        try{
+          image=await createImageBitmap(new Blob([new Uint8Array(bytes,8+n)],{type:"image/jpeg"}));
+        }catch{
+          if(enabled)cancel();
+          if(!ended){
+            $("stats").textContent="Bỏ qua khung ảnh lỗi";
+            setTimeout(poll,100);
+          }
+          return;
+        }
+        try{
+          if(ended)return;
+          play(bytes,n);
+          paint(image,{name:"JPEG",grant:view.getUint16(6,true),rtt:view.getUint16(4,true),begin});
+        }finally{image.close()}
+      }
+    }else if(last&&performance.now()-last>1500){
+      if(enabled)cancel();
+      clearFrame();last=0;$("guide").textContent="Đang chờ tín hiệu…";$("stats").textContent="Gián đoạn";
+    }
+    if(enabled&&performance.now()-last>700)cancel();
+    if(firstVideo&&performance.now()-firstVideo>1500)useJPEG();
+    const idle=performance.now()-pictureAt;
+    const delay=decoder?(idle>1000?32:rapid?(bytes?.byteLength?4:9):14):last?(rapid?22:40):100;
+    if(!ended)setTimeout(poll,delay);
+  }catch{stop()}
+}
+poll();
+</script></html>

@@ -4,8 +4,7 @@
 
 ### Driver đợt 1
 
-- MySQL và MariaDB dùng giao thức MySQL, mặc định cổng 3306. Chọn database ngay khi kết nối. Có thể xem bảng, view, cột, index, procedure, function, trigger, event và DDL theo quyền tài khoản. Dùng câu SQL đơn, lọc và sắp xếp trước phân trang. Điều kiện lọc truyền tham số riêng.
-- SQLite dùng thư viện tích hợp. Bấm **Chọn file** để mở file cục bộ có sẵn hoặc **Tạo file** để tạo mới. Không ghi đè tên đã có. Khi chạy SQL hãy chọn một lệnh mỗi lần. Hỗ trợ bảng, view, cột, index, trigger và DDL.
+- MySQL dùng giao thức MySQL, mặc định cổng 3306. Chọn database ngay khi kết nối. Có thể xem bảng, view, cột, index, procedure, function, trigger, event và DDL theo quyền tài khoản. Dùng câu SQL đơn, lọc và sắp xếp trước phân trang. Điều kiện lọc truyền tham số riêng.
 - MongoDB mặc định cổng 27017, kết nối trực tiếp một host và chọn database. Có thể bỏ trống tài khoản nếu server thử không xác thực. Auth source mặc định là database đã chọn. Khi cần, điền admin. Nhấp đúp collection rồi chọn **Truy vấn JSON**. Nhập filter, sort và projection dạng object, aggregation dạng mảng. Ví dụ filter `{"active":true}`, sort `{"_id":-1}` và pipeline `[{"$count":"total"}]`. Chỉ hỗ trợ các stage đọc đã khai báo. Chuột phải document để mở JSON, chuột phải collection để xem index.
 - Kết nối mạng mới yêu cầu xác minh TLS trừ khi tắt thủ công cho localhost hoặc 127.0.0.1. Cấu hình theo từng trường. Chưa nhận URI SRV, chuỗi .NET và quét appsettings cho các driver mới.
 - Giới hạn 4 MB mỗi bộ kết quả của các driver mới. Tính năng hủy lệnh, cập nhật từng ô, sơ đồ FK, dashboard, so sánh và kế hoạch truy vấn của PostgreSQL/SQL Server chưa áp dụng cho nhóm này.
@@ -32,7 +31,7 @@
 - Ctrl+Space gọi gợi ý. Gõ tên bảng hoặc bí danh và dấu chấm để chọn cột. Cây bên trái có thể thu gọn theo schema. Ctrl+nhấp bảng để chèn tên đầy đủ, nhấp mũi tên để mở cột, nhấp cột để chèn vào SQL. Kéo đường phân cách để đổi chiều cao trình soạn.
 - Redis duyệt bằng SCAN. Nhập mẫu như user:* và bấm Tìm. Bấm Tải thêm để tiếp tục quét. Chọn key dạng văn bản để xem TTL và giá trị string (1 MiB đầu), hash, list, set, zset hoặc stream. Dữ liệu dạng tập hợp dùng con trỏ hoặc phân trang. Không có lệnh ghi Redis trong trình duyệt.
 
-Chọn **Thêm**, chọn loại kết nối rồi nhập thông tin. Với URL hoặc chuỗi .NET, bấm **Đọc chuỗi** rồi kiểm tra lại máy chủ và tài khoản. **Test Connection** mở phiên thử và đóng ngay. **Kết nối** giữ phiên. **Lưu** mã hóa theo tài khoản Windows. Các kết nối PostgreSQL đã lưu vẫn dùng được.
+Chọn **Thêm**, chọn loại kết nối rồi nhập thông tin. Với URL / JDBC, bấm **Đọc chuỗi** rồi kiểm tra lại máy chủ và tài khoản. **Test Connection** mở phiên thử và đóng ngay. **Kết nối** giữ phiên. **Lưu** mã hóa theo tài khoản Windows. Các kết nối PostgreSQL đã lưu vẫn dùng được.
 
 ### SQL Server
 
@@ -50,7 +49,11 @@ Chọn **Thêm**, chọn loại kết nối rồi nhập thông tin. Với URL h
 ### PostgreSQL
 
 - PostgreSQL dùng driver Rust. Trong Database, chọn project rồi Quét cấu hình. WorkSpace đọc các file .env, .env.*, appsetting.json, appsettings.json và các biến thể JSON theo môi trường ngay trong thư mục project. Danh sách hiển thị tên file và khóa. File mẫu cũng có thể xuất hiện.
-- Tạo kết nối bằng host và cổng, URL PostgreSQL, JDBC PostgreSQL hoặc chuỗi .NET dạng Host, Port, Database, Username, Password. Dán chuỗi rồi bấm Đọc chuỗi. Bổ sung tài khoản nếu URL thiếu. Máy chủ từ xa yêu cầu TLS có xác minh chứng chỉ.
+- Tạo kết nối bằng host và cổng hoặc URL / JDBC. Form PostgreSQL không có bộ chọn TLS. Máy từ xa mặc định xác minh TLS. Nếu máy chủ IPv4 riêng từ chối TLS, WorkSpace hỏi xác nhận trước khi kết nối không mã hóa. Lỗi xác minh chứng chỉ không kích hoạt cơ chế này.
+- PostgreSQL nhập mật khẩu trực tiếp. Hồ sơ PgPass đã lưu tiếp tục dùng file cũ khi giữ nguyên máy chủ, cổng, tài khoản và để trống mật khẩu. Nhập mật khẩu mới rồi lưu để thay thế PgPass.
+- Trong Explorer, **＋ Kết nối mới** mở form trống và giữ các phiên đang chạy. **Quản lý** quay lại danh sách. **Ngắt kết nối** yêu cầu xác nhận và đóng cả các database con của nguồn đang chọn.
+- Nút mở/thu gọn ở đầu cây áp dụng cho database hiện hành. Khi mở, các schema và nhóm đối tượng hiện ra, cột của bảng vẫn đóng. Nút giữ bộ lọc tìm kiếm và không kết nối hàng loạt các database khác.
+- Tắt **Show all** để chỉ mở một database. Tên phải được nhập và tồn tại. Khi bật, ô Database là điểm kết nối ban đầu. Nếu để trống hoặc database không tồn tại, app dùng postgres. Nếu tài khoản không có quyền vào postgres, nhập một database được cấp quyền. Explorer hiện các database bên trái, bỏ qua template và database cấm kết nối. Nhấp tên để mở schema, bảng và view. Mỗi lần chỉ mở rộng một database. Các phiên được tạo khi cần, dùng lại khi quay về và đóng cùng kết nối gốc. PgPass cần dòng khớp tên từng database.
 - Test Connection mở phiên thử và đóng ngay. Kết nối giữ phiên đến khi ngắt hoặc thoát. Có thể mở nhiều nguồn đồng thời. Nút Lưu ghi cấu hình, gồm mật khẩu, vào postgres.dpapi trong thư mục dữ liệu cục bộ của WorkSpace, mã hóa theo tài khoản Windows. Lần sau chọn nguồn đã lưu và bấm Kết nối. Đổi host, cổng hoặc tài khoản cần nhập lại mật khẩu.
 - Dùng phiên này khi Run đặt DATABASE_URL tạm cho project đang chọn. Khôi phục .env xóa thiết lập này. Cần Run hoặc Restart để nhận thay đổi. Việc ngắt phiên quản lý không thay đổi cấu hình Run. Project cần hỗ trợ DATABASE_URL. Không ghi vào mã nguồn backend.
 
@@ -95,14 +98,11 @@ Chọn **Thêm**, chọn loại kết nối rồi nhập thông tin. Với URL h
 
 Trang [Công cụ](PHASES.md#đợt-6) gọi `port_snapshot` theo yêu cầu. Mỗi dòng gồm port, pid, name, cpu và ram theo MiB. Một PID có thể xuất hiện ở nhiều dòng. Dùng `port_available` để kiểm tra lại trước khi lưu cổng của project.
 
-[Driver đợt 7](PHASES.md#đợt-7) bổ sung engine `oracle`, `clickhouse`, `duckdb` vào db_action. Với Oracle, database là service name. Với ClickHouse, port là cổng HTTP(S). Với DuckDB, database là đường dẫn file, duck_install cài DLL theo yêu cầu và duck_file mở bộ chọn file. Các thao tác browse dùng cùng cấu trúc kết quả với SQLite, giới hạn 4 MB cho lưới. Thao tác definition và indexes nhận thêm schema.
+Oracle dùng Service Name và Oracle Instant Client x64. Các hồ sơ kết nối đã ngừng hỗ trợ vẫn nằm trong kho mã hóa và được ẩn khỏi danh sách.
 
 Trang [API Client](PHASES.md#đợt-5) gọi `api_client({input})`. Backend dùng `op` để chọn `parse` (đọc tài liệu từ chuỗi), `spec` (GET và phân tích tài liệu), `send` (HTTP), `load` hoặc `save` (cấu hình của cặp project và môi trường). Kết quả của send gồm status, reason, ms, bytes, headers và body. HTTP 4xx/5xx vẫn có phản hồi để kiểm tra. Danh sách specPaths trong project_defaults chỉ phục vụ gợi ý tài liệu, không đổi thứ tự những đường dẫn mở localhost.
 
-Trang [Hạ tầng](PHASES.md#đợt-3) gọi lệnh `infrastructure` với kind, action, key và context. Các thao tác được hỗ trợ gồm list, logs, start, stop và restart. Dùng ID đầy đủ cho container, ID kèm tên cho site và tên hệ thống cho dịch vụ. Mỗi lệnh ngoài có thời hạn 30 giây. Sau lỗi hoặc quá hạn, làm mới danh sách để đối chiếu trạng thái.
-
-Trang [Dịch vụ](PHASES.md#đợt-4) gọi `service_browser({request})`. Thao tác `list`, `save`, `remove` chỉ dùng kho hồ sơ cục bộ `services.dpapi`. Thao tác `read` nhận tên hồ sơ đã lưu hoặc bản nháp, loại tài nguyên, bộ lọc và con trỏ trang. Backend chọn API cố định theo loại dịch vụ. Mỗi dòng trả về name, info và data, kèm con trỏ next của trang. Backend không trả mật khẩu đã lưu cho giao diện.
-Stack: Tauri 2 + Rust (backend) + HTML/CSS/JS thuần (frontend, không bundler, `frontendDist: ../ui`, `withGlobalTauri: true`).
+Ứng dụng dùng Tauri 2, Rust và HTML/CSS/JS thuần với `frontendDist: ../ui` và `withGlobalTauri: true`.
 Staging: `~/workspace/modozu-work-space-app/` → đồng bộ sang `C:\Users\Windows\Desktop\MyArea\My_Coder\Code_Tool\Modozu_Work_Space` trên máy user, build tại đó (CARGO_TARGET_DIR trên D:).
 
 ## Nguyên tắc

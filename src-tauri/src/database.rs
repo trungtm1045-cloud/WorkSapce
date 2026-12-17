@@ -4,10 +4,15 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, ptr::null_mut, sync::Mutex};
 use std::{fs, net::SocketAddr, path::Path, process::Command, time::Duration};
 mod drivers;
+mod pgpass;
 use drivers::{Engine, Session};
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Profile {
+    #[serde(default, rename="pgPass")]
+    pg_pass: Option<String>,
+    #[serde(default, rename="showAll")]
+    show_all: bool,
     #[serde(default)]
     engine: Engine,
     #[serde(default,rename="authSource")]
@@ -58,6 +63,7 @@ fn parse_env(contents: &str) -> Result<Profile, String> {
         return Err("Chỉ hỗ trợ PostgreSQL.".into());
     }
     let profile = Profile {
+        pg_pass:None,show_all:false,
         engine: Engine::Postgres,auth_source:String::new(),
         windows: false,
         host: url.host_str().unwrap_or_default().into(),
@@ -94,6 +100,12 @@ fn local_addr(p: &Profile) -> Result<SocketAddr, String> {
 }
 
 fn validate_fields(p: &Profile) -> Result<(), String> {
+    if p.database.trim().is_empty() {
+        return Err("Nhập tên database hoặc bật Show all.".into());
+    }
+    if p.database.contains(['=', '/', '\\', '\0']) || p.database.len()>63 {
+        return Err("Tên database PostgreSQL không hợp lệ. Kiểm tra tên và giới hạn 63 byte.".into());
+    }
     if p.port == 0
         || p.user.is_empty()
         || p.database.is_empty()
@@ -139,6 +151,12 @@ impl Profile {
         {
             return Err("Nhập tên máy chủ hoặc IPv4, không kèm giao thức và cổng.".into());
         }
+        if self.ssl=="private-plain" {
+            if !self.host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip|ip.is_private()){
+                return Err("Không TLS chỉ hỗ trợ IPv4 nội bộ. Với máy cục bộ, chọn Tắt trên localhost.".into());
+            }
+            return Ok((self.host.clone(),"disable"))
+        }
         Ok((self.host.clone(), "verify-full"))
     }
 
@@ -155,7 +173,7 @@ impl Profile {
         let url = format!(
             "postgresql://{}:{}@{}:{}/{}?sslmode={}",
             encode(&self.user),
-            encode(&self.password),
+            encode(&pgpass::password(self)?),
             host,
             self.port,
             encode(&self.database),
@@ -234,6 +252,7 @@ fn parse(raw: &str) -> Result<Profile, String> {
         return drivers::sql_fields(&fields);
     }
     let p = Profile {
+        pg_pass:None,show_all:false,
         engine: Engine::Postgres,auth_source:String::new(),
         windows: false,
         host: field(&["host", "server"]),
@@ -319,6 +338,7 @@ fn scan_file(name: &str, body: &str, out: &mut Vec<Profile>) {
             };
             let first = |a, b| if get(a).is_empty() { get(b) } else { get(a) };
             let p = Profile {
+                pg_pass:None,show_all:false,
                 engine: Engine::Postgres,auth_source:String::new(),
                 windows: false,
                 name: format!("{name} · {prefix}"),
@@ -367,46 +387,7 @@ fn scan(dir: &Path) -> Vec<Profile> {
     out
 }
 
-pub(crate) fn protect(bytes: &mut [u8], encrypt: bool) -> Result<Vec<u8>, String> {
-    use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
-    let input = CRYPT_INTEGER_BLOB {
-        cbData: bytes.len() as u32,
-        pbData: bytes.as_mut_ptr(),
-    };
-    let mut output = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: null_mut(),
-    };
-    unsafe {
-        let ok = if encrypt {
-            CryptProtectData(
-                &input,
-                null_mut(),
-                null_mut(),
-                null_mut(),
-                null_mut(),
-                1,
-                &mut output,
-            )
-        } else {
-            CryptUnprotectData(
-                &input,
-                null_mut(),
-                null_mut(),
-                null_mut(),
-                null_mut(),
-                1,
-                &mut output,
-            )
-        };
-        if ok == 0 {
-            return Err("Windows không thể xử lý kho kết nối.".into());
-        }
-        let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        LocalFree(output.pbData.cast());
-        Ok(result)
-    }
-}
+include!("secure_store.rs");
 type Profiles = BTreeMap<String, Profile>;
 
 // Drafts are separate from credentials and must not wait behind running queries.
@@ -469,7 +450,7 @@ fn connect(p: &Profile) -> Result<(postgres::Client, String), String> {
     cfg.host(&host)
         .port(p.port)
         .user(&p.user)
-        .password(&p.password)
+        .password(pgpass::password(p)?)
         .dbname(&p.database)
         .connect_timeout(Duration::from_secs(5))
         .application_name("WorkSpace");
@@ -487,6 +468,12 @@ fn connect(p: &Profile) -> Result<(postgres::Client, String), String> {
     .map_err(|e| {
         let mut cause = std::error::Error::source(&e);
         while let Some(err) = cause {
+            if err.to_string().contains("does not support TLS") {
+                return format!("{host}:{} · PostgreSQL không hỗ trợ TLS trên cổng này.",p.port);
+            }
+            if err.downcast_ref::<native_tls::Error>().is_some(){
+                return format!("{host}:{} · Bắt tay TLS thất bại. Kiểm tra tên máy chủ và chứng chỉ được Windows tin cậy.",p.port);
+            }
             if let Some(io) = err.downcast_ref::<std::io::Error>() {
                 match io.kind() {
                     std::io::ErrorKind::ConnectionRefused => {
@@ -507,7 +494,7 @@ fn connect(p: &Profile) -> Result<(postgres::Client, String), String> {
             Some("28P01" | "28000") => {
                 "Đăng nhập bị từ chối. Kiểm tra tài khoản và mật khẩu trên máy chủ này."
             }
-            Some("3D000") => "Database không tồn tại trên máy chủ.",
+            Some("3D000") => "Database không tồn tại trên máy chủ. Kiểm tra tên database đã nhập.",
             Some("42501") => "Tài khoản thiếu quyền CONNECT.",
             _ => "Không kết nối được. Kiểm tra máy chủ, cổng và chứng chỉ TLS.",
         };
@@ -539,13 +526,24 @@ impl Pool {
 }
 #[derive(Default)]
 struct Sources {
+    pg_parent: BTreeMap<String,String>,
     locked: std::collections::HashSet<String>,
     drafts: Profiles,
     live: BTreeMap<String, (Profile, Session, String)>,
     seq: u64,
 }
+impl Sources {
+    fn disconnect(&mut self,id:&str){
+        let children:Vec<_>=self.pg_parent.iter().filter(|(_,root)|root.as_str()==id).map(|(child,_)|child.clone()).collect();
+        for key in children.iter().map(String::as_str).chain(std::iter::once(id)){
+            self.live.remove(key);
+            self.locked.remove(key);
+            self.pg_parent.remove(key);
+        }
+    }
+}
 fn public(id: &str, p: &Profile) -> Value {
-    json!({"id":id,"engine":p.engine,"authSource":p.auth_source,"windows":p.windows,"name":p.name,"host":p.host,"port":p.port,"database":p.database,"user":p.user,"ssl":p.ssl,"secret":!p.password.is_empty()})
+    json!({"id":id,"engine":p.engine,"authSource":p.auth_source,"windows":p.windows,"name":p.name,"host":p.host,"port":p.port,"database":p.database,"user":p.user,"ssl":p.ssl,"secret":!p.password.is_empty(),"pgPass":p.pg_pass,"showAll":p.show_all})
 }
 #[tauri::command(async)]
 pub(crate) fn db_binding(
@@ -588,26 +586,39 @@ fn execute(
     input: &Value,
 ) -> Result<Value, String> {
     if action=="cancel" {return drivers::explorer::cancel(input);}
-    drivers::duck::configure(dir);
-    if action=="duck_install"{return drivers::duck::install(dir)}
-    if action=="sqlite_file"||action=="duck_file"{
-        let duck=action=="duck_file";
-        let picker=if duck{rfd::FileDialog::new().add_filter("DuckDB",&["duckdb","ddb","db"])}else{rfd::FileDialog::new().add_filter("SQLite",&["db","sqlite","sqlite3","db3"])};
-        let create=input["create"]==true;
-        let path=if create {picker.set_file_name(if duck{"database.duckdb"}else{"database.sqlite"}).save_file()}else{picker.pick_file()};
-        let Some(path)=path else{return Ok(Value::Null)};
-        if create{
-            if path.to_string_lossy().starts_with(r"\\"){return Err("Chọn ổ đĩa cục bộ.".into())}
-            if duck {drivers::duck::create(&path)?;return Ok(json!(path))}
-            fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_|"Không thể tạo file. Chọn tên chưa tồn tại.")?;
-            rusqlite::Connection::open(&path).and_then(|c|c.execute_batch("PRAGMA user_version=0")).map_err(|e|e.to_string())?;
-        }
-        return Ok(json!(path))
+    if action=="pgpass_file"{
+        return Ok(json!(rfd::FileDialog::new().set_title("Chọn pgpass.conf hoặc .pgpass").pick_file()))
     }
     if action == "drafts" {
         return sql_drafts(dir, input);
     }
     let mut s = pool.0.lock().map_err(|_| "Lỗi trạng thái.")?;
+    if action=="pg_open" {
+        let root=input["id"].as_str().ok_or("Thiếu phiên gốc.")?;
+        let name=input["database"].as_str().ok_or("Thiếu database.")?;
+        let mut profile=s.live.get(root).filter(|(p,_,_)|p.show_all&&p.engine==Engine::Postgres)
+            .ok_or("Phiên PostgreSQL đã đóng.")?.0.clone();
+        if profile.database==name{return Ok(json!(root))}
+        if let Some(key)=s.pg_parent.iter().find_map(|(key,parent)|{
+            (parent==root && s.live.get(key).is_some_and(|(p,_,_)|p.database==name)).then_some(key)
+        }){return Ok(json!(key))}
+        profile.database=name.to_owned();
+        let (client,info)=drivers::open(&profile)?;
+        s.seq+=1;
+        let key=format!("tmp{}",s.seq);
+        s.live.insert(key.clone(),(profile,client,info));
+        s.pg_parent.insert(key.clone(),root.to_owned());
+        return Ok(json!(key))
+    }
+    if action=="pg_databases" {
+        let (p,session,_)=s.live.get_mut(input["id"].as_str().unwrap_or("")).ok_or("Phiên đã đóng.")?;
+        if !p.show_all{return Err("Chưa bật Show all databases.".into())}
+        return session.pg_databases()
+    }
+    if action=="pg_schemas"{
+        let (_,session,_)=s.live.get_mut(input["id"].as_str().unwrap_or("")).ok_or("Phiên đã đóng.")?;
+        return session.pg_schemas()
+    }
     if action == "browse" {
         let id = input["id"].as_str().ok_or("Thiếu phiên.")?;
         if input["op"]=="lock" {
@@ -634,9 +645,14 @@ fn execute(
     let path = input["path"].as_str().unwrap_or("");
     match action {
         "list" => {
-            s.live.retain(|_, (_, c, _)| !c.is_closed());
+            let closed:Vec<_>=s.live.iter_mut().filter_map(|(k,(_,c,_))|c.is_closed().then(||k.clone())).collect();
+            for k in closed{s.disconnect(&k)}
             return Ok(
-                json!({"saved":saved.iter().map(|(k,p)|public(k,p)).collect::<Vec<_>>(),"live":s.live.iter().map(|(k,(p,_,info))|json!({"profile":public(k,p),"info":info})).collect::<Vec<_>>()}),
+                json!({"saved":saved.iter().filter(|(_,p)|p.engine.supported()).map(|(k,p)|public(k,p)).collect::<Vec<_>>(),"live":s.live.iter().map(|(k,(p,_,info))|{
+                    let mut profile=public(k,p);
+                    profile["parentId"]=json!(s.pg_parent.get(k));
+                    json!({"profile":profile,"info":info})
+                }).collect::<Vec<_>>()}),
             );
         }
         "scan" | "parse" => {
@@ -665,11 +681,11 @@ fn execute(
         "delete" => {
             saved.remove(id);
             save_store(&file, &saved)?;
-            s.live.remove(id);
+            s.disconnect(id);
             return Ok(Value::Null);
         }
         "disconnect" => {
-            s.live.remove(id);
+            s.disconnect(id);
             return Ok(Value::Null);
         }
         "apply" => {
@@ -691,11 +707,16 @@ fn execute(
     }
     let mut p: Profile = serde_json::from_value(input["profile"].clone())
         .map_err(|_| "Kiểm tra cổng và các trường kết nối.")?;
-    p.validate()?;
-    if p.engine == Engine::Redis && p.ssl=="private-plain" && input["confirmPlain"]!=true {
-        return Err("Cần xác nhận dùng Redis không TLS trong mạng nội bộ.".into());
+    if p.engine==Engine::Postgres && p.show_all && p.database.trim().is_empty(){
+        p.database="postgres".into();
     }
-    if input["reuse"] == true {
+    p.validate()?;
+    if matches!(p.engine,Engine::Redis|Engine::Postgres) && p.ssl=="private-plain" && input["confirmPlain"]!=true {
+        return Err("Cần xác nhận kết nối không TLS trong mạng nội bộ.".into());
+    }
+    if p.engine==Engine::Postgres && p.pg_pass.is_some(){
+        p.password.clear();
+    } else if input["reuse"] == true {
         let old = s
             .live
             .get(id)
@@ -742,7 +763,14 @@ fn execute(
     if !matches!(action, "connect" | "test") {
         return Err("Thao tác không hợp lệ.".into());
     }
-    let (client, info) = drivers::open(&p)?;
+    if action=="connect" && s.live.contains_key(&key){return Err("Ngắt phiên hiện tại trước khi kết nối lại.".into())}
+    let (client, info) = match drivers::open(&p) {
+        Err(e) if p.engine==Engine::Postgres && p.show_all && p.database!="postgres" && e.contains("Database không tồn tại")=>{
+            p.database="postgres".into();
+            drivers::open(&p)?
+        }
+        result=>result?
+    };
     if action == "connect" {
         s.live
             .insert(key.clone(), (p.clone(), client, info.clone()));

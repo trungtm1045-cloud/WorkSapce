@@ -24,8 +24,7 @@
   const clock = ts => timeFormat.format(new Date(ts));
   const paths = {
     api:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
-    services:'<path d="M6 8v6m12-6v6M9 5h6M9 17h6"/><circle cx="6" cy="5" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/>',
-    infra:'<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M6 6.5h3M6 17.5h3"/>',
+    phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/>',
     database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
     more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -57,6 +56,7 @@
   all("[data-icon]").forEach(e => { e.innerHTML = icon(e.dataset.icon); });
 
   const themeDefs = [
+    ...Appearance.themes,
     ["graphite","Dark Graphite","#101318","#191e25","#ffad76"],
     ["paper","Light Paper","#f1f3f5","#ffffff","#a54716"],
     ["midnight","Midnight Navy","#101424","#1a2036","#bf9bff"],
@@ -68,9 +68,8 @@
   const shells = ["PowerShell","CMD","Git Bash"];
   const pages = { projects:["Projects","grid"], git:["Git","git"],
     database:["Database","database"],
-    infra:["Hạ tầng","infra"],
-    services:["Dịch vụ","services"],
     api:["API Client","api"],
+    phonelink:["PhoneLink","phone"],
     utilities:["Công cụ","settings"],
     doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const stacks = {
@@ -124,7 +123,7 @@
     folded:typeof rawPrefs.folded==="boolean"?rawPrefs.folded:null
   };
   const savePrefs = () => writeLocal(KEY_PREF, prefs);
-  document.documentElement.dataset.theme = prefs.theme;
+  const appearance = Appearance.mount($("themes"), prefs.theme, readLocal, writeLocal, refreshTerminalColors);
 
   const projects = new Map(), selected = new Set(), rowRefs = new Map(), terms = new Map();
   const tools = new Map(), installing = new Set(), gitPending = new Map();
@@ -211,7 +210,8 @@
   async function demoCall(cmd, a) {
     await sleep(35);
     switch (cmd) {
-      case "app_info": return {version:"0.1.2 · preview",os:"Windows mẫu"};
+      case "phone": return a.action==="ips"?[]:a.action==="scan"?{}:null;
+      case "app_info": return {version:"1.0.0 · preview",os:"Windows mẫu"};
       case "pick_folder": return DEMO_ROOT;
       case "scan_root": return demoRows.map(x => ({...x}));
       case "doctor": return sampleTools.map(x => ({...x}));
@@ -285,9 +285,8 @@
     }
   }
   const verbs = {
+    phone:"thực hiện thao tác PhoneLink",
     api_client:"thực hiện thao tác API",
-    service_browser:"truy cập dịch vụ",
-    infrastructure:"thực hiện thao tác hạ tầng",
     db_binding:"đọc cấu hình khi Run",db_action:"thực hiện thao tác database",
     pick_folder:"chọn thư mục",scan_root:"quét thư mục",start_project:"chạy project",
     stop_project:"dừng project",project_metrics:"đọc CPU/RAM",git_status:"đọc Git",
@@ -373,7 +372,7 @@
     const use=key=>{if(!dbWorking){selectDb(row);$("db-"+key).click();}};
     return [row.name||row.database,[
       ["database",live?"Mở dữ liệu":"Kết nối",()=>use(live?"browse":"connect"),dbWorking],
-      ["stop","Ngắt kết nối",async()=>{if(await confirmMenu("Ngắt kết nối?",row.name+" · Bản nháp trong phiên sẽ đóng."))use("disconnect");},!live||dbWorking],
+      ["stop","Ngắt kết nối",()=>disconnectSource(row.id),!live||dbWorking],
       ["doctor","Kiểm tra kết nối",()=>use("test"),dbWorking],
       ["settings","Chỉnh sửa",()=>{selectDb(row);$("db-name").focus();},dbWorking||live],
       ["copy","Nhân bản cấu hình",()=>{selectDb({...row,id:undefined,secret:false,name:row.name+" (copy)"});$("db-name").select();},dbWorking],
@@ -398,6 +397,8 @@
   CM.bind($("logbox"),e=>{
     const line=e.target.closest(".log-line"),rows=[...$("logbox").children].map(r=>r.innerText);
     return ["Log · "+rows.length+" dòng",[
+      ["phone","Gửi dòng log qua PhoneLink",()=>dev.send("Log",line.innerText),!line],
+      ["phone","Gửi log đã lọc qua PhoneLink",()=>dev.send("Log",rows.join("\n")),!rows.length],
       ["copy","Sao chép dòng",()=>CM.copy(line.innerText),!line],
       ["copy","Sao chép tất cả dòng khớp",()=>$("copy-log").click(),!rows.length],
       ["down","Xuất log đang hiển thị",()=>CM.save("log",rows.join("\n")),!rows.length],
@@ -455,7 +456,7 @@
       ["link","Mở trình duyệt",()=>openPort(p,port,"")],
       ["link","Mở Swagger",()=>openPort(p,port,"/swagger/index.html")],
       ["copy","Sao chép URL",async()=>CM.copy(await url())],
-      ["settings","Đổi port",()=>{selectProject(p.id);tab="process";paintInspector(true);$("run-port").focus();}],
+      ["settings","Đổi port",()=>{openInspectorTab(p.id,"process");$("run-port").focus();}],
       ["cpu","PID project · "+(p.met.pid||"—"),()=>CM.copy(p.met.pid),!p.met.pid]
     ]];
   }
@@ -544,8 +545,8 @@
     paintSidebar();
     savePrefs();
   });
-  const infra=window.setupInfrastructure({$,call,CM,confirmMenu,toast,esc,icon});
-  const services=window.setupServices({$,call,CM,confirmMenu,toast,esc,ask,act});
+  const dev=window.devShare=window.PhoneDev.setup({call,ask,toast,portOf,defaultsFor});
+  click("inspect-phone",()=>dev.project(getCurrent()));
   const api=window.setupApi({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor});
   const utilities=window.setupUtilities({$,call,CM,confirmMenu,toast,esc,act,projects,clock,levelOf,getCurrent,
     active:()=>page==="utilities"&&!hiddenToTray,openPort,stopMany,
@@ -553,6 +554,7 @@
     inspect:p=>{selectProject(p.id);showPage("projects");}
   });
   click("inspect-api",()=>showPage("api",inspectId));
+  const phoneLink=window.setupPhoneLink({call,act,toast,confirmMenu,open:()=>showPage("phonelink"),active:()=>page==="phonelink"&&!hiddenToTray});
   function showPage(next,projectId) {
     if (!pages[next]) return;
     if(page==="database"){$("db-password").value=$("db-raw").value="";dbRevision++;}
@@ -562,8 +564,7 @@
     if (next === "projects") { paintTable(); paintInspector(false); projectOptions(); selectTerm(currentTerm);void act(checkBranches)(); }
     if (next === "git") openRepository();
     if (next === "database") openDatabase();
-    if (next === "infra") infra.refresh();
-    if (next === "services") act(services.show)();
+    phoneLink.navigate();
     if (next === "api") act(api.show)(projectId,inspectId);
     if (next === "utilities") utilities.show();
     if (next === "doctor") { paintDoctor(); if (!toolsKnown) act(checkTools)(); }
@@ -571,7 +572,7 @@
   }
   $("nav").onclick = e => { const b = e.target.closest("[data-page]"); if (b) showPage(b.dataset.page); };
   let dbRevision=0,dbCurrent={},dbSaved=[],dbLive=[],dbFound=[],dbWorking=false;
-  const dbTypes={oracle:"Oracle",clickhouse:"ClickHouse",duckdb:"DuckDB",mysql:"MySQL",mariadb:"MariaDB",sqlite:"SQLite",mongodb:"MongoDB",postgres:"PostgreSQL",sqlserver:"SQL Server",redis:"Redis"};
+  const dbTypes={oracle:"Oracle",mysql:"MySQL",mongodb:"MongoDB",postgres:"PostgreSQL",sqlserver:"SQL Server",redis:"Redis"};
   const dbLogo=engine=>"vendor/db-icons/"+(Object.hasOwn(dbTypes,engine)?engine:"postgres")+".svg";
   if(CSS.supports("appearance","base-select")){
     for(const option of $("db-engine").options){
@@ -581,65 +582,93 @@
   }
   function dbOptions(){
     const engine=$("db-engine").value,sql=engine==="sqlserver",redis=engine==="redis";
-    const file=["sqlite","duckdb"].includes(engine),mongo=engine==="mongodb",extra=file||mongo||engine==="oracle"||engine==="clickhouse"||engine==="mysql"||engine==="mariadb";
+    const mongo=engine==="mongodb",extra=mongo||engine==="oracle"||engine==="mysql";
     $("db-engine-icon").src=dbLogo(engine);
     $("db-mode").parentElement.hidden=extra;
-    $("db-files").hidden=!file;$("db-source-label").hidden=!mongo;
-    for(const k of ["host","port","ssl"])$("db-"+k).parentElement.hidden=file;
-    $("db-host").required=!file;
-    $("db-ssl").options[4].hidden=!redis;
+    $("db-source-label").hidden=!mongo;
+    const pg=engine==="postgres";
+    $("db-pg-all").hidden=!pg;
+    $("db-catalog-field").classList.toggle("pg",pg);
+    $("db-database").required=!pg;
+    $("db-database").placeholder=pg&&$("db-show-all").checked?"DB ban đầu · mặc định postgres":"";
+    $("db-ssl").parentElement.hidden=pg;
+    $("db-ssl").options[4].hidden=!redis&&!pg;
     const windows=sql&&$("db-auth").value==="windows";
     $("db-auth-label").hidden=!sql;
-    $("db-user").required=!redis&&!windows&&!file&&!mongo;
-    for(const k of ["user","password"])$("db-"+k).parentElement.hidden=windows||file;
+    $("db-user").required=!redis&&!windows&&!mongo;
+    for(const k of ["user","password"])$("db-"+k).parentElement.hidden=windows;
     $("db-port").disabled=sql&&$("db-host").value.includes("\\");
     $("db-port").title=$("db-port").disabled?"Instance tự xác định cổng":"";
-    text("db-catalog",file?"Đường dẫn file "+dbTypes[engine]:engine==="oracle"?"Service Name":redis?"Số DB (0, 1, 2…)":"Database");
+    text("db-catalog",engine==="oracle"?"Service Name":redis?"Số DB (0, 1, 2…)":"Database");
     $("db-user").placeholder=redis?"Tùy chọn · ACL username":"Tài khoản database";
     $("db-mode").options[1].textContent=redis?"Redis URL":"URL / JDBC";
     $("db-ssl").options[0].hidden=sql||redis||extra;
     $("db-ssl").options[2].hidden=!sql;
     $("db-hosts").replaceChildren(...(sql?["localhost",".\\SQLEXPRESS","(localdb)\\MSSQLLocalDB","127.0.0.1"]:["127.0.0.1","localhost"]).map(s=>new Option(s,s)));
     text("db-hint",sql?"Nhập localhost hoặc tên instance như .\\SQLEXPRESS. Instance tự chọn cổng. Máy chủ từ xa cần xác minh TLS.":redis?"Dùng rediss:// cho TLS. Nếu cổng thường trên IP nội bộ, chọn Không TLS · Redis IP nội bộ. Chỉ dùng trên mạng tin cậy vì mật khẩu và dữ liệu không được mã hóa khi truyền.":"Máy chủ từ xa yêu cầu TLS. Windows mã hóa thông tin khi bạn bấm Lưu.");
-    if(file)text("db-hint","Chọn file "+dbTypes[engine]+" cục bộ hoặc tạo file mới. Tạo file không ghi đè file có sẵn.");
-    else if(extra)text("db-hint","Mặc định xác minh TLS. Chỉ tắt TLS với localhost."+(mongo?" Dùng auth source admin nếu tài khoản được tạo trên admin.":""));
-    $("db-duck-install").hidden=engine!=="duckdb";
+    if(extra)text("db-hint","Mặc định xác minh TLS. Chỉ tắt TLS với localhost."+(mongo?" Dùng auth source admin nếu tài khoản được tạo trên admin.":""));
     $("db-oci").hidden=engine!=="oracle";
+    if(pg)text("db-hint",$("db-show-all").checked?"Mở cây database và schema. Có thể nhập một database được cấp quyền để kết nối ban đầu.":"Nhập đúng tên database mà tài khoản được cấp quyền truy cập.");
     if(engine==="oracle")text("db-hint","Cần Oracle Instant Client Basic x64 trong PATH. Dùng Service Name, cổng TCP 1521 trên máy hoặc TCPS có chứng chỉ. SQL tự commit.");
-    if(engine==="clickhouse")text("db-hint","Dùng cổng HTTP 8123 trên máy hoặc HTTPS 8443. Nhập SQL không kèm FORMAT. Không dùng cổng native 9000.");
-    if(engine==="duckdb")text("db-hint","Cài driver một lần, rồi chọn hoặc tạo file .duckdb cục bộ. Tắt truy cập file ngoài từ SQL.");
     if(mongo)$("db-user").placeholder="Tùy chọn nếu không xác thực";
     $("db-apply").hidden=engine!=="postgres";
   }
   const dbProject=()=>projects.get($("db-project").value);
   const dbRequest=(action,input={})=>call("db_action",{action,input});
   const dbSession=()=>dbLive.find(x=>x.profile.id===dbCurrent.id);
-  const explorer=window.createExplorer({request:dbRequest,ask,esc,live:()=>dbLive,select:selectDb});
+  const explorer=window.createExplorer({request:dbRequest,ask,esc,live:()=>dbLive,select:selectDb,switchPg,disconnect:disconnectSource});
+  async function switchPg(source,database){
+    const key=await dbRequest("pg_open",{id:source.parentId||source.id,database});
+    await refreshSources();
+    return key;
+  }
   click("db-browse",()=>explorer.open(dbCurrent.id));
   function dbMessage(message,tone=""){
     text("db-message",message);$("db-message").className="db-result "+tone;
+  }
+  async function disconnectSource(id){
+    const row=dbLive.find(x=>x.profile.id===id)?.profile;
+    if(!row||dbWorking)return;
+    if(!await confirmMenu("Ngắt kết nối?",row.name+(row.showAll?" · Đóng tất cả database trong kết nối này.":" · Đóng phiên đang mở.")))return;
+    selectDb(row);
+    $("db-disconnect").click();
   }
   function renderSources(){
     const filter=$("db-search").value.trim().toLowerCase();
     $("db-tree").replaceChildren();
     for(const [label,rows,hint] of [
-      ["Đang kết nối",dbLive.map(x=>x.profile),"Chưa mở phiên nào"],
-      ["Đã lưu",dbSaved,"Bấm Lưu để đăng nhập nhanh"],
+      ["Đang kết nối",dbLive.map(x=>x.profile).filter(p=>!p.parentId),"Chưa mở phiên nào"],
+      ["Đã lưu",dbSaved.filter(p=>!dbLive.some(x=>x.profile.id===p.id)),"Bấm Lưu để đăng nhập nhanh"],
       ["Từ backend",dbFound,"Chọn project và quét cấu hình"]
     ]){
       const heading=document.createElement("h3");
       heading.textContent=label+" · "+rows.length;$("db-tree").append(heading);
       if(!rows.length){const tip=document.createElement("p");tip.textContent=hint;$("db-tree").append(tip);}
       for(const row of rows){
-        const addr=["sqlite","duckdb"].includes(row.engine)?dbTypes[row.engine]+" · "+row.database:dbTypes[row.engine||"postgres"]+" · "+row.host+(row.host.includes("\\")?"":":"+row.port)+" / "+row.database;
+        const addr=dbTypes[row.engine||"postgres"]+" · "+row.host+(row.host.includes("\\")?"":":"+row.port)+" / "+row.database;
         if(!(row.name+" "+addr+" "+row.user).toLowerCase().includes(filter))continue;
         const button=document.createElement("button");
-        button.classList.toggle("active",row.id===dbCurrent.id);
+        button.title=row.name+" · "+addr;
+        button.classList.toggle("active",row===dbCurrent||!!row.id&&row.id===dbCurrent.id);
         button.innerHTML='<img class="db-logo" alt="" src="'+dbLogo(row.engine)+'"><span>'+esc(row.name)+"<small>"+esc(addr)+"</small></span>";
         if(dbLive.some(x=>x.profile.id===row.id))button.classList.add("db-online");
         button.onclick=()=>{if(!dbWorking)selectDb(row);};
         CM.bind(button,()=>dbMenu(row));
-        $("db-tree").append(button);
+        const line=document.createElement("div");
+        line.className="db-source-row";
+        line.append(button);
+        function quick(label,title,action){
+          const b=document.createElement("button");
+          b.type="button";b.title=title;b.setAttribute("aria-label",title+" · "+row.name);
+          b.textContent=label;b.onclick=()=>{if(!dbWorking)action()};line.append(b);
+        }
+        if(button.classList.contains("db-online")){
+          quick("Mở","Mở dữ liệu",act(()=>explorer.open(row.id)));
+          quick("⏻","Ngắt kết nối",()=>disconnectSource(row.id));
+        }else if(row.id&&dbSaved.some(p=>p.id===row.id)){
+          quick("Kết nối","Kết nối",()=>{selectDb(row);$("db-connect").click()});
+        }
+        $("db-tree").append(line);
       }
     }
   }
@@ -651,13 +680,14 @@
     const engine=row.engine||"postgres",sql=engine==="sqlserver",redis=engine==="redis";
     $("db-engine").value=engine;
     $("db-auth").value=(row.windows??sql)?"windows":"sql";
-    const fields={host:sql?"localhost":"127.0.0.1",port:({oracle:1521,clickhouse:8123,duckdb:1,mysql:3306,mariadb:3306,sqlite:1,mongodb:27017})[engine]||(sql?1433:redis?6379:5432),database:sql?"master":redis?"0":engine==="clickhouse"?"default":"",user:engine==="clickhouse"?"default":"",name:"",...row};
+    const fields={host:sql?"localhost":"127.0.0.1",port:({oracle:1521,mysql:3306,mongodb:27017})[engine]||(sql?1433:redis?6379:5432),database:sql?"master":redis?"0":"",user:"",name:"",...row};
     for(const key of ["host","port","user","database","name"])$("db-"+key).value=fields[key];
     $("db-source").value=row.authSource||"";
+    $("db-show-all").checked=!!row.showAll;
     $("db-password").value=$("db-raw").value="";
-    $("db-password").placeholder=row.secret?"Đã có mật khẩu · nhập để đổi":redis?"Tùy chọn":"Mật khẩu";
+    $("db-password").placeholder=row.pgPass!=null?"PgPass · nhập mật khẩu để thay thế":row.secret?"Đã có mật khẩu · nhập để đổi":redis?"Tùy chọn":"Mật khẩu";
     $("db-local").hidden=engine!=="postgres"||!!live||!["localhost","127.0.0.1"].includes(row.host)||row.port===5432;
-    $("db-ssl").value=redis&&row.ssl==="private-plain"?"private-plain":["verify-full","require"].includes(row.ssl)?"verify-full":row.ssl==="disable"?"disable":sql?"trust":redis||(!row.host&&["oracle","clickhouse"].includes(engine))?"disable":engine==="postgres"?"prefer":"verify-full";
+    $("db-ssl").value=(redis||engine==="postgres")&&row.ssl==="private-plain"?"private-plain":["verify-full","require"].includes(row.ssl)?"verify-full":row.ssl==="disable"?"disable":sql?"trust":redis||(!row.host&&engine==="oracle")?"disable":engine==="postgres"?"prefer":"verify-full";
     $("db-mode").value="fields";$("db-import").hidden=true;
     dbOptions();
     text("db-title",row.name||"Kết nối mới");
@@ -666,6 +696,7 @@
     $("db-disconnect").hidden=!live;
     $("db-delete").hidden=!dbSaved.some(x=>x.id===row.id);
     $("db-apply").disabled=!live||!dbProject();
+    $("db-connect").hidden=!!live;
     $("db-connect").disabled=!!live;
     $("db-save").disabled=!!live&&dbSaved.some(x=>x.id===row.id);
     dbMessage(live?live.info:"Kiểm tra thông tin trước khi kết nối.",live?"good":"");
@@ -701,36 +732,23 @@
     dbFound=[];selectDb();
     databaseTask(async()=>{
       await refreshSources();await bindingNote();
-      selectDb(dbLive[0]?.profile||dbSaved[0]);
+      selectDb(dbLive.find(x=>!x.profile.parentId)?.profile||dbSaved[0]);
     });
   }
   $("db-search").oninput=renderSources;
-  for(const k of ["pick","create"])click("db-"+k,()=>databaseTask(async()=>{
-    const path=await dbRequest($("db-engine").value==="duckdb"?"duck_file":"sqlite_file",{create:k==="create"});
-    if(path){$("db-database").value=path;$("db-name").value=path.split(/[\\/]/).pop();}
-  }));
   click("db-oci",()=>call("open_external",{target:"https://www.oracle.com/database/technologies/instant-client/winx64-64-downloads.html"}));
-  click("db-duck-install",async()=>{
-    if(!await confirmMenu("Cài DuckDB 1.4.4 x64?","Tải khoảng 12 MB từ GitHub DuckDB. WorkSpace xác minh SHA-256 trước khi lưu DLL vào thư mục dữ liệu ứng dụng."))return;
-    await databaseTask(async()=>{
-      dbMessage("Đang tải và kiểm tra DuckDB…","starting");
-      dbMessage(await dbRequest("duck_install"),"good");
-    });
-  });
-  $("db-ssl").addEventListener("change",()=>{
-    if($("db-engine").value==="clickhouse"&&["8123","8443"].includes($("db-port").value))
-      $("db-port").value=$("db-ssl").value==="disable"?"8123":"8443";
-  });
   $("db-engine").onchange=()=>selectDb({engine:$("db-engine").value});
+  $("db-show-all").onchange=dbOptions;
+  $("db-ssl").onchange=dbOptions;
   $("db-auth").onchange=()=>{$("db-password").value="";dbOptions();};
   $("db-host").addEventListener("input",dbOptions);
   $("db-mode").onchange=()=>{
     $("db-raw").value="";$("db-import").hidden=$("db-mode").value==="fields";
     const engine=$("db-engine").value;
-    $("db-raw").placeholder=$("db-mode").value==="net"?(engine==="redis"?"localhost:6379,password=…,defaultDatabase=0":engine==="sqlserver"?"Server=.\\SQLEXPRESS;Database=App;Integrated Security=True":"Host=…;Database=…;Username=…;Password=…"):
+    $("db-raw").placeholder=
       ({sqlserver:"sqlserver://user:password@localhost:1433/master",redis:"redis://localhost:6379/0",postgres:"postgresql://user:password@host:5432/db"})[engine];
   };
-  click("db-new",()=>selectDb({engine:$("db-engine").value}));
+  click("db-new",()=>{selectDb({engine:$("db-engine").value});$("page-database").scrollTop=0;$("db-name").focus();});
   click("db-local",()=>{
     const database=$("db-database").value,user=$("db-user").value;
     selectDb({host:"127.0.0.1",port:5432,user,database,name:database+" · Local 5432"});
@@ -764,24 +782,39 @@
       for(const key of ["name","host","port","database","user","ssl"])profile[key]=$("db-"+key).value.trim();
       profile.port=Number(profile.port);profile.password=$("db-password").value;
       profile.engine=$("db-engine").value;
-      if(["sqlite","duckdb"].includes(profile.engine)){
-        Object.assign(profile,{host:"localhost",port:1,user:"",password:"",ssl:"disable"});
-        profile.name||=profile.database.split(/[\\/]/).pop();
+      if(profile.engine==="postgres"){
+        profile.showAll=$("db-show-all").checked;
+        if(!profile.database&&!profile.showAll){
+          dbMessage("Nhập tên database hoặc bật Show all.","danger-text");return;
+        }
+        profile.ssl="prefer";
+        if(profile.showAll&&!profile.database)profile.database="postgres";
+        if(dbCurrent.pgPass!=null&&!profile.password&&profile.host===dbCurrent.host&&profile.user===dbCurrent.user&&profile.port===dbCurrent.port)profile.pgPass=dbCurrent.pgPass;
       }
       if(profile.engine==="mongodb")profile.authSource=$("db-source").value.trim();
       profile.windows=profile.engine==="sqlserver"&&$("db-auth").value==="windows";
       if(profile.windows){profile.user="";profile.password="";}
-      profile.name||=profile.database+" @ "+profile.host;
+      profile.name||=profile.showAll?profile.user+" @ "+profile.host+":"+profile.port:profile.database+" @ "+profile.host;
       const id=dbCurrent.id||"";
       dbMessage(action==="save"?"Đang lưu…":"Đang xác thực "+dbTypes[profile.engine]+"…","starting");
       const confirmPlain=profile.engine==="redis"&&profile.ssl==="private-plain";
       if(confirmPlain){
-        const detail=profile.host+":"+profile.port+"\nMật khẩu và dữ liệu Redis sẽ truyền không mã hóa. Chỉ tiếp tục nếu đây là mạng nội bộ tin cậy.";
-        if(!await confirmMenu(action==="save"?"Lưu cấu hình không TLS?":"Dùng Redis không TLS?",detail)){
+        const detail=profile.host+":"+profile.port+"\nDữ liệu không được mã hóa bằng TLS. Mật khẩu có thể bị lộ trên đường truyền. Chỉ tiếp tục trên mạng nội bộ tin cậy.";
+        if(!await confirmMenu(action==="save"?"Lưu cấu hình không TLS?":"Dùng "+dbTypes[profile.engine]+" không TLS?",detail)){
           dbMessage("Đã hủy thao tác.");return;
         }
       }
-      const data=await dbRequest(action,{id,profile,confirmPlain,reuse:!!dbCurrent.secret&&!profile.password&&!profile.windows});
+      const args={id,profile,confirmPlain,reuse:!!dbCurrent.secret&&!profile.password&&!profile.windows};
+      let data;
+      try{data=await dbRequest(action,args)}
+      catch(e){
+        if(profile.engine!=="postgres"||!e.message.includes("PostgreSQL không hỗ trợ TLS")||!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(profile.host))throw e;
+        if(!await confirmMenu("Máy chủ nội bộ không hỗ trợ TLS",profile.host+":"+profile.port+" · Tiếp tục trên mạng tin cậy? Dữ liệu và thông tin đăng nhập có thể bị lộ. Áp dụng cho các database mở trong phiên này.")){
+          dbMessage("Đã hủy kết nối.");return;
+        }
+        profile.ssl="private-plain";
+        data=await dbRequest(action,{...args,confirmPlain:true});
+      }
       if(action==="test"){dbMessage("Kiểm tra thành công · "+data.info+" · Đã đóng phiên thử","good");return;}
       await refreshSources();selectDb(data.profile||data);
       if(action==="connect"){await explorer.forget(data.profile.id);await explorer.open(data.profile.id);}
@@ -996,7 +1029,7 @@
     const item=(name,label,handler,disabled=false)=>items.push([name,label,()=>projects.get(p.id)===p&&handler(),disabled]);
     const separator=()=>items.push(null);
     function inspect(next){
-      selectProject(p.id);tab=next;paintInspector(true);
+      openInspectorTab(p.id,next);
     }
     const locked=p.commandBusy||!!p.stopToken;
     if(busy(p))item("stop","Dừng project",()=>stopMany([p]),locked);
@@ -1009,6 +1042,7 @@
     });
     item("logs","Xem log",()=>inspect("logs"));
     item("git","Nhánh và lịch sử Git",()=>showPage("git"));
+    item("phone","PhoneLink · URL, file, build",()=>dev.project(p));
     item("link","Mở localhost",()=>openPort(p),!portOf(p));
     item("api","API Client và Swagger",()=>showPage("api",p.id));
     const route=(p.routes??p.defaults?.routes)?.[0];
@@ -1044,11 +1078,9 @@
       }
       case "port": return openPort(p,Number(e.target.closest("button").dataset.port));
       case "git":
-        selectProject(p.id);tab="git";paintInspector(true);return refreshGit(p);
+        openInspectorTab(p.id,"git");return refreshGit(p);
       case "edit-port":
-        selectProject(p.id);
-        tab="process";
-        paintInspector(true);
+        openInspectorTab(p.id,"process");
         $("run-port").focus();
         $("run-port").select();
         return;
@@ -1132,6 +1164,25 @@
       $("process-ram").innerHTML=graph(p.ramHist,"ram",p.name+" RAM (MB)");
     }
   }
+  function checkIis(p){
+    if(p.probing||Date.now()<p.retryAt)return;
+    const gen=p.gen;
+    p.probing=true;
+    call("iis_ready",{id:p.id,pid:p.met.pid}).then(code=>{
+      if(p.gen!==gen||p.st!=="starting")return;
+      p.httpReady=(code>=200&&code<400)||code===401||code===403;
+      if(!p.httpReady&&code!==p.httpError){
+        p.httpError=code;
+        putLog({id:p.id,line:"[WorkSpace] IIS / trả HTTP "+code+" · Chưa sẵn sàng",stream:"err"});
+      }
+    }).catch(e=>{
+      if(p.gen===gen&&!p.httpError){p.httpError=-1;putLog({id:p.id,line:e.message,stream:"err"})}
+    }).finally(()=>{
+      if(p.gen!==gen)return;
+      p.probing=false;p.retryAt=Date.now()+3000;
+      if(p.httpReady)schedulePoll(0);
+    });
+  }
   function schedulePoll(delay=prefs.rate*1000){
     clearTimeout(pollTimer); if(disposed||hiddenToTray||!connected) return;
     if(polling){pollAgain=true;return;}
@@ -1157,9 +1208,11 @@
           if(m.alive){
             const starting=p.st==="starting"&&!m.external;
             const listening=p.requestedPort?ports.includes(p.requestedPort):ports.length>0;
-            const ready=listening||(!p.waitForPort&&elapsed(p.startTime)>=2);
+            if(starting&&p.iisPort&&!p.httpReady)checkIis(p);
+            const ready=p.iisPort?p.httpReady:listening||(!p.waitForPort&&elapsed(p.startTime)>=2);
             if(p.st!=="running"&&(!starting||ready)){
               p.st="running";p.code=null;structural=true;
+              if(starting)dev.event(p,"Đang chạy");
               if(starting)toast(`${p.name}: đã chạy sau ${elapsed(p.startTime)}s · PID ${m.pid}`);
             }
             p.met={pid:m.pid??null,cpu:m.cpu??null,memMb:m.memMb??null,uptimeSec:m.uptimeSec??null};
@@ -1200,31 +1253,82 @@
       const line=document.createElement("p");
       line.textContent=rows.length?`${rows.length} project phát hiện tại ${root}.`:
         `Không tìm thấy project được hỗ trợ tại ${root}. Danh sách đang quản lý không thay đổi.`;
-      box.append(line);list.className="scan-list";box.append(list);
-      const choices=new Set();
+      box.append(line);
+      if(!rows.length){
+        await ask("Kết quả quét",box,[["ok","Đóng",true]]);
+        return;
+      }
+      const bar=document.createElement("div");
+      bar.className="scan-controls";
+      list.className="scan-list";
+      box.append(bar,list);
+      const entries=[];
       for(const p of rows){
         const exists=projects.has(p.id),label=document.createElement("label");
         label.className="scan-item";
-        label.innerHTML=`<input type="checkbox" ${exists?"disabled":""} checked><span>
+        label.innerHTML=`<input type="checkbox" checked><span>
           <b>${esc(p.name)}</b> · ${esc(p.stackLabel)} ${exists?'<b class="good">ĐÃ CÓ</b>':""}
           <small>${esc(p.path)}</small><small>${esc(p.runCommand)} · port ${p.port??"—"}</small>
           <small>${esc(p.gitBranch??"Không có thông tin Git")} · ${p.gitDirty===null?"—":p.gitDirty+" file thay đổi"}</small></span>`;
-        if(!exists) choices.add(p.id);
-        label.querySelector("input").onchange=e=>{
-          if(e.target.checked) choices.add(p.id);else choices.delete(p.id);
-          const b=$("dialog-actions").querySelector('[data-choice="add"]');
-          if(b){b.disabled=!choices.size;b.textContent=`Thêm đã chọn (${choices.size})`;}
-        };
+        const input=label.querySelector("input");
+        input.onchange=sync;
+        entries.push({p,exists,input,label});
         list.append(label);
       }
-      const addable=choices.size;
-      const result=await ask("Kết quả quét",box,addable?
-        [["cancel","Hủy"],["add",`Thêm đã chọn (${choices.size})`,true]]:
-        [["ok","Đóng",true]]);
-      if(result==="cancel") return;
-      for(const row of rows){
+      const existing=entries.filter(e=>e.exists);
+      const groups=[];
+      function group(title,items){
+        const label=document.createElement("label"),input=document.createElement("input");
+        input.type="checkbox";
+        const count=document.createElement("span");
+        label.append(input,title,count);bar.append(label);
+        groups.push({input,count,items});
+        input.onchange=()=>{
+          for(const item of items)item.input.checked=input.checked;
+          sync();
+        };
+      }
+      group("Tất cả",entries);
+      if(existing.length){
+        group("Đã có",existing);
+        if(existing.length<entries.length){
+          const hide=document.createElement("button");
+          hide.type="button";hide.textContent="Ẩn đã có";
+          hide.onclick=()=>{
+            const hidden=!existing[0].label.hidden;
+            for(const e of existing)e.label.hidden=hidden;
+            hide.textContent=hidden?"Hiện đã có":"Ẩn đã có";
+          };
+          bar.append(hide);
+        }
+        const hint=document.createElement("small");
+        hint.textContent="Project đã có được chọn sẽ cập nhật thông tin. Bỏ tích để giữ nguyên.";
+        bar.append(hint);
+      }
+      let apply;
+      function sync(){
+        for(const {input,count,items} of groups){
+          const n=items.filter(e=>e.input.checked).length;
+          input.checked=n===items.length;
+          input.indeterminate=n>0&&n<items.length;
+          count.textContent=`(${n}/${items.length})`;
+        }
+        const updates=existing.filter(e=>e.input.checked).length;
+        const additions=entries.filter(e=>!e.exists&&e.input.checked).length;
+        apply.disabled=!updates&&!additions;
+        apply.textContent=[additions&&`Thêm ${additions}`,updates&&`Cập nhật ${updates}`].filter(Boolean).join(" · ")||"Áp dụng";
+      }
+      const result=await ask("Kết quả quét",box,[["cancel","Hủy"],["apply","Áp dụng",true]],buttons=>{
+        apply=buttons.querySelector('[data-choice="apply"]');sync();
+      });
+      if(result!=="apply") return;
+      const selected=entries.filter(e=>e.input.checked);
+      let updated=0;
+      for(const {p:row,exists} of selected){
+        if(!exists)continue;
         const old=projects.get(row.id);
         if(!old) continue;
+        updated++;
         if(old.name===old.path.split(/[\\/]/).pop())old.name=row.name;
         if(!old.previousCommand&&["node","next","react","vite","vue","angular","nuxt","nest"].includes(old.stack)&&["npm run dev","npm start"].includes(old.runCommand))old.runCommand=row.runCommand;
         old.defaults=null;old.behind=null;old.port=row.port;old.stackLabel=row.stackLabel;old.stack=row.stack;
@@ -1232,22 +1336,19 @@
         old.gitBranch=row.gitBranch;
         old.gitDirty=row.gitDirty;
       }
-      saveProjects();
-      schedulePoll(0);
       activeRoot=root;
       if(!demo){prefs.activeRoot=root;savePrefs();}
-      const added=rows.filter(p=>choices.has(p.id)&&!projects.has(p.id));
-      if(result==="add"){
-        added.forEach(addProject);saveProjects();
-        if(added.length){
-          $("project-search").value="";
-          $("group-filter").value="";
-          $("project-filter").value="all";
-          inspectId=added[0].id;tab="logs";
-        }
-        toast(`Đã thêm ${added.length} project. Chưa chạy lệnh nào.`);
-        schedulePoll(0);
+      const added=selected.filter(e=>!e.exists&&!projects.has(e.p.id)).map(e=>e.p);
+      if(added.length){
+        added.forEach(addProject);
+        $("project-search").value="";
+        $("group-filter").value="";
+        $("project-filter").value="all";
+        inspectId=added[0].id;tab="logs";
       }
+      saveProjects();
+      schedulePoll(0);
+      toast(`Đã ${[added.length&&"thêm "+added.length,updated&&"cập nhật "+updated].filter(Boolean).join(", ")} project. Chưa chạy lệnh nào.`);
       groupOptions();projectOptions();paintInspector(true);paintDoctor();void act(checkBranches)(true);
     }finally{scanning=false;scanPath="";paintTable();}
   }
@@ -1328,14 +1429,72 @@
     if(getCurrent()===p)$("run-command").value=p.runCommand;
     toast("Đã khôi phục lệnh mặc định.");
   });
-  click("expand",()=>{
-    const expanded=$("page-projects").classList.toggle("expanded");
+  const inspector=$("inspector"),split=$("inspect-split"),fold=$("inspect-fold");
+  const layoutKey="workspace-inspector-v1",layout=readLocal(layoutKey,{})||{};
+  let heightPct=42,drag=null;
+  function setInspectorHeight(value){
+    heightPct=Math.min(75,Math.max(20,value));
+    inspector.style.setProperty("--inspector-height",heightPct+"%");
+    split.setAttribute("aria-valuenow",Math.round(heightPct));
+  }
+  split.setAttribute("aria-valuemin","20");
+  split.setAttribute("aria-valuemax","75");
+  setInspectorHeight(Number.isFinite(layout.height)?layout.height:42);
+  function saveInspector(){
+    writeLocal(layoutKey,{height:heightPct,folded:inspector.classList.contains("folded")});
+  }
+  function inspectorMode(folded,expanded=false){
+    $("page-projects").classList.toggle("expanded",expanded);
+    inspector.classList.toggle("folded",folded);
+    split.hidden=inspector.hidden||folded||expanded;
+    fold.setAttribute("aria-expanded",String(!folded));
+    fold.title=folded?"Mở lại Inspector":"Thu gọn Inspector";
+    fold.setAttribute("aria-label",fold.title);
     const label=expanded?"Thu nhỏ Inspector":"Phóng to Inspector";
     $("expand").title=label;$("expand").setAttribute("aria-label",label);
+  }
+  inspectorMode(layout.folded===true);
+  click("inspect-fold",()=>{
+    inspectorMode(!inspector.classList.contains("folded"));
+    saveInspector();
   });
+  click("expand",()=>{
+    inspectorMode(false,!$("page-projects").classList.contains("expanded"));
+    saveInspector();
+  });
+  function openInspectorTab(id,next){
+    selectProject(id);
+    if(inspector.classList.contains("folded")){
+      inspectorMode(false);saveInspector();
+    }
+    tab=next;paintInspector(true);
+  }
+  split.onpointerdown=e=>{
+    if(e.button!==0||drag)return;
+    const parent=inspector.parentElement,style=getComputedStyle(parent);
+    const available=parent.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+    drag={id:e.pointerId,y:e.clientY,height:inspector.getBoundingClientRect().height,available};
+    split.setPointerCapture(e.pointerId);
+  };
+  split.onpointermove=e=>{
+    if(drag?.id===e.pointerId)setInspectorHeight(100*(drag.height+drag.y-e.clientY)/drag.available);
+  };
+  split.onlostpointercapture=e=>{
+    if(drag?.id===e.pointerId){drag=null;saveInspector();}
+  };
+  split.ondblclick=()=>{setInspectorHeight(42);saveInspector()};
+  split.onkeydown=e=>{
+    const size={ArrowUp:heightPct+3,ArrowDown:heightPct-3,Home:20,End:75}[e.key];
+    if(typeof size!=="number")return;
+    e.preventDefault();setInspectorHeight(size);saveInspector();
+  };
   function paintInspector(force){
-    const p=getCurrent();$("inspector").hidden=!p;
-    if(!p){$("page-projects").classList.remove("expanded");return;}
+    const p=getCurrent();
+    if(inspector.hidden!==!p){
+      inspector.hidden=!p;
+      inspectorMode(inspector.classList.contains("folded"));
+    }
+    if(!p)return;
     showLinks(p);
     if(!p.defaults&&!p.loadingDefaults){
       p.loadingDefaults=true;
@@ -1480,6 +1639,7 @@
   function putLog(z){
     const p=projects.get(z?.id);if(!p)return;
     const msg=String(z.line??""),n=++p.seq;
+    dev.build(p,msg);
     p.log[(n-1)%1500]={n,msg,ts:finite(z.ts)&&Math.abs(z.ts)<8.64e15?z.ts:Date.now(),
       stream:z.stream==="err"?"err":"out",level:levelOf(msg,z.stream)};
     p.count=Math.min(1500,p.count+1);
@@ -1859,6 +2019,7 @@
   async function start(p,fromRestart=false){
     if(!p||projects.get(p.id)!==p||busy(p)||p.commandBusy||p.stopToken)return;
     p.startTime=Date.now();p.waitForPort=false;
+    Object.assign(p,{iisPort:null,probing:false,retryAt:0,httpReady:false,httpError:null});
     p.commandBusy=true;p.st="starting";p.code=null;p.met=blankMetric();
     const gen=++p.gen;stateChanged();
     try{
@@ -1873,6 +2034,7 @@
       // Process cực ngắn có thể exit trước khi Promise start resolve.
       if(p.gen===gen){
         p.waitForPort=r.waitForPort??!!portOf(p);
+        p.iisPort=r.iisPort;
         p.requestedPort=args.port;
         p.met={...blankMetric(),pid:r.pid,uptimeSec:0};
       }
@@ -1887,6 +2049,7 @@
     p.ports=[];p.gen++;p.stopToken=null;p.code=z.code;p.st=intentional||z.code===0?"stopped":"crashed";
     p.met=blankMetric();
     for(const done of [...p.waiters])done(true);
+    if(p.st==="crashed")dev.event(p,"Dừng do lỗi");
     if(p.st==="crashed")toast(`${p.name}: process bị crash (exit code ${z.code}).`,true);
     else if(intentional)toast(`Đã dừng ${p.name}.`);
     putLog({id:p.id,line:`[WorkSpace] Process thoát · code ${z.code}`,
@@ -2165,6 +2328,7 @@
 
   function trayVisibility(hidden){
     hiddenToTray=hidden;
+    if(page==="phonelink")phoneLink.navigate();
     if(hidden){
       clearTimeout(gitTimer);clearTimeout(pollTimer);clearTimeout(startTimer);
       return;
@@ -2186,10 +2350,15 @@
   }
   $("themes").onclick=e=>{
     const b=e.target.closest("[data-theme-id]");if(!b)return;
-    prefs.theme=b.dataset.themeId;document.documentElement.dataset.theme=prefs.theme;
-    for(const t of terms.values())t.term.options.theme=xcolors();
+    prefs.theme=b.dataset.themeId;
+    appearance.select(prefs.theme);
+    refreshTerminalColors();
     savePrefs();paintSettings();
   };
+  function refreshTerminalColors(){
+    const colors=xcolors();
+    for(const t of terms.values())t.term.options.theme=colors;
+  }
   $("root-form").onsubmit=e=>{
     e.preventDefault();const value=$("default-root").value.trim();
     if(value&&!/^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/i.test(value)){
@@ -2258,6 +2427,7 @@
         if(typeof tauri?.core?.invoke!=="function"||typeof tauri?.event?.listen!=="function")
           throw Error("Thiếu API Tauri 2. Kiểm tra withGlobalTauri và quyền event.");
         const handlers={
+          "phone-quick-share":act(phoneLink.quick),
           "workspace-hidden":trayVisibility,
           "project-log":putLog,"project-exit":onExit,
           "term-data":z=>{const t=terms.get(z?.id);if(t&&!t.dead&&typeof z.data==="string")t.term.write(z.data);},
@@ -2266,6 +2436,7 @@
         for(const [name,fn] of Object.entries(handlers))
           releases.push(await tauri.event.listen(name,event=>fn(event.payload)));
         connected=true;
+        void act(phoneLink.quick)();
         $("tray-setting").hidden=!await call("background_mode",{enabled:prefs.background});
       }catch(e){
         for(const off of releases.splice(0))off();
@@ -2318,7 +2489,7 @@
     updateControls(true);
     try{
       if(await ask("Cập nhật WorkSpace "+target.version+"?",
-        "Lưu ghi chú và bản nháp SQL trước khi tiếp tục. WorkSpace sẽ tải EXE từ GitHub, kiểm tra SHA-256 và tự mở lại.",
+        "Lưu ghi chú và bản nháp SQL trước khi tiếp tục. WorkSpace sẽ tải EXE từ GitHub, xác minh chữ ký phát hành và SHA-256 rồi tự mở lại.",
         [["cancel","Hủy"],["yes","Cập nhật và mở lại"]])!=="yes")return;
       const d=$("dialog");
       text("dialog-title","Đang cập nhật WorkSpace "+target.version);

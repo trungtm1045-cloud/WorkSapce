@@ -36,3 +36,14 @@ Desktop.ini
 /*.exe.previous
 /WorkSpace-HANDOVER.md
 /WorkSpace-TONG-HOP.md
+
+/.phone-signing/
+/*.apk
+
+/dist/
+*.dpapi
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pk8

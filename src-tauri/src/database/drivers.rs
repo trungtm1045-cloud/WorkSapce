@@ -4,7 +4,6 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::process::{Child, Stdio};
 pub(super) mod explorer;
 mod extra;
-pub(super) mod duck;
 mod analytics;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +35,18 @@ impl Drop for Session {
     }
 }
 impl Session {
+    pub(super) fn pg_schemas(&mut self)->Result<Value,String>{
+        let Driver::Pg(client)=&mut self.0 else{return Err("Cần kết nối PostgreSQL.".into())};
+        let rows=client.query("SELECT schema_name::text FROM information_schema.schemata WHERE schema_name <> 'information_schema' AND left(schema_name,3) <> 'pg_' ORDER BY 1",&[])
+            .map_err(|_|"Không đọc được schema.")?;
+        Ok(json!(rows.iter().map(|r|r.get::<_,String>(0)).collect::<Vec<_>>()))
+    }
+    pub(super) fn pg_databases(&mut self)->Result<Value,String>{
+        let Driver::Pg(client)=&mut self.0 else{return Err("Cần kết nối PostgreSQL.".into())};
+        let rows=client.query("SELECT datname::text, has_database_privilege(oid, 'CONNECT') FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY datname",&[])
+            .map_err(|_|"Không thể đọc danh sách database. Kiểm tra quyền trên pg_database.")?;
+        Ok(Value::Array(rows.iter().map(|r|json!({"name":r.get::<_,String>(0),"allowed":r.get::<_,bool>(1)})).collect()))
+    }
     pub(super) fn is_closed(&mut self) -> bool {
         match &mut self.0 {
             Driver::Extra(_)=>false,
@@ -61,6 +72,7 @@ pub(super) fn open(p: &Profile) -> Result<(Session, String), String> {
 fn blank(engine: Engine) -> Profile {
     let sql = engine == Engine::Sqlserver;
     Profile {
+        pg_pass:None,show_all:false,
         engine,auth_source:String::new(),
         windows: false,
         name: String::new(),
@@ -79,7 +91,8 @@ fn local(h: &str) -> bool {
     )
 }
 pub(super) fn validate(p: &Profile) -> Result<(), String> {
-    if matches!(p.engine,Engine::Mysql|Engine::Mariadb|Engine::Sqlite|Engine::Mongodb|Engine::Oracle|Engine::Clickhouse|Engine::Duckdb){return extra::validate(p)}
+    if !p.engine.supported(){return Err("Driver đã được gỡ.".into())}
+    if matches!(p.engine,Engine::Mysql|Engine::Mongodb|Engine::Oracle){return extra::validate(p)}
     let (host, instance) = p.host.split_once('\\').unwrap_or((&p.host, ""));
     if host.is_empty()
         || p.port == 0
@@ -443,3 +456,6 @@ mod tests {
         }
     }
 }
+
+// Legacy variants keep encrypted profiles readable without exposing removed drivers.
+impl Engine { pub(super) fn supported(self)->bool { !matches!(self,Self::Sqlite|Self::Mariadb|Self::Clickhouse|Self::Duckdb) } }

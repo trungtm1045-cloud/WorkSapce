@@ -1,0 +1,9 @@
+{
+  "identifier": "phone-viewer-window",
+  "windows": [
+    "screen-*"
+  ],
+  "permissions": [
+    "phone-viewer"
+  ]
+}

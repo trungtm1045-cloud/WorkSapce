@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (0.1.2)</title>
+  <title>WorkSpace (1.0.0)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
@@ -16,12 +16,15 @@
   <script defer src="db-tools.js"></script>
   <script defer src="db-results.js"></script>
   <script defer src="explorer.js"></script>
-  <script defer src="infra.js"></script>
-  <script defer src="services.js"></script>
   <script defer src="openapi.js"></script>
   <script defer src="api.js"></script>
   <script defer src="utilities.js"></script>
   <script defer src="tool-guides.js"></script>
+  <link rel="stylesheet" href="phonelink.css">
+  <script defer src="phonelink.js"></script>
+  <link rel="stylesheet" href="appearance.css">
+  <script defer src="appearance.js"></script>
+  <script defer src="phone-dev.js"></script>
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
 </head>
@@ -122,15 +125,17 @@
               <thead><tr>
                 <th class="check"><input id="check-all" type="checkbox" aria-label="Chọn tất cả hàng đang hiển thị"></th>
                 <th>PROJECT / STACK</th><th>TRẠNG THÁI</th><th class="num">CPU</th>
-                <th class="num">RAM</th><th>PORT¹</th><th>GIT</th><th class="end">TÁC VỤ</th>
+                <th class="num">RAM</th><th title="Xanh là cổng TCP đang lắng nghe. Cổng mờ là dự kiến.">PORT</th><th>GIT</th><th class="end">TÁC VỤ</th>
               </tr></thead>
               <tbody id="project-rows"></tbody>
             </table>
           </div>
           <div id="empty-projects" class="empty" hidden></div>
-          <div class="panel-foot"><span>Nhấp chuột phải vào project để mở tác vụ.</span><span>¹ Xanh là cổng TCP đang lắng nghe. Cổng mờ là dự kiến.</span></div>
         </section>
 
+        <div id="inspect-split" role="separator" aria-orientation="horizontal" aria-controls="inspector"
+             aria-label="Chiều cao Project Inspector" tabindex="0" hidden
+             title="Kéo lên hoặc xuống để chỉnh chiều cao · Nhấp đúp để đặt lại"></div>
         <section class="panel" id="inspector" hidden>
           <div class="panel-head">
             <div><div class="eyebrow">PROJECT INSPECTOR</div><div class="inline"><h2 id="inspect-name"></h2><span id="inspect-status"></span></div></div>
@@ -139,6 +144,9 @@
               <button id="quick-open" hidden></button>
               <button id="inspect-api" title="Mở API Client cho project này">API</button>
               <button id="expand" aria-label="Phóng to Inspector" title="Phóng to Inspector">⤢</button>
+              <button id="inspect-fold" aria-label="Thu gọn Inspector" title="Thu gọn Inspector" aria-expanded="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+              </button>
             </div>
           </div>
           <div class="tabs" aria-label="Chi tiết project">
@@ -190,6 +198,7 @@
             </form>
             <div class="actions">
               <button id="open-folder"><span data-icon="folder"></span>Mở thư mục</button>
+              <button id="inspect-phone" title="URL, Swagger, file và sự kiện build"><span data-icon="phone"></span>PhoneLink</button>
               <button id="open-port"><span data-icon="link"></span>Mở localhost</button>
               <button id="remove-project" class="danger-text"><span data-icon="trash"></span>Gỡ khỏi danh sách</button>
             </div>
@@ -251,9 +260,175 @@
           </div>
         </div>
       </section>
+      <section id="page-phonelink" class="page" hidden>
+        <header class="page-head"><div><div class="eyebrow accent">CHIA SẺ QUA MẠNG NỘI BỘ</div><h1>PhoneLink</h1></div>
+        <div class="actions"><button id="pl-stop-live" hidden class="danger-text" title="Dừng trình chiếu, studio và bàn di chuột. Giữ kết nối và hàng đợi tệp.">Dừng trực tiếp</button><span id="pl-state" role="status">Chưa mở phiên</span><button id="pl-stop" hidden class="danger-text">Đóng phiên</button></div></header>
+        <div id="pl-grid">
+          <div>
+            <section class="panel pl-card"><div class="pl-head"><h2>Quick Share</h2><span class="count">HTTPS</span></div>
+            <div class="pl-staged" id="pl-staged" hidden>
+              <div class="pl-head"><strong id="pl-stage-title"></strong><button id="pl-stage-clear">Bỏ chọn</button></div>
+              <div id="pl-stage-list"></div>
+              <p id="pl-stage-hint" role="status"></p>
+              <button id="pl-stage-send" class="primary">Xem lại và gửi</button>
+            </div>
+            <div id="pl-setup">
+<div id="pl-trusted" hidden><label for="pl-profiles">Thiết bị đã ghép</label><select id="pl-profiles"></select>
+<details id="pl-edit"><summary>Tên và quyền</summary><div class="pl-preview">
+<input id="pl-alias" maxlength="48" aria-label="Tên điện thoại"><label><input type="checkbox" id="pl-allow-text"> Văn bản</label><label><input type="checkbox" id="pl-allow-files"> Tệp và thư viện</label><label><input type="checkbox" id="pl-auto-lan"> Tự kết nối LAN khi mở WorkSpace</label><button id="pl-apply">Lưu thay đổi</button></div></details>
+<strong id="pl-model"></strong><p id="pl-access"></p><div class="actions"><button id="pl-resume" class="primary">Mở lại kết nối</button><button id="pl-forget" class="danger-text">Thu hồi</button></div></div>
+<button id="pl-pair" class="primary">＋ Ghép Android / iPhone</button>
+              <p>Ứng dụng PhoneLink · Android hoặc iPhone (thử nghiệm). Lưu tối đa 8 thiết bị, mở từng phiên riêng.</p>
+              <details><summary>Dùng iPhone với Safari</summary><p>Không cần cài ứng dụng. Tạo mã QR 15 phút bên dưới, quét bằng Camera và mở trong Safari. Đối chiếu mã trước khi duyệt. Chọn nhiều tệp để gửi lần lượt. Giữ trang mở khi chuyển dữ liệu.</p></details>
+              <details id="pl-vpn-box"><summary>Qua Internet · VPN riêng</summary>
+<p>Ghép Android qua LAN trước. Kết nối hai máy vào cùng VPN riêng rồi chọn đúng card VPN 100.64–100.127. Trên Android, vào Đổi địa chỉ PC và nhập IP:cổng của phiên. Không mở cổng trên router.</p>
+<div class="pl-head"><select id="pl-vpn-ip" aria-label="Địa chỉ VPN"></select><button id="pl-vpn">Mở qua VPN</button></div></details>
+<label for="pl-ip">Địa chỉ máy tính · Wi-Fi / USB</label>
+              <details><summary>Thử qua cáp USB</summary><p>Bật chia sẻ mạng qua USB trên Android, làm mới rồi chọn IPv4 của card mới xuất hiện. Mở lại phiên Android. Nếu không tự tìm thấy PC, nhập địa chỉ và cổng hiển thị bên dưới trên điện thoại.</p></details>
+              <div class="pl-head"><select id="pl-ip"></select><button id="pl-reload" title="Đọc lại địa chỉ mạng">Làm mới</button></div>
+              <p>Chỉ dùng mạng riêng tin cậy. Chọn địa chỉ cùng mạng với điện thoại, tránh adapter VPN hoặc máy ảo.</p>
+              <button id="pl-start" class="primary">Quick Share · QR 15 phút</button>
+            </div>
+            <div id="pl-session" hidden>
+<p id="pl-native" hidden>Quét mã trong ứng dụng PhoneLink trên Android hoặc iPhone. Sau khi duyệt, WorkSpace sẽ nhớ thiết bị và tự mở lại kết nối trên IP này mỗi lần chạy. Đóng phiên để tạm dừng.</p>
+<button id="pl-revoke" hidden class="danger-text">Thu hồi ghép nối</button>
+              <div id="pl-qr"></div><p id="pl-address"></p>
+              <div id="pl-request" hidden><strong id="pl-code"></strong><div id="pl-grant" hidden><p id="pl-peer"></p><label><input type="checkbox" id="pl-text" checked> Văn bản</label> <label><input type="checkbox" id="pl-data"> File</label></div><p>Chỉ duyệt khi mã trên điện thoại trùng khớp. Kiểm tra quyền trước khi tiếp tục.</p>
+              <div class="actions"><button id="pl-approve" class="primary">Cho phép</button><button id="pl-deny">Từ chối</button></div></div>
+              <p id="pl-hint">Quét QR bằng camera. Nếu trình duyệt cảnh báo chứng chỉ tự ký, kiểm tra SHA-256 bên dưới. Không tiếp tục nếu không xác minh được.</p>
+              <details><summary>Chứng chỉ phiên · SHA-256</summary><code id="pl-fp"></code></details>
+            </div></section>
+            <section class="panel pl-card" id="pl-privacy" hidden>
+              <div class="pl-head"><h2>Quyền riêng tư</h2><button id="pl-cut" class="danger-text">Ngắt ngay</button></div>
+              <p id="pl-privacy-device"></p>
+              <div id="pl-perms">
+                <label><input type="checkbox" id="pl-p-text"> Văn bản</label>
+                <label><input type="checkbox" id="pl-p-files"> Tệp và thư viện</label>
+                <label><input type="checkbox" id="pl-p-notifications"> Thông báo</label>
+                <label><input type="checkbox" id="pl-p-screen"> Màn hình</label>
+                <label><input type="checkbox" id="pl-p-control"> Điều khiển</label>
+                <label><input type="checkbox" id="pl-p-apk"> Cập nhật APK</label>
+              </div>
+              <p>Màn hình và điều khiển vẫn cần xác nhận trên điện thoại mỗi phiên. Lưu thay đổi sẽ đóng phiên hiện tại.</p>
+              <div class="actions"><button id="pl-privacy-save" class="primary">Lưu quyền</button><button id="pl-privacy-reset">Hoàn tác</button></div>
+              <details><summary>Nhật ký trên PC · 20 sự kiện gần nhất</summary>
+                <div id="pl-audit"></div><button id="pl-audit-clear">Xóa nhật ký</button>
+              </details>
+              <div id="pl-update-box"><p id="pl-apk-note"></p><button id="pl-apk-send">Gửi APK đã xác minh</button></div>
+            </section>
+            <section class="panel pl-card" id="pl-shell" hidden>
+              <div class="pl-head"><h2>Windows Explorer</h2><button id="pl-shell-toggle">Bật</button></div>
+              <p id="pl-shell-status" role="status"></p>
+              <small>Nhấp phải tệp hoặc thư mục → Gửi đến PhoneLink. Nếu chưa thấy, chọn Show more options. Dùng biểu tượng khay hệ thống để mở QR hoặc chọn nhiều tệp.</small>
+            </section>
+            <section class="panel pl-card"><div class="pl-head"><h2>Chẩn đoán</h2><button id="pl-check">Kiểm tra</button></div><p id="pl-diagnose" role="status"></p><small id="pl-network"></small><div id="pl-session-health" hidden>
+<div class="pl-head"><span id="pl-route"></span><strong id="pl-sharing"></strong></div>
+<label for="pl-capacity" id="pl-capacity-label"></label><progress max="536870912" id="pl-capacity" value="0"></progress>
+</div></section>
+            <section class="panel pl-card"><div class="pl-head"><h2>Thiết bị trong LAN</h2><button id="pl-scan">Tìm thiết bị</button></div>
+            <p>Phát hiện dịch vụ PhoneLink qua mDNS. Điện thoại dùng trình duyệt kết nối bằng QR.</p><div id="pl-devices"></div></section>
+            <section id="pl-history" class="panel pl-card" hidden><h2>Thiết bị gần đây</h2><p>Chỉ lưu tên và thời gian trên máy. Mỗi phiên vẫn cần quét QR.</p><div id="pl-list"></div></section>
+          </div>
+          <div>
+            <section class="panel pl-card" id="pl-guide"><h2>Chia sẻ lần đầu</h2>
+            <ol><li><strong>Tạo phiên trên máy tính</strong><p>Mỗi phiên dành cho một điện thoại. Không cần tài khoản hay Internet.</p></li>
+            <li><strong>Quét QR và đối chiếu mã</strong><p>Giữ trang trên điện thoại đang mở. Khi tải lại trang, hãy tạo phiên mới.</p></li>
+            <li><strong>Chọn nội dung muốn gửi</strong><p>Chỉ file và văn bản bạn chọn được chia sẻ. Đóng phiên khi hoàn tất.</p></li></ol>
+            <details><summary>Điện thoại không truy cập được?</summary><p>Kiểm tra hai thiết bị dùng chung mạng, không bật cách ly Wi-Fi. Nếu Windows hỏi quyền, chỉ cho phép WorkSpace trên mạng riêng. Không tắt tường lửa.</p></details></section>
+            <div id="pl-share" hidden>
+            <section class="panel pl-card" id="pl-live" hidden>
+              <p id="pl-endpoint"></p>
+              <p id="pl-last-sync" hidden></p>
+              <div class="pl-head"><strong id="pl-display">Màn hình Android</strong><button id="pl-screen">Mở cửa sổ ghim</button></div>
+              <div id="pl-studio-box"><div class="pl-head"><strong>Camera & mic</strong><button id="pl-studio">Mở studio</button></div>
+<p>Mở studio rồi chọn Camera & mic trên Android. Dùng cửa sổ này làm nguồn hình cho OBS. Chọn đầu ra âm thanh nếu có cáp âm thanh ảo.</p></div>
+<div id="pl-pad" hidden><strong id="pl-pad-state"></strong><div class="actions"><button id="pl-pad-allow">Cho phép 5 phút</button><button id="pl-pad-stop" class="danger-text">Từ chối</button></div></div>
+<p id="pl-ios" hidden>iPhone · Tệp tối đa 16 MiB trên ứng dụng. Nếu PC đổi địa chỉ, chọn Đổi địa chỉ PC trên iPhone. ReplayKit chỉ chia sẻ hình ảnh trong PhoneLink. Trên iPhone, chọn Chia sẻ cửa sổ ứng dụng. Không có quyền chuột hay âm thanh.</p>
+              <div id="pl-android-info"><div class="pl-head"><h2>Điện thoại</h2><span id="pl-power" class="count"></span></div>
+              <div id="pl-battery"><span></span></div>
+              <details id="pl-power-options"><summary>Cảnh báo pin trên PC</summary>
+                <label><input type="checkbox" id="pl-notify-low"> Pin còn 20% trở xuống</label>
+                <label><input type="checkbox" id="pl-notify-full"> Sạc đầy 100%</label>
+                <label><input type="checkbox" id="pl-notify-unplug"> Ngắt sạc</label>
+              </details>
+              <p id="pl-mode"></p>
+              <div id="pl-standby" hidden>
+                <div class="pl-head"><strong>Màn hình chờ</strong><span id="pl-transport"></span></div>
+                <div class="pl-head"><button id="pl-sleep">Bật màn hình chờ</button><button id="pl-wallpaper">Gửi ảnh nền</button></div>
+                <p id="pl-sleep-hint"></p>
+                <div id="pl-metrics" aria-label="Thống kê phiên"></div>
+              </div>
+              <section class="pl-center">
+                <div class="pl-head"><h2 id="pl-count">Thông báo</h2><button id="pl-alerts-toggle">Bật nhận</button></div>
+                <p id="pl-alert-help"></p>
+                <div id="pl-alert-tools" hidden>
+                  <div class="pl-head"><input id="pl-find-alert" type="search" placeholder="Tìm thông báo" aria-label="Tìm thông báo"><select id="pl-app-filter" aria-label="Lọc ứng dụng"></select></div>
+                  <div class="pl-head"><label><input id="pl-unread" type="checkbox"> Chưa đọc</label><button id="pl-read-all">Đánh dấu đã đọc</button></div>
+                </div>
+                <p id="pl-reply-status" role="status"></p>
+                <div id="pl-alert-list"></div>
+                <form id="pl-compose" hidden>
+                  <label id="pl-recipient" for="pl-reply-text">Trả lời</label>
+                  <textarea id="pl-reply-text" rows="2" maxlength="500" placeholder="Nhập phản hồi" required></textarea>
+                  <div class="pl-head"><small id="pl-chars">0 / 500</small><div class="actions"><button type="button" id="pl-discard">Hủy</button><button class="primary" id="pl-reply-send" type="submit">Gửi</button></div></div>
+                </form>
+              </section></div>
+            </section>
+            <section class="panel pl-card" id="pl-music" hidden>
+<div class="pl-head"><h2>Nhạc trên điện thoại</h2></div>
+<p id="pl-music-note">Bật Điều khiển nhạc trong PhoneLink trên Android cho phiên này.</p>
+<div id="pl-transport" hidden><button id="pl-previous" aria-label="Bài trước">⏮</button><button id="pl-playPause">Phát / Dừng</button><button id="pl-forward" aria-label="Bài tiếp">⏭</button><button id="pl-quieter">Âm −</button><button id="pl-louder">Âm +</button></div>
+</section>
+<section class="panel pl-card" id="pl-library" hidden>
+<div class="pl-head"><h2>Thư viện điện thoại</h2><button id="pl-refresh">Làm mới</button></div>
+<p id="pl-location"></p>
+<div id="pl-browser" hidden>
+<div class="pl-head"><div class="actions"><button id="pl-all">Tất cả</button><button id="pl-gallery">Ảnh và video</button></div><button id="pl-up">↑ Thư mục cha</button></div>
+<nav id="pl-trail" aria-label="Đường dẫn thư mục"></nav>
+<input type="search" maxlength="100" id="pl-filter" placeholder="Tìm trên trang này" aria-label="Tìm tệp">
+<div id="pl-options" hidden>
+<select id="pl-kind" aria-label="Loại tệp"><option value="any">Mọi loại</option><option value="image">Ảnh</option><option value="video">Video</option><option value="doc">Tài liệu</option></select>
+<select id="pl-sort" aria-label="Sắp xếp"><option value="name">Tên A–Z</option><option value="recent">Mới nhất</option><option value="size">Lớn nhất</option><option value="type">Loại tệp</option></select>
+<button id="pl-search">Tìm trong thư mục</button>
+</div>
+<div id="pl-tools"><button id="pl-select">Chọn cả trang</button><button id="pl-preview">Xem ảnh</button><small id="pl-total"></small></div>
+<details id="pl-manage" hidden><summary>Quản lý tệp</summary>
+<p>Chọn một tệp. Xác nhận trên Android trước khi thay đổi.</p>
+<div class="pl-file-row"><input id="pl-filename" maxlength="120" placeholder="Tên mới" aria-label="Tên mới"><button id="pl-mkdir">Tạo thư mục</button><button id="pl-rename">Đổi tên</button></div>
+<div class="pl-file-row"><select id="pl-target" aria-label="Di chuyển đến"></select><button id="pl-move">Di chuyển</button><button id="pl-trash">Vào thùng rác</button></div>
+</details>
+<div id="pl-viewer" hidden tabindex="-1">
+<div><img id="pl-photo" alt=""></div>
+<strong id="pl-caption"></strong>
+<div id="pl-controls"><button id="pl-backpic" aria-label="Ảnh trước">‹</button><button id="pl-fwdpic" aria-label="Ảnh sau">›</button><button id="pl-original">Tải ảnh gốc</button><button id="pl-closepic">Đóng</button></div>
+</div>
+<div id="pl-entries" tabindex="0" aria-label="Danh sách tệp"></div>
+<div class="pl-head"><div class="actions"><button id="pl-prev" aria-label="Trang trước">‹</button><span id="pl-page"></span><button id="pl-next" aria-label="Trang sau">›</button></div><button class="primary" id="pl-get">Tải về PC</button></div>
+</div></section>
+<section class="panel pl-card" id="pl-clipboard" hidden><div class="pl-head"><h2>Clipboard</h2><button id="pl-image">Gửi ảnh đã sao chép</button></div>
+<details id="pl-recent-clips"><summary>Lịch sử văn bản trong phiên</summary><p>Chỉ lưu tạm 12 nội dung đã chia sẻ. Chọn một dòng để sao chép. Ghim tối đa 5 mục trong phiên.</p><input id="pl-clipquery" type="search" placeholder="Tìm trong lịch sử" aria-label="Tìm trong lịch sử"><div id="pl-clips"></div><button id="pl-purge">Xóa lịch sử và văn bản đang chia sẻ</button></details>
+<div id="pl-pictures"></div></section>
+<section class="panel pl-card" id="pl-web-name"><label for="pl-name">Tên thiết bị trong phiên</label><div class="pl-head"><input maxlength="60" id="pl-name" placeholder="Điện thoại của tôi"><button id="pl-save">Lưu vào gần đây</button></div></section>
+            <section class="panel pl-card"><div class="pl-head"><h2>Gửi đến điện thoại</h2><button id="pl-pick">Chọn file</button></div>
+            <div class="pl-head"><p id="pl-file"></p><button id="pl-clear" hidden>Gỡ file</button></div>
+            <div id="pl-transfer" hidden>
+              <div class="pl-head"><button id="pl-dir">Chọn thư mục</button><span id="pl-prep" role="status"></span></div>
+              <p class="pl-drop">Thả file hoặc thư mục ở bất kỳ trang nào trong WorkSpace · Tối đa 50 mục / 512 MiB<br>Thư mục được nén ZIP. Phần tệp Android gửi dở được dọn sau 7 ngày khi mở lại kết nối hoặc nhận tệp mới.</p>
+              <div id="pl-offers"></div>
+            </div>
+            <textarea id="pl-out" rows="4" placeholder="Nhập hoặc dán văn bản để chia sẻ" aria-label="Văn bản gửi"></textarea>
+            <div class="actions"><button id="pl-send" class="primary">Gửi văn bản</button><button id="pl-paste">Dán từ clipboard</button><button id="pl-erase">Gỡ văn bản</button></div></section>
+            <section class="panel pl-card"><h2>Nhận từ điện thoại</h2>
+            <textarea id="pl-in" rows="4" readonly aria-label="Văn bản nhận" placeholder="Chưa có văn bản"></textarea>
+            <button id="pl-copy">Sao chép</button><p id="pl-folder"></p><div id="pl-uploads"></div><div id="pl-files"></div>
+            <p>Tối đa 50 file, tổng 512 MiB mỗi phiên. Kiểm tra nguồn trước khi bỏ đuôi .download để mở.</p></section>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="page-database" class="page" hidden>
         <header class="page-head"><div><div class="eyebrow accent">DATA SOURCES</div><h1>Database</h1></div>
-          <div class="actions"><button id="db-browse" class="primary" hidden>Mở dữ liệu</button><select id="db-project" aria-label="Project backend"></select>
+          <div class="actions"><select id="db-project" aria-label="Project backend"></select>
           <button id="db-scan"><span data-icon="scan"></span>Quét cấu hình</button></div>
         </header>
         <div id="explorer" hidden>
@@ -266,7 +441,7 @@
             <div class="ex-bar"><small id="ex-total"></small><button id="ex-more" hidden>Tải thêm</button></div>
           </section>
           <section class="panel ex-main">
-            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-lock" hidden></button><button id="ex-tools" hidden>Công cụ ▾</button><button id="ex-back">Kết nối</button></div>
+            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-lock" hidden></button><button id="ex-tools" hidden>Công cụ ▾</button><button id="ex-back" title="Danh sách và cấu hình kết nối">Quản lý</button><button id="ex-add" title="Tạo kết nối mới">＋ Kết nối mới</button><button id="ex-disconnect" class="danger-text">Ngắt kết nối</button></div>
             <div id="ex-tabs"><div id="ex-strip" role="group" aria-label="Các tab đang mở"></div><button id="ex-new" title="Mở tab truy vấn mới (Ctrl+Alt+Q)">＋ SQL</button></div>
             <div id="ex-editor" hidden>
               <div class="ex-bar"><button id="ex-run" class="primary" title="Chạy phần chọn hoặc toàn bộ SQL (Ctrl+Enter)">▶ Chạy SQL</button><select id="ex-limit" title="Số dòng tối đa mỗi bộ kết quả" aria-label="Giới hạn dòng"><option value="500">500 dòng</option><option value="1000">1.000 dòng</option><option value="5000">5.000 dòng</option></select><small id="ex-scope">Ctrl + Enter · Toàn bộ SQL</small><small id="ex-suggest">Ctrl + Space · Gợi ý</small><button id="ex-history">Lịch sử</button><button id="ex-snippets">Lệnh tắt</button></div>
@@ -275,7 +450,7 @@
             </div>
             <div class="ex-bar"><button id="ex-cancel" class="danger-text" hidden>Hủy lệnh</button><strong id="ex-title"></strong><select id="ex-format" aria-label="Định dạng Redis" hidden>
               <option value="auto">Tự động</option><option value="raw">Gốc</option><option value="json">JSON đẹp</option><option value="compact">JSON gọn</option><option value="base64">Giải mã Base64</option><option value="url">Giải mã URL</option></select><select id="ex-set" aria-label="Bộ kết quả" hidden></select>
-              <div class="actions" id="ex-output" hidden><small id="ex-selected"></small><button id="ex-copy">Sao chép ▾</button><button id="ex-export">Xuất file ▾</button><button id="ex-print">In ▾</button></div>
+              <div class="actions" id="ex-output" hidden><small id="ex-selected"></small><button id="ex-copy">Sao chép ▾</button><button id="ex-phone">PhoneLink ▾</button><button id="ex-export">Xuất file ▾</button><button id="ex-print">In ▾</button></div>
               <button id="ex-server" hidden>Lọc trên server</button><button id="ex-reload">Tải lại</button></div>
             <div id="ex-grid" tabindex="0"></div>
             <div class="ex-bar ex-bottom">
@@ -302,7 +477,7 @@
         </dialog>
         <div class="db-layout">
           <aside class="panel">
-            <div class="panel-head"><h2>Nguồn dữ liệu</h2><button id="db-new"><span data-icon="plus"></span>Thêm</button></div>
+            <div class="panel-head"><h2>Nguồn dữ liệu</h2><button id="db-new" class="primary"><span data-icon="plus"></span>Tạo mới</button></div>
             <div class="pad"><input id="db-search" type="search" placeholder="Tìm tên, host, database…" aria-label="Tìm kết nối"></div>
             <div id="db-tree"></div>
           </aside>
@@ -310,85 +485,29 @@
             <div class="panel-head"><h2 id="db-title">Kết nối mới</h2><span id="db-status" class="count"></span></div>
             <form id="db-form" class="pad" autocomplete="off">
               <div class="db-fields">
-                <label>Loại kết nối<span class="db-engine-picker"><img id="db-engine-icon" class="db-logo" alt=""><select id="db-engine"><option value="postgres">PostgreSQL</option><option value="sqlserver">SQL Server</option><option value="redis">Redis</option><option value="mysql">MySQL</option><option value="mariadb">MariaDB</option><option value="sqlite">SQLite</option><option value="mongodb">MongoDB</option><option value="oracle">Oracle</option><option value="clickhouse">ClickHouse</option><option value="duckdb">DuckDB</option></select></span></label>
+                <label>Loại kết nối<span class="db-engine-picker"><img id="db-engine-icon" class="db-logo" alt=""><select id="db-engine"><option value="postgres">PostgreSQL</option><option value="sqlserver">SQL Server</option><option value="redis">Redis</option><option value="mysql">MySQL</option><option value="mongodb">MongoDB</option><option value="oracle">Oracle</option></select></span></label>
                 <label>Tên kết nối<input id="db-name" placeholder="Tự đặt theo database và host"></label>
-                <label>Kiểu nhập<select id="db-mode"><option value="fields">Host và cổng</option><option value="url">URL / JDBC</option><option value="net">Chuỗi kết nối .NET</option></select></label>
+                <label>Kiểu nhập<select id="db-mode"><option value="fields">Host và cổng</option><option value="url">URL / JDBC</option></select></label>
+                <label>SSL / TLS<select id="db-ssl"><option value="prefer">Tự động</option><option value="verify-full">Xác minh chứng chỉ</option><option value="trust">Tin cậy chứng chỉ local</option><option value="disable">Tắt trên localhost</option><option value="private-plain" hidden>Không TLS · IP nội bộ</option></select></label>
                 <label id="db-auth-label">Xác thực<select id="db-auth"><option value="windows">Windows Authentication</option><option value="sql">SQL Server Authentication</option></select></label>
                 <div id="db-import" hidden><input id="db-raw" type="password" autocomplete="new-password" aria-label="Chuỗi kết nối"><button type="button" id="db-parse">Đọc chuỗi</button></div>
                 <label>Máy chủ<input id="db-host" required list="db-hosts"></label>
                 <datalist id="db-hosts"></datalist>
                 <label>Cổng<input id="db-port" required type="number" min="1" max="65535"></label>
                 <button type="button" id="db-local" hidden>Dùng PostgreSQL cục bộ · 5432</button>
-                <label><span id="db-catalog">Database</span><input id="db-database" required></label>
-                <div id="db-files" class="actions" hidden><button type="button" id="db-pick">Chọn file…</button><button type="button" id="db-create">Tạo file…</button></div>
+                <label id="db-catalog-field"><span id="db-catalog">Database</span><input id="db-database" required></label>
+                <label id="db-pg-all" title="Hiện danh sách database trong Explorer"><input type="checkbox" id="db-show-all" aria-label="Show all databases">Show all</label>
                 <label id="db-source-label" hidden>Auth source<input id="db-source" placeholder="Mặc định là database đã chọn"></label>
                 <label>Tài khoản<input id="db-user" required></label>
                 <label>Mật khẩu<input type="password" autocomplete="new-password" id="db-password"></label>
-                <label>SSL / TLS<select id="db-ssl"><option value="prefer">Tự động</option><option value="verify-full">Xác minh chứng chỉ</option><option value="trust">Tin cậy chứng chỉ local</option><option value="disable">Tắt trên localhost</option><option value="private-plain" hidden>Không TLS · Redis IP nội bộ</option></select></label>
               </div>
               <p class="path" id="db-hint"></p>
-              <button type="button" id="db-duck-install" hidden>Cài driver DuckDB</button>
               <button type="button" id="db-oci" hidden>Tải Oracle Instant Client x64</button>
-              <div class="actions"><button type="submit" id="db-test">Test Connection</button><button type="submit" id="db-save">Lưu</button><button type="submit" id="db-connect" class="primary">Kết nối</button>
+              <div class="actions"><button type="button" id="db-browse" class="primary" hidden>Mở dữ liệu</button><button type="submit" id="db-test">Kiểm tra</button><button type="submit" id="db-save">Lưu</button><button type="submit" id="db-connect" class="primary">Kết nối</button>
                 <button type="button" id="db-disconnect">Ngắt kết nối</button><button type="button" id="db-delete" class="danger-text">Xóa</button></div>
             </form>
             <div class="db-result" role="status" id="db-message"></div>
             <div class="panel-foot"><span id="db-run-note"></span><div class="actions"><button id="db-apply">Dùng phiên này khi Run</button><button id="db-clear">Khôi phục .env</button></div></div>
-          </section>
-        </div>
-      </section>
-      <section id="page-infra" class="page browsing" hidden>
-        <header class="page-head"><div><div class="eyebrow accent">INFRASTRUCTURE</div><h1>Hạ tầng</h1></div>
-          <div class="actions"><span class="muted" id="infra-time"></span><button id="infra-refresh"><span data-icon="restart"></span>Làm mới</button></div>
-        </header>
-        <div id="infra-tabs" class="actions">
-          <button data-kind="services">Windows Services</button><button data-kind="iis">IIS</button>
-          <button data-kind="docker">Docker</button><button data-kind="compose">Compose</button>
-        </div>
-        <div class="panel" id="infra-list">
-          <div class="panel-head"><input type="search" id="infra-search" placeholder="Tìm tên, project, cổng…" aria-label="Tìm tài nguyên">
-            <select id="infra-filter" aria-label="Trạng thái"><option value="">Tất cả</option><option value="on">Đang chạy</option><option value="off">Đã dừng</option><option value="other">Khác</option></select>
-            <span class="muted" id="infra-count" role="status"></span>
-          </div>
-          <div id="infra-rows"></div>
-        </div>
-        <div class="panel" id="infra-detail">
-          <div class="panel-head"><h3 id="infra-title">Chọn một mục để xem chi tiết</h3><div class="actions" id="infra-actions"></div></div>
-          <pre id="infra-log" tabindex="0"></pre>
-        </div>
-      </section>
-      <section id="page-services" class="page browsing" hidden>
-        <header class="page-head">
-          <div><div class="eyebrow accent">MESSAGING / STORAGE / SEARCH</div><h1>Dịch vụ</h1></div>
-          <div class="actions"><span class="badge running">Chỉ đọc</span><button id="svc-add" class="primary">+ Kết nối mới</button></div>
-        </header>
-        <div class="svc-layout">
-          <aside class="panel">
-            <div class="panel-head"><h3>Kết nối đã lưu</h3></div>
-            <div id="svc-profiles"></div>
-          </aside>
-          <section class="panel">
-            <div class="panel-head">
-              <div class="svc-head"><h3 id="svc-title">Chưa kết nối</h3><small id="svc-endpoint"></small></div>
-              <div class="actions" id="svc-controls" hidden>
-                <button id="svc-edit">Sửa</button><button id="svc-remove">Gỡ</button>
-                <button id="svc-close">Ngắt</button>
-              </div>
-            </div>
-            <form id="svc-tools" class="panel-head" hidden>
-              <button type="button" id="svc-back" hidden>← Quay lại</button>
-              <select id="svc-view" aria-label="Loại tài nguyên"></select>
-              <input type="search" id="svc-q" aria-label="Tìm kiếm tài nguyên">
-              <button id="svc-go" class="primary">Tìm / Tải lại</button>
-            </form>
-            <div class="panel-foot"><span id="svc-status" role="status"></span><div class="actions">
-              <button id="svc-prev" hidden>Trước</button><button id="svc-next" hidden>Tiếp</button>
-            </div></div>
-            <div id="svc-items"></div>
-            <div class="panel-head" id="svc-detail" hidden><h3>Chi tiết</h3>
-              <div class="actions"><button id="svc-open" hidden></button><button id="svc-copy">Sao chép JSON</button></div>
-            </div>
-            <pre id="svc-json" hidden tabindex="0"></pre>
           </section>
         </div>
       </section>
@@ -436,7 +555,7 @@
             <section class="panel api-response">
               <div class="api-line api-tabs"><button id="api-output-body">Body</button><button id="api-output-headers">Headers</button>
                 <button id="api-output-raw">Raw</button>
-                <span id="api-status" role="status"></span><button id="api-copy" title="Sao chép nội dung" aria-label="Sao chép phản hồi"><span data-icon="copy"></span></button></div>
+                <span id="api-status" role="status"></span><button id="api-phone" title="Gửi URL hoặc phản hồi">PhoneLink</button><button id="api-copy" title="Sao chép nội dung" aria-label="Sao chép phản hồi"><span data-icon="copy"></span></button></div>
               <pre id="api-result" tabindex="0"></pre>
             </section>
           </div>

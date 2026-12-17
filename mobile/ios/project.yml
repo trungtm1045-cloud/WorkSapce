@@ -1,0 +1,79 @@
+name: PhoneLink
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "100"
+    TARGETED_DEVICE_FAMILY: "1"
+    APP_GROUP_ID: group.com.modozu.phonelink
+targets:
+  PhoneLink:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.modozu.phonelink
+        CODE_SIGN_ENTITLEMENTS: PhoneLink.entitlements
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: PhoneLink
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: Quét mã ghép máy tính trong WorkSpace.
+        NSLocalNetworkUsageDescription: Kết nối tới máy tính bạn đã chọn trong mạng riêng.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        PhoneLinkGroup: $(APP_GROUP_ID)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    dependencies:
+      - target: PhoneLinkShare
+        embed: true
+  PhoneLinkShare:
+    type: app-extension
+    platform: iOS
+    sources: [Share, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.modozu.phonelink.share
+        CODE_SIGN_ENTITLEMENTS: PhoneLink.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Config/Share.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: PhoneLink
+        PhoneLinkGroup: $(APP_GROUP_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsFileWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 1
+  PhoneLinkTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: PhoneLink
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.modozu.phonelink.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PhoneLink:
+    build:
+      targets:
+        PhoneLink: all
+    test:
+      targets: [PhoneLinkTests]

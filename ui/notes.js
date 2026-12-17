@@ -6,6 +6,23 @@
   const floating=window.workspaceNoteId;
   const CM=window.ContextMenu;
   if(floating)CM.error=e=>$("note-saved").textContent=String(e);
+  function sendNote(){
+    if(!window.devShare){
+      window.devShare=window.PhoneDev.setup({
+        call:(cmd,args)=>window.__TAURI__.core.invoke(cmd,args),
+        toast:t=>$("note-saved").textContent=t,
+        ask:(heading,box)=>new Promise(resolve=>{
+          const dialog=document.createElement("dialog"),caption=document.createElement("strong");caption.textContent=heading;
+          dialog.append(caption,box);
+          for(const [id,label] of [["cancel","Hủy"],["yes","Gửi"]]){
+            const b=document.createElement("button");b.textContent=label;b.onclick=()=>dialog.close(id);dialog.append(b);
+          }
+          dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue)};document.body.append(dialog);dialog.showModal();
+        })
+      });
+    }
+    return window.devShare.send("Ghi chú",[title.value,body.innerText].filter(Boolean).join("\n"));
+  }
   CM.bind(panel,()=>{
     const range=getSelection().rangeCount?getSelection().getRangeAt(0).cloneRange():null;
     function apply(action){
@@ -16,6 +33,7 @@
     }
     return [active.title||"Ghi chú",[
       ["panel",active.pinned?"Bỏ ghim":"Ghim lên màn hình",()=>$("note-pin").click()],
+      ["phone","Gửi ghi chú qua PhoneLink",sendNote],
       ["copy","Nhân bản",()=>{
         save();const n={...active,id:crypto.randomUUID(),title:(active.title||"Ghi chú")+" (copy)",pinned:false};
         notes.unshift(n);select(n);save();

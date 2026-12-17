@@ -148,16 +148,27 @@
       const label=document.createElement("label"),headers=document.createElement("input");
       headers.type="checkbox";headers.checked=true;
       label.append(headers," Kèm tên cột");box.append(label);
+      const hideHashes=document.createElement("input");
+      if(action==="phone"&&columns.some(k=>/hash/i.test(k))){
+        hideHashes.type="checkbox";
+        const option=document.createElement("label");
+        option.append(hideHashes," Che dữ liệu các cột hash");
+        box.append(option);
+      }
       box.append((cut?"Đã chạm giới hạn truy vấn. ":"")+"Chỉ gồm bộ kết quả hoặc trang đã tải. Không chạy lại truy vấn.");
-      const title={copy:"Sao chép",export:"Xuất file",print:"In"}[action];
+      const title={phone:"PhoneLink · Xem trước",copy:"Sao chép",export:"Xuất file",print:"In"}[action];
       if(await ask(title,box,[["cancel","Hủy"],["ok",title,true]])!=="ok"||!table.isConnected)return;
       const data=groups[scope.selectedIndex],kind=format.value;
       if(action==="print")return printRows(headers.checked?columns:null,data);
+      if(action==="phone"){
+        const safe=window.PhoneDev.table(columns,data,hideHashes.checked);
+        return window.devShare.send("Database · "+data.length+" dòng · "+kind.toUpperCase(),serialize(kind,columns,safe,headers.checked),false,true);
+      }
       const result=serialize(kind,columns,data,headers.checked);
       if(action==="export")return CM.save(kind,(["tsv","csv"].includes(kind)?"\uFEFF":"")+result);
       await CM.copy(result);message("Đã sao chép "+data.length+" dòng");
     }
-    for(const action of ["copy","export","print"])el(action).onclick=()=>output(action).catch(CM.error);
+    for(const action of ["copy","export","print","phone"])el(action).onclick=()=>output(action).catch(CM.error);
     el("output").hidden=!rows.length;
     function compare(a,b){
       if(a===b)return 0;
@@ -225,7 +236,7 @@
         ["copy","Sao chép dòng",()=>CM.copy(serialize("tsv",columns,[row],false)),!row],
         ["copy","Sao chép dòng kèm tên cột",()=>CM.copy(serialize("tsv",columns,[row])),!row],
         ["logs","Xem JSON",()=>jsonView(value),!row],
-        ["copy","Sao chép…",()=>output("copy")],["down","Xuất file…",()=>output("export")],["panel","In…",()=>output("print")]
+        ["phone","Gửi qua PhoneLink…",()=>output("phone")],["copy","Sao chép…",()=>output("copy")],["down","Xuất file…",()=>output("export")],["panel","In…",()=>output("print")]
       ]];
     });
     table.onkeydown=e=>{

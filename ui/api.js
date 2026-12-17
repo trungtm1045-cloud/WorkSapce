@@ -137,9 +137,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     if(!value||typeof value!=="object"||Array.isArray(value)||Object.entries(value).some(([k,v])=>!/^[\w.-]+$/.test(k)||!["string","number","boolean"].includes(typeof v)))throw Error("Dùng object JSON với giá trị chuỗi, số hoặc boolean.");
     vars=value;resetResponse();
   }
-  async function send(){
-    if(sending)return;
-    const stamp=version,method=val("method");
+  function requestUrl(){
     let path=expand(val("path").trim());
     const query=[];
     for(const row of el("params").querySelectorAll(".api-line")){
@@ -153,6 +151,11 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     if(/[{}]/.test(path))throw Error("Cần điền đủ tham số trên đường dẫn.");
     const url=target(path);
     for(const pair of query)url.searchParams.append(...pair);
+    return url;
+  }
+  async function send(){
+    if(sending)return;
+    const stamp=version,method=val("method"),url=requestUrl();
     const headers=auth();
     for(const line of val("headers").split(/\r?\n/)){
       if(!line.trim())continue;
@@ -205,10 +208,19 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
   el("tabs").onclick=e=>{const b=e.target.closest("[data-edit]");if(b)tab(b.dataset.edit)};
   el("new").onclick=()=>{++version;choose(null)};
   el("send").onclick=act(send);
+  el("phone").onclick=act(async()=>{
+    const result=response?.[out],kind=out;
+    const choices=[["cancel","Hủy"],["url","URL · mở bằng GET"]];
+    if(result)choices.push(["response","Phản hồi · "+kind,true]);
+    const action=await ask("PhoneLink · API","Chọn URL (bỏ header và body) hoặc dữ liệu của tab đang xem.",choices);
+    if(action==="url")return window.devShare.send("API · URL",requestUrl().href,true);
+    if(action==="response")return window.devShare.send("API · "+kind,result);
+  });
   $("page-api").addEventListener("keydown",e=>{if(e.ctrlKey&&e.key==="Enter"){e.preventDefault();act(send)()}});
   for(const type of ["body","headers","raw"])el("output-"+type).onclick=()=>output(type);
   el("copy").onclick=act(async()=>{await CM.copy(response[out]);toast("Đã sao chép phản hồi.")});
   CM.bind(el("result"),()=>["Phản hồi",[
+    ["phone","Gửi phản hồi qua PhoneLink",()=>window.devShare.send("API · "+out,response[out]),!response],
     ["copy","Sao chép",()=>CM.copy(window.getSelection().toString()||response[out]),!response],
     ["down","Lưu nội dung",()=>CM.save(out==="body"&&/^\s*[\[{]/.test(response.body)?"json":"log",response[out]),!response]
   ]]);

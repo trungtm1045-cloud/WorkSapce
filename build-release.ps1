@@ -1,8 +1,14 @@
 param(
     [ValidatePattern('^[a-fA-F0-9]{40}$')][string]$SigningThumbprint,
-    [string]$TimestampServer
+    [string]$TimestampServer,
+    [string]$OutputDirectory=$PSScriptRoot,
+    [ValidateSet("Personal","Production")][string]$Profile="Personal"
 )
 $ErrorActionPreference = 'Stop'
+if ($Profile -eq 'Production') {
+    if (!$SigningThumbprint -or !$TimestampServer) {throw 'Production requires a Windows certificate and timestamp URL.'}
+    if (!$PSBoundParameters.ContainsKey('OutputDirectory')) {$OutputDirectory=Join-Path $PSScriptRoot 'src-tauri/target/production'}
+}
 if ($TimestampServer -and !$SigningThumbprint) { throw 'SigningThumbprint is required for timestamping.' }
 if ($SigningThumbprint) {
     $cert = Get-ChildItem Cert:\CurrentUser\My,Cert:\LocalMachine\My -CodeSigningCert |
@@ -11,13 +17,20 @@ if ($SigningThumbprint) {
     if (!$cert) { throw 'No matching valid code signing certificate with a private key.' }
 }
 $manifest = Join-Path $PSScriptRoot 'src-tauri\Cargo.toml'
-$output = Join-Path $PSScriptRoot 'WorkSpace.exe'
+$null=New-Item -ItemType Directory -Path $OutputDirectory -Force
+$output = Join-Path $OutputDirectory 'WorkSpace.exe'
 cargo build --release --locked --manifest-path $manifest
 if ($LASTEXITCODE) { throw 'Cargo build failed.' }
 $metadata = cargo metadata --format-version 1 --no-deps --manifest-path $manifest | ConvertFrom-Json
 if ($LASTEXITCODE) { throw 'Cargo metadata failed.' }
 $source = Join-Path $metadata.target_directory 'release\workspace.exe'
+$expected=(Get-Content -LiteralPath "$PSScriptRoot/src-tauri/tauri.conf.json" -Raw|ConvertFrom-Json).version
+if ((Get-Item -LiteralPath $source).VersionInfo.ProductVersion -ne $expected){throw 'Windows version mismatch.'}
 if ($SigningThumbprint) {
+    # Never modify Cargo's cached binary when signing a distribution copy.
+    $staged=Join-Path $metadata.target_directory ('sign-'+[guid]::NewGuid()+'.exe')
+    Copy-Item -LiteralPath $source -Destination $staged
+    $source=$staged
     $options = @{ FilePath = $source; Certificate = $cert; HashAlgorithm = 'SHA256' }
     if ($TimestampServer) { $options.TimestampServer = $TimestampServer }
     $null = Set-AuthenticodeSignature @options

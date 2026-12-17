@@ -1,0 +1,55 @@
+[[permission]]
+identifier = "workspace-main"
+commands.allow = [
+    "phone",
+    "quick_share",
+    "background_mode",
+    "hide_to_tray",
+    "quit_workspace",
+    "restore_workspace",
+    "api_client",
+    "check_update",
+    "save_text",
+    "tool_folder",
+    "install_update",
+    "db_action",
+    "db_binding",
+    "note_window",
+    "pick_folder",
+    "scan_root",
+    "repair_dotnet",
+    "project_defaults",
+    "git_summary",
+    "git_roots",
+    "git_sync",
+    "start_project",
+    "stop_project",
+    "stop_external",
+    "project_metrics",
+    "port_available",
+    "iis_ready",
+    "port_snapshot",
+    "git_status",
+    "git_pull",
+    "git_action",
+    "doctor",
+    "install_tool",
+    "term_open",
+    "term_write",
+    "term_resize",
+    "term_close",
+    "open_external",
+    "app_info",
+]
+
+[[permission]]
+identifier = "phone-viewer"
+commands.allow = [
+    "screen_frame",
+]
+
+[[permission]]
+identifier = "floating-note"
+commands.allow = [
+    "note_window",
+]

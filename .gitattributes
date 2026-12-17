@@ -1,0 +1,3 @@
+*.der binary
+*.sig binary
+src-tauri/tests/fixtures/release.json -text

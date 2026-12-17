@@ -23,17 +23,33 @@ pub fn restore(app: &AppHandle) {
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "show-main", "Mở WorkSpace", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit-workspace", "Thoát WorkSpace", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let qr = MenuItem::with_id(app, "quick-qr", "Quick Share · Mã QR", true, None::<&str>)?;
+    let files = MenuItem::with_id(
+        app,
+        "quick-files",
+        "PhoneLink · Gửi tệp…",
+        true,
+        None::<&str>,
+    )?;
+    let dir = MenuItem::with_id(
+        app,
+        "quick-folder",
+        "PhoneLink · Gửi thư mục…",
+        true,
+        None::<&str>,
+    )?;
+    let menu = Menu::with_items(app, &[&open, &qr, &files, &dir, &quit])?;
     let Some(icon) = app.default_window_icon() else {
         return Ok(());
     };
     TrayIconBuilder::with_id("workspace")
-        .tooltip("WorkSpace · Nhấp để mở, chuột phải để thoát")
+        .tooltip("WorkSpace · Nhấp để mở, chuột phải để chia sẻ hoặc thoát")
         .icon(icon.clone())
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show-main" => restore(app),
+            id @ ("quick-qr" | "quick-files" | "quick-folder") => crate::quick_share::tray(app, id),
             "quit-workspace" => {
                 if READY.load(Ordering::Relaxed) && app.get_webview_window("main").is_some() {
                     let _ = app.emit_to("main", "quit-workspace", ());

@@ -1,6 +1,63 @@
-# Tiến độ WorkSpace · 15/12/2026
+# Tiến độ WorkSpace · 17/12/2026
 
-WorkSpace 0.1.2 chạy trên Windows với Tauri 2 và Rust. Xem [hướng dẫn cập nhật trực tiếp](UPDATES.md).
+WorkSpace 1.0.0 chạy trên Windows với Tauri 2 và Rust. Xem [hướng dẫn cập nhật trực tiếp](UPDATES.md).
+
+## Thay đổi ngày 17/12
+
+- [PhoneLink 1.0.0](PHONELINK.md) · Thu hồi quyền trực tiếp khi đổi phiên, tách quét sao lưu Android khỏi kết nối và phục hồi Quick Share sau mất mạng ngắn.
+
+- **0.9.0 · PhoneLink** — iOS Companion hỗ trợ ảnh QR, đổi IP có xác minh, gửi nhận theo phần, lịch sử văn bản và ReplayKit theo quyền. Quick Share web có hàng đợi nhiều tệp. Đã thử giao thức iPhone mô phỏng trên Windows, chưa biên dịch hoặc ký iOS. [Hướng dẫn](PHONELINK.md).
+
+## Thay đổi ngày 16/12
+
+- **0.8.0 · PhoneLink** — Gộp studio camera/mic Android, chuột PC được duyệt theo phiên và mở lại ghép đôi qua VPN riêng. [Cách thử và giới hạn](PHONELINK.md). Không cài trình điều khiển ảo, VPN hay mở cổng router.
+
+- **0.7.0 · PhoneLink** — Gộp các mốc 0.6.1–0.7.0. Điều chỉnh nhịp kiểm tra trạng thái, quản lý tệp có xác nhận, sao lưu một chiều, ghim clipboard, điều khiển nhạc theo phiên, cuộn và tùy chọn độ trễ thấp. [Hướng dẫn và giới hạn](PHONELINK.md).
+
+- **0.6.0 · PhoneLink** — Tìm theo tên trong thư mục Android, lọc theo loại, sắp xếp trước khi chia trang, quay về thư mục cha qua đường dẫn. Xem ảnh tối đa 960 px, chọn tệp trên trang và xác nhận gửi bản gốc tại điện thoại. Xem [cách thử](PHONELINK.md).
+
+- [PhoneLink 0.5.5](PHONELINK.md) · Trung tâm quyền riêng tư theo thiết bị, lịch sử thao tác tại PC, đóng phiên khi lưu quyền và cập nhật APK từ gói phát hành đã ký.
+
+- [PhoneLink 0.5.4](PHONELINK.md) · Bật hoặc gỡ Gửi đến PhoneLink từ Explorer theo tài khoản Windows. Mở QR, chọn tệp hoặc thư mục từ khay hệ thống. Xem trước, loại mục trùng và xác nhận thiết bị trước khi gửi.
+
+- [PhoneLink 0.5.3](PHONELINK.md) · Truyền tệp khi thu nhỏ Android theo lựa chọn, tạm dừng hàng đợi từ thông báo, nối tiếp upload sau khi mở lại WorkSpace và thả tệp từ các trang trong cửa sổ chính.
+
+- [PhoneLink 0.5.1 và 0.5.2](PHONELINK.md) · Tự nối lại trên card mạng đã chọn, chẩn đoán kết nối, điều khiển H.264 theo phiên và tự điều chỉnh chất lượng. Bàn giao chung ở 0.5.2.
+
+- [PhoneLink 0.5.0](PHONELINK.md) · Android chia sẻ hình ảnh H.264 qua WSS, tối đa HD hoặc Full HD. Windows ưu tiên giải mã phần cứng. Chế độ chuột tiếp tục dùng JPEG.
+
+- [WorkSpace và PhoneLink 0.4.8](UPDATES.md) · Ký manifest, xác minh cập nhật, tách cấu hình Personal và Production, cố định khóa Android cho bản Personal. Chưa có chứng thư Authenticode.
+
+- [PhoneLink 0.4.7](PHONELINK.md) · Tìm và đánh dấu thông báo trên PC, trả lời qua quyền riêng của phiên Android, cảnh báo pin yếu, sạc đầy và ngắt sạc. Cần nghiệm thu trên máy thật.
+
+- [PhoneLink 0.4.4–0.4.6](PHONELINK.md) · Quản lý 8 thiết bị, chẩn đoán, clipboard, thư viện theo quyền và khôi phục tệp trên Android. Chưa nghiệm thu điện thoại thật.
+
+- [PhoneLink 0.4.2 và 0.4.3](PHONELINK.md) bổ sung màn hình chờ Android, ảnh nền, đồng bộ sự kiện qua WSS và thống kê phiên. Đã build EXE và APK 0.4.3. Chưa đo pin trên máy thật.
+
+- [PhoneLink 0.4.1](PHONELINK.md) cải thiện đồng bộ nền, tìm lại máy tính sau thay đổi mạng, trạng thái nghỉ và chẩn đoán quyền Android. Cần đo trên thiết bị thật.
+
+- [PhoneLink đợt 8](PHONELINK.md) bổ sung máy khách iOS thử nghiệm, Share Extension, ReplayKit và kiểm tra BLE cho ANCS. Windows và Android 0.4.0 đã build. Còn kiểm thử Xcode, Safari và iPhone thật.
+
+- [PhoneLink đợt 7](PHONELINK.md) chạm và vuốt theo quyền từng phiên, xử lý xoay, lựa chọn card mạng USB hoặc Wi-Fi và thử QUIC trên loopback.
+
+- [PhoneLink đợt 6](PHONELINK.md) mở cửa sổ ghim xem Android, tùy chọn âm thanh ứng dụng và dừng từ hai đầu. Xác nhận lại từng phiên.
+
+- [PhoneLink đợt 5](PHONELINK.md) chia sẻ URL LAN, tệp project, phản hồi API, kết quả DB, ghi chú và log. Android nhận trạng thái build theo project.
+
+- [PhoneLink đợt 4](PHONELINK.md) cập nhật pin, sạc, thông báo theo ứng dụng và kết nối nền tự chọn trên Android. Giữ ghép nối cũ, tắt chia sẻ thông báo mặc định.
+
+- PhoneLink 0.2.2 có hàng đợi, ZIP thư mục, chia sẻ Android, clipboard thủ công và truyền từng phần kiểm tra SHA-256. Xem [hướng dẫn](PHONELINK.md).
+
+- [PhoneLink đợt 1 và Quick Share](PHONELINK.md) cho phép tạo phiên HTTPS tạm, duyệt thiết bị và chia sẻ file, văn bản trong LAN.
+- Đợt 2 (0.2.1) bổ sung APK Android ký thử, ghép bằng QR, thiết lập quyền, tự nối lại khi mở app, thu hồi khóa. Xem [hướng dẫn](PHONELINK.md).
+
+- PostgreSQL hiển thị cây database → schema → bảng khi bật Show all. Đã thử chuyển qua lại hai database, đọc bảng, kiểm tra lỗi tên trống và sai, ngắt toàn bộ phiên trên PostgreSQL 18.6 tạm. Đã ẩn lựa chọn TLS riêng cho PostgreSQL.
+- Form PostgreSQL đặt Database và Show all cùng hàng, bỏ hộp chọn xác thực. Kiểu nhập còn Host và cổng hoặc URL / JDBC. Hồ sơ PgPass cũ vẫn dùng được.
+- PostgreSQL hỗ trợ PgPass và Show all databases. Báo riêng trường hợp máy chủ từ chối TLS. Đã kiểm tra SCRAM trên PostgreSQL 18.6 tạm, lưu hồ sơ không chứa mật khẩu và chuyển giữa hai database.
+
+- Khi WorkSpace chạy IIS Express, app gửi GET tới trang gốc trên localhost, chờ đọc xong phản hồi 2xx và chấp nhận chuyển hướng hoặc yêu cầu xác thực (3xx, 401, 403). Lỗi khác sẽ ghi log và thử lại. Uptime vẫn tính từ lúc tạo tiến trình. Thời gian khởi động đo tới lúc server phản hồi, không tính thời gian trình duyệt dựng giao diện.
+- Gỡ Hạ tầng, Dịch vụ, MariaDB, SQLite, ClickHouse và DuckDB. Không xóa dữ liệu hoặc hồ sơ đã lưu.
+- 34 bài Rust mặc định và bài IIS Express riêng đạt. Trên EXE thử, website ASP.NET chờ 4 giây vẫn hiển thị Đang khởi động cho đến khi trả HTTP 200.
 
 ## Thay đổi ngày 15/12
 

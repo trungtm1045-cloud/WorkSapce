@@ -1,25 +1,27 @@
-# Build first with ./build-release.ps1. Only -Push contacts GitHub.
-param([switch]$Push)
-$ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
-$exe = Get-Item -LiteralPath (Join-Path $root 'WorkSpace.exe')
-$version = (Get-Content -Raw -LiteralPath (Join-Path $root 'src-tauri\tauri.conf.json') | ConvertFrom-Json).version
-if ($version -notmatch '^\d+\.\d+\.\d+$' -or $exe.VersionInfo.ProductVersion -ne $version) {
-    throw "Version mismatch. Expected $version, found $($exe.VersionInfo.ProductVersion). Rebuild WorkSpace.exe."
-}
+#requires -Version 7.4
+# Local packaging by default. Only -Push contacts GitHub.
+param([switch]$Push,[ValidateSet('Personal','Production')][string]$Profile='Personal',[string]$Folder)
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot/release-common.ps1"
+$version=(Get-WorkspaceVersion).Version
+if(!$Folder){$Folder="$releaseRoot/dist/$version-$Profile"}
+$base=(Resolve-Path -LiteralPath $Folder).Path
+$verified=Assert-ReleasePackage $base $version
+if($verified.profile -ne $Profile){throw 'Release profile mismatch'}
+$hash=$verified.windows.sha256
 $tag = "portable-v$version"
 $source = 'https://github.com/trungtm1045-cloud/WorkSapce.git'
-$hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
 # Orphan commit keeps binaries off main. No checkout, staging or tag changes in the source repo.
 $repo = Join-Path ([IO.Path]::GetTempPath()) ("workspace-release-" + [guid]::NewGuid())
 git init --quiet --bare $repo
 if ($LASTEXITCODE) { throw 'Cannot initialize release repository.' }
 try {
-    $blob = git -C $repo hash-object -w --no-filters -- $exe.FullName
-    if ($LASTEXITCODE) { throw 'Cannot package EXE.' }
-    $checksum = $hash | git -C $repo hash-object -w --stdin
-    if ($LASTEXITCODE) { throw 'Cannot package checksum.' }
-    $tree = @("100644 blob $checksum`tSHA256","100644 blob $blob`tWorkSpace.exe") | git -C $repo mktree
+    $entries=foreach($name in 'WorkSpace.exe',$verified.android.file,'SHA256','release.json','release.sig'){
+        $blob=git -C $repo hash-object -w --no-filters -- (Join-Path $base $name)
+        if($LASTEXITCODE){throw "Cannot package $name"}
+        "100644 blob $blob`t$name"
+    }
+    $tree=$entries | git -C $repo mktree
     if ($LASTEXITCODE) { throw 'Cannot create release tree.' }
     $commit = git -C $repo commit-tree $tree -m "build(release): publish WorkSpace $version for Windows"
     if ($LASTEXITCODE) { throw 'Cannot create release commit.' }

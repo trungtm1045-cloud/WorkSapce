@@ -11,6 +11,11 @@ main:has(#page-database.browsing:not([hidden])) {height:100dvh;overflow:hidden}
 #ex-items button {display:block;width:100%;border:1px solid transparent;background:none;text-align:left;font:12px var(--mono);min-height:28px;overflow:hidden;text-overflow:ellipsis}
 #ex-items button:hover,#ex-items .picked {background:var(--sel);color:var(--accent)}
 #ex-items .picked {border-color:var(--accent)}
+#ex-items .ex-db {font-weight:650;background:var(--side);margin-top:3px;color:var(--text)}
+#ex-items .ex-db-active {color:var(--accent);background:var(--sel)}
+#ex-items .ex-db-branch {margin-left:12px;padding-left:4px;border-left:1px solid var(--line);color:var(--mut);font-size:12px}
+#db-form:has(#db-engine option[value=postgres]:checked) #db-mode {width:100%}
+#db-form:has(#db-engine option[value=postgres]:checked) label:has(#db-mode) {grid-column:1/-1}
 #ex-items h3 {font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--sub);margin:10px 6px 5px;overflow-wrap:anywhere}
 #ex-items button span {color:var(--mut);margin-right:6px}
 #ex-items p,#ex-grid p {padding:12px;color:var(--sub)}
@@ -190,3 +195,19 @@ main:has(#page-database.browsing:not([hidden])) :is(.stats,.statusbar){display:n
 .mongo-fields {display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px;align-items:center;white-space:normal}
 .mongo-fields textarea {font:12px/1.4 var(--mono);padding:7px;resize:vertical;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:5px}
 .mongo-fields small {grid-column:1/-1;color:var(--sub)}
+
+#explorer .ex-session-bar {flex-wrap:wrap;gap:5px}
+.ex-session-bar #ex-session {min-width:125px}
+.ex-session-bar button {padding-inline:8px;white-space:nowrap}
+#ex-add {color:var(--accent);background:var(--sel)}
+#ex-items .ex-group {padding-left:16px}
+
+#ex-items .ex-meta {padding-left:34px}
+#db-tree .db-source-row {display:flex;align-items:center;gap:2px;border-radius:6px;margin-block:3px}
+#db-tree .db-source-row:hover {background:var(--sel)}
+#db-tree .db-source-row button:first-child {flex:1;min-width:0;grid-template-columns:18px minmax(0,1fr)}
+#db-tree .db-source-row span,#db-tree .db-source-row small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#db-tree .db-source-row button+button {display:block;width:auto;padding:5px;color:var(--accent);font-size:12px;white-space:nowrap}
+#db-tree .db-source-row button+button:hover {border-color:currentColor}
+#db-tree .db-source-row button:nth-child(3) {color:var(--bad);font-size:16px}
+#db-tree .db-online small::before {content:"● ";color:var(--good)}

@@ -1,0 +1,9 @@
+{
+  "identifier": "floating-note-window",
+  "windows": [
+    "note-*"
+  ],
+  "permissions": [
+    "floating-note"
+  ]
+}

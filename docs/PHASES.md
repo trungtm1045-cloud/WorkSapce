@@ -1,5 +1,7 @@
 # Kế hoạch mở rộng WorkSpace
 
+**Cập nhật 16/12/2026** · Đợt 3 và 4 đã được gỡ. MariaDB, SQLite, ClickHouse và DuckDB đã ngừng hỗ trợ. Các mục bên dưới ghi lại lịch sử triển khai và kiểm thử. IIS Express vẫn chạy từ Projects.
+
 Chỉ triển khai nhóm ưu tiên cao và vừa. Mỗi đợt có kiểm tra độc lập và bản EXE trước khi chuyển sang đợt sau.
 
 | Đợt | Phạm vi | Điều kiện kiểm tra |

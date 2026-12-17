@@ -1,22 +1,24 @@
-# WorkSpace 0.1.2
+# WorkSpace 1.0.0
+
+[Chữ ký bản phát hành, đóng gói và kiểm tra EXE/APK](docs/UPDATES.md)
+
+[Hướng dẫn sử dụng PhoneLink 1.0.0](docs/PHONELINK-GUIDE.md)
+
+[PhoneLink · Android Companion, Quick Share và kế hoạch phát triển](docs/PHONELINK.md)
 
 Mở [Công cụ](docs/PHASES.md#đợt-6) để xử lý JSON, Base64, URL, thời gian, UUID và SHA-256, xem log nhiều project hoặc tra cứu tiến trình theo cổng TCP.
 
 Chọn **API** trong Project Inspector hoặc **API Client và Swagger** trong menu chuột phải của project. Bấm **Tải** để đọc OpenAPI từ server hoặc **Mở file** để nhập JSON/YAML. Chọn endpoint, kiểm tra môi trường và bấm **Gửi**. Xem [hướng dẫn đợt 5](docs/PHASES.md#đợt-5).
 
-Mở **Dịch vụ → Kết nối mới** để duyệt RabbitMQ, Kafka, MinIO, Elasticsearch và OpenSearch ở chế độ chỉ đọc. Có thể kiểm tra quyền trước khi lưu. Xem [địa chỉ, xác thực và phạm vi hỗ trợ](docs/PHASES.md#đợt-4).
-
 Nhấn **×** để giữ phiên trong khay hệ thống. Nhấp biểu tượng WorkSpace hoặc mở lại EXE để quay lại cửa sổ cũ. Để thoát hẳn, nhấp chuột phải vào biểu tượng và chọn **Thoát WorkSpace**. Có thể tắt chế độ này trong **Settings → Chạy nền khi đóng cửa sổ**.
 
 Khi ẩn, WorkSpace tạm dừng các lượt kiểm tra Git và lấy mẫu CPU/RAM mới. Các project, terminal và kết nối đang mở vẫn có thể sử dụng tài nguyên. Thông tin Git sẽ cập nhật sau khi mở lại.
-
-Mở [Hạ tầng](docs/PHASES.md#đợt-3) để kiểm tra Windows Services, IIS, Docker và Compose. Danh sách được tải khi mở trang. Mọi thao tác chạy, dừng hoặc khởi động lại đều cần xác nhận.
 
 WorkSpace sử dụng [giấy phép MIT](./LICENSE). Các thư viện bên thứ ba giữ giấy phép riêng.
 
 Build bản chạy trực tiếp trên Windows bằng `./build-release.ps1`. Đóng phiên cũ trước khi thay thế. Script luôn cập nhật một file `WorkSpace.exe` tại thư mục gốc.
 
-Mục Database hỗ trợ PostgreSQL, SQL Server, Redis, MySQL, MariaDB, SQLite, MongoDB, Oracle, ClickHouse và DuckDB. Có thể kiểm tra kết nối và lưu cấu hình bằng Windows DPAPI. Xem [hướng dẫn Database](docs/CONTRACT.md#database) và [cách cài driver đợt 7](docs/PHASES.md#đợt-7).
+Mục Database hỗ trợ PostgreSQL, SQL Server, Redis, MySQL, MongoDB và Oracle. Có thể kiểm tra kết nối và lưu cấu hình bằng Windows DPAPI. Xem [hướng dẫn Database](docs/CONTRACT.md#database) và [cách cài driver đợt 7](docs/PHASES.md#đợt-7).
 
 SQL Console dùng CodeMirror đóng gói sẵn trong ui/vendor. Khi sửa mã trình soạn, chạy `npm ci --prefix tools/sql-editor --ignore-scripts` rồi `node tools/sql-editor/build.mjs` trước khi build EXE.
 

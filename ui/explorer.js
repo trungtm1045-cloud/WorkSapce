@@ -1,4 +1,4 @@
-window.createExplorer=({request,ask,esc,live,select})=>{
+window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
   const CM=window.ContextMenu;
   const el=k=>document.getElementById("ex-"+k);
   const page=document.getElementById("page-database");
@@ -7,7 +7,7 @@ window.createExplorer=({request,ask,esc,live,select})=>{
   const editor=window.createSqlEditor(el("sql"),execute);
   const expanded=new Set(),collapsed=new Set(),columns=new Map();
   const mongo=()=>session?.engine==="mongodb";
-  const extra=()=>["sqlite","mysql","mariadb","mongodb","oracle","duckdb","clickhouse"].includes(session?.engine);
+  const extra=()=>["mysql","mongodb","oracle"].includes(session?.engine);
   async function indexes(table){
     const owner=session;
     const result=await request("browse",{op:"indexes",id:owner.id,schema:table[0],table:table[1]});
@@ -50,11 +50,11 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     tab.server=choice==="ok"?opts:{};
     tab.offset=offset=0;await loadPage();
   }
-  const quote=name=>["mysql","mariadb"].includes(session.engine)?"`"+name.replaceAll("`","``")+"`":session.engine==="sqlserver"?"["+name.replaceAll("]","]]")+"]":'"'+name.replaceAll('"','""')+'"';
+  const quote=name=>session.engine==="mysql"?"`"+name.replaceAll("`","``")+"`":session.engine==="sqlserver"?"["+name.replaceAll("]","]]")+"]":'"'+name.replaceAll('"','""')+'"';
   let session,redis,items=[],cursor="0",target=null,offset=0,mode="table",token=0,sets=[],elapsed=0;
   const size=()=>Number(el("size").value);
   const message=s=>el("status").textContent=s;
-  const label=p=>["sqlite","duckdb"].includes(p.engine)?p.name+" · "+p.database:p.name+" · "+p.host+(p.host.includes("\\")?"":":"+p.port)+" / "+p.database;
+  const label=p=>p.name+" · "+p.host+(p.host.includes("\\")?"":":"+p.port)+" / "+p.database;
   const show=(key,yes)=>el(key).hidden=!yes;
   const draftKey=p=>JSON.stringify([p.engine,...(p.engine==="mongodb"?[p.authSource]:[]),p.host.toLowerCase(),p.port,p.database,p.user,p.windows,
     p.id.startsWith("db")?p.id:p.name]);
@@ -355,9 +355,38 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     button.style.paddingLeft=(6+Math.min(30,parts.length-1)*13)+"px";
     return false;
   }
+  let databases=[],pgSchemas=[],dbFolded=false,switching=false;
+  const allPg=()=>session?.engine==="postgres"&&session.showAll;
+  const rootOf=p=>p.parentId||p.id;
+  async function chooseDatabase(name){
+    if(switching)return;
+    if(name===session.database){dbFolded=!dbFolded;renderItems();return}
+    const owner=session;
+    switching=true;renderItems();
+    try{
+      const id=await switchPg(owner,name);
+      if(session===owner&&!page.hidden){
+        await open(id,databases);
+        el("items").querySelector(".ex-db-active")?.scrollIntoView({block:"nearest"});
+      }
+    }catch(e){CM.error(e)}
+    finally{switching=false;if(session===owner||allPg())renderItems()}
+  }
+  async function refreshDatabases(){
+    const owner=session;
+    try{
+      const entries=await request("pg_databases",{id:rootOf(owner)});
+      if(session!==owner)return;
+      databases=entries;renderItems();
+    }catch(e){if(session===owner)CM.error(e)}
+  }
+  function needsExpansion(){
+    return (allPg()&&dbFolded)||((collapsed.size>0||closedGroups.size>0)&&items.some(item=>collapsed.has(item[0])||closedGroups.has(groupKey(item))));
+  }
   function renderItems(){
-    const toggleAll=el("toggle-all"),open=collapsed.size>0||closedGroups.size>0;
-    toggleAll.title=open?"Mở các schema để hiện bảng":"Thu gọn tất cả schema";
+    const toggleAll=el("toggle-all"),open=!redis&&needsExpansion();
+    toggleAll.disabled=switching||(!allPg()&&!items.length);
+    toggleAll.title=(open?"Mở tất cả schema và nhóm bảng":"Thu gọn tất cả")+(allPg()?" · "+session.database:"");
     toggleAll.setAttribute("aria-label",toggleAll.title);
     toggleAll.innerHTML='<svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2 9h16v2H2z '+(open?"M5 7l5-5 5 5z M5 13l5 5 5-5z":"M5 2l5 5 5-5z M5 18l5-5 5 5z")+'"/></svg>';
     let schema=null,previousGroup=null;
@@ -365,7 +394,7 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     const f=el("search").value.toLowerCase();
     const nodes=document.createDocumentFragment();
     let total=0;
-    const matches=item=>!f||[item[0]+"."+item[1],item[2],groups.get(item[2]),item[4]].join(" ").toLowerCase().includes(f);
+    const matches=item=>!f||(allPg()&&session.database.toLowerCase().includes(f))||[item[0]+"."+item[1],item[2],groups.get(item[2]),item[4]].join(" ").toLowerCase().includes(f);
     if(!redis)for(const item of items)if(matches(item)){
       const k=groupKey(item);counts.set(k,(counts.get(k)||0)+1);
     }
@@ -418,8 +447,32 @@ window.createExplorer=({request,ask,esc,live,select})=>{
         }
       }
     });
-    el("items").replaceChildren(nodes);
-    el("total").textContent=total+(redis?" key":" đối tượng");
+    if(allPg()){
+      const populated=new Set(items.map(item=>item[0]));
+      for(const name of pgSchemas){
+        if(populated.has(name)||f&&!name.toLowerCase().includes(f)&&!session.database.toLowerCase().includes(f))continue;
+        const entry=document.createElement("button");entry.className="ex-schema";
+        entry.textContent=name+" · Trống";entry.disabled=true;nodes.append(entry);
+      }
+      const tree=document.createDocumentFragment();
+      for(const db of databases){
+        const current=db.name===session.database;
+        if(f&&!db.name.toLowerCase().includes(f)&&!(current&&total))continue;
+        const b=document.createElement("button");
+        b.className="ex-db"+(current?" ex-db-active":"");
+        b.textContent=(current&&!dbFolded?"▾ ":"▸ ")+db.name+(db.allowed?"":" · Thiếu CONNECT");
+        b.title=b.textContent;b.disabled=!db.allowed||switching;
+        b.onclick=()=>chooseDatabase(db.name);tree.append(b);
+        if(current&&!dbFolded){
+          const branch=document.createElement("div");branch.className="ex-db-branch";
+          branch.append(nodes);
+          if(!branch.childNodes.length)branch.textContent="Không có đối tượng hiển thị.";
+          tree.append(branch);
+        }
+      }
+      el("items").replaceChildren(tree);
+    }else el("items").replaceChildren(nodes);
+    el("total").textContent=(allPg()?databases.length+" database · ":"")+total+(redis?" key":" đối tượng");
     show("more",redis&&cursor!=="0");
   }
   function insertIdentifier(name){
@@ -780,17 +833,21 @@ window.createExplorer=({request,ask,esc,live,select})=>{
     if(!sql){message("Nhập câu lệnh SQL trước.");return;}
     editor.focus();await runTab({op:"query",sql,limit:Number(el("limit").value)});
   }
-  async function open(id){
+  async function open(id,known=null){
     close();session=live().find(x=>x.profile.id===id)?.profile;
     if(!session)return;
+    dbFolded=allPg()&&!known;pgSchemas=[];
+    databases=allPg()?(known||[{name:session.database,allowed:true}]):[];
+    if(allPg()&&!known)void refreshDatabases();
     redis=session.engine==="redis";foldedKeys.clear();show("lock",!redis&&!mongo());show("new",!mongo());el("tools").textContent=redis?(tree?"Danh sách":"Cây key"):"Công cụ ▾";
     page.classList.add("browsing");document.getElementById("explorer").hidden=false;
-    el("session").replaceChildren(...live().map(x=>new Option(label(x.profile),x.profile.id)));
-    el("session").value=id;el("heading").textContent=redis?"Redis keys":"Database Explorer";
-    el("engine").textContent=extra()?({oracle:"Oracle",clickhouse:"ClickHouse",duckdb:"DuckDB",mongodb:"MongoDB",mysql:"MySQL",mariadb:"MariaDB",sqlite:"SQLite"})[session.engine]:redis?"Redis":session.engine==="sqlserver"?"SQL Server":"PostgreSQL";
+    el("session").replaceChildren(...live().filter(x=>!x.profile.parentId||x.profile.id===id).map(x=>new Option(label(x.profile),x.profile.id)));
+    el("session").value=id;el("disconnect").title="Ngắt toàn bộ kết nối "+(live().find(x=>x.profile.id===rootOf(session))?.profile.name||session.name);el("heading").textContent=redis?"Redis keys":"Database Explorer";
+    el("engine").textContent=extra()?({oracle:"Oracle",mongodb:"MongoDB",mysql:"MySQL"})[session.engine]:redis?"Redis":session.engine==="sqlserver"?"SQL Server":"PostgreSQL";
     expanded.clear();collapsed.clear();closedGroups.clear();columns.clear();
     columnRows=[];mode="table";target=null;
     el("search").value="";el("search").placeholder=redis?"Tên key hoặc user:*":mongo()?"Tìm collection…":"Tìm schema, bảng, hàm…";
+    if(allPg())el("search").placeholder="Tìm database, schema, bảng…";
     reset();show("tabs",!redis);show("find",redis);show("editor",false);show("tree-actions",!redis);
     if(!redis){
       const profile=session;
@@ -801,19 +858,28 @@ window.createExplorer=({request,ask,esc,live,select})=>{
       space=restored;space.mongo=mongo();
       spaces.set(id,space);activate(space.active||newTab());
     }
+    if(allPg()){
+      const owner=session;
+      request("pg_schemas",{id}).then(names=>{if(session===owner){pgSchemas=names;renderItems()}}).catch(CM.error);
+    }
     await catalog();
   }
   el("session").onchange=()=>open(el("session").value);
-  el("back").onclick=()=>select(session);
-  el("refresh").onclick=()=>catalog();
+  el("add").onclick=()=>document.getElementById("db-new").click();
+  el("disconnect").onclick=()=>disconnect(rootOf(session));
+  el("back").onclick=()=>select(live().find(x=>x.profile.id===rootOf(session))?.profile||session);
+  el("refresh").onclick=()=>{if(allPg())void refreshDatabases();return catalog()};
   function expandAll(open){
     expanded.clear();collapsed.clear();closedGroups.clear();
-    if(!open)items.forEach(item=>collapsed.add(item[0]));
-    renderItems();el("items").scrollTop=0;
+    dbFolded=allPg()&&!open;
+    if(!open&&!allPg())items.forEach(item=>collapsed.add(item[0]));
+    renderItems();
+    if(allPg())el("items").querySelector(".ex-db-active")?.scrollIntoView({block:"start"});
+    else el("items").scrollTop=0;
   }
-  el("toggle-all").onclick=()=>expandAll(collapsed.size>0||closedGroups.size>0);
+  el("toggle-all").onclick=()=>expandAll(needsExpansion());
   el("filter").onsubmit=e=>{e.preventDefault();if(redis)catalog();else renderItems();};
-  el("search").oninput=()=>{if(!redis){collapsed.clear();closedGroups.clear();renderItems();}};
+  el("search").oninput=()=>{if(!redis){if(allPg())dbFolded=false;collapsed.clear();closedGroups.clear();renderItems();}};
   el("more").onclick=()=>catalog(true);
   el("items").onclick=e=>{
     const b=e.target.closest("button[data-i]");if(!b)return;

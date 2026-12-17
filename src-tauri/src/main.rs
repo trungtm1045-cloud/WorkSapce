@@ -21,9 +21,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 mod updates;
 mod menu;
 mod stacks;
-mod infra;
 mod tray;
-mod services;
+mod quick_share;
+mod phonelink;
 mod api;
 
 // ============================== Kiểu dữ liệu ==============================
@@ -45,6 +45,7 @@ struct ProjectInfo {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RunInfo {
+    iis_port: Option<u16>,
     wait_for_port: bool,
     id: String,
     pid: u32,
@@ -99,6 +100,7 @@ struct AppInfo {
 
 // Trạng thái sống của một project đang chạy.
 struct RunningProc {
+    iis_port: Option<u16>,
     pid: u32,
     started_at: i64,
     /// Killer tách riêng để thread wait không giữ khoá khi kill.
@@ -952,6 +954,8 @@ fn start_project(
         None
     });
     let mut cmd = launch_command(&dir, &run_command, port)?;
+    let iis_port=cmd.get_args().find_map(|arg|arg.to_str()?.strip_prefix("/port:")?.parse::<u16>().ok())
+        .filter(|_|Path::new(cmd.get_program()).file_name().is_some_and(|n|n.eq_ignore_ascii_case("iisexpress.exe")));
     if let Some(profile) = st.databases.get(&path) {
         profile.configure(&mut cmd)?;
     }
@@ -983,6 +987,7 @@ fn start_project(
     st.running.insert(
         id.clone(),
         RunningProc {
+            iis_port,
             pid,
             started_at,
             killer: Box::new(NullKiller { pid }),
@@ -1013,6 +1018,7 @@ fn start_project(
     });
 
     Ok(RunInfo {
+        iis_port,
         wait_for_port,
         id,
         pid,
@@ -1060,6 +1066,27 @@ fn stop_project(state: SState<'_>, id: String) -> Result<(), String> {
 }
 
 // ============================== Metrics ==============================
+
+fn iis_response(port:u16)->Result<u16,String>{
+    let client=reqwest::blocking::Client::builder().no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(40))
+        .build().map_err(|e|e.to_string())?;
+    let mut response=client.get(format!("http://127.0.0.1:{port}/"))
+        .header("Host",format!("localhost:{port}")).send().map_err(|_|"Chưa nhận được HTTP từ IIS")?;
+    let code=response.status().as_u16();
+    if (200..300).contains(&code){
+        std::io::copy(&mut response,&mut std::io::sink()).map_err(|_|"Trang IIS chưa tải xong")?;
+    }
+    Ok(code)
+}
+
+#[tauri::command]
+async fn iis_ready(state:SState<'_>,id:String,pid:u32)->Result<u16,String>{
+    let port=state.lock().map_err(|_|"Không đọc được phiên IIS")?.running.get(&id)
+        .filter(|p|p.pid==pid).and_then(|p|p.iis_port).ok_or("Phiên IIS đã đóng")?;
+    tauri::async_runtime::spawn_blocking(move||iis_response(port)).await.map_err(|_|"Không kiểm tra được IIS")?
+}
 
 #[tauri::command]
 fn port_available(port: u16) -> bool {
@@ -1292,6 +1319,24 @@ mod tests {
         assert_eq!(list[0].name,"Website");
     }
     #[test]
+    fn iis_waits_for_response_body() {
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+        let port=listener.local_addr().unwrap().port();
+        let server=thread::spawn(move||{
+            let (mut stream,_)=listener.accept().unwrap();
+            let mut request=[0u8;1024];
+            let len=stream.read(&mut request).unwrap();
+            assert!(String::from_utf8_lossy(&request[..len]).to_lowercase().contains(&format!("host: localhost:{port}")));
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n").unwrap();
+            thread::sleep(std::time::Duration::from_millis(350));
+            stream.write_all(b"OK").unwrap();
+        });
+        let start=std::time::Instant::now();
+        assert_eq!(iis_response(port).unwrap(),200);
+        assert!(start.elapsed().as_millis()>=350);
+        server.join().unwrap();
+    }
+    #[test]
     #[ignore = "requires IIS Express"]
     fn iis_express_site() {
         let dir = std::env::temp_dir().join(format!("WorkSpace IIS {}", std::process::id()));
@@ -1303,6 +1348,7 @@ mod tests {
         )
         .unwrap();
         fs::write(dir.join("probe.txt"), "workspace-ok").unwrap();
+        fs::write(dir.join("index.html"), "workspace-ready").unwrap();
         let port = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -1339,7 +1385,7 @@ mod tests {
                         ])
                         .output()
                         .unwrap();
-                    found = response.stdout == b"workspace-ok";
+                    found = response.stdout == b"workspace-ok" && iis_response(port)==Ok(200);
                     if found {
                         break;
                     }
@@ -2262,11 +2308,14 @@ fn app_info(app: AppHandle) -> AppInfo {
 // ============================== Main ==============================
 
 #[tauri::command(async)]
-fn note_window(app: AppHandle, id: String, open: bool) -> Result<(), String> {
+fn note_window(window: tauri::WebviewWindow, app: AppHandle, id: String, open: bool) -> Result<(), String> {
     if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
         return Err("Mã ghi chú không hợp lệ".into());
     }
     let label = format!("note-{id}");
+    if window.label() != "main" && (window.label() != label || open) {
+        return Err("Chỉ có thể đóng ghi chú hiện tại.".into());
+    }
     if let Some(window) = app.get_webview_window(&label) {
         if !open {
             return window.close().map_err(|e| e.to_string());
@@ -2297,23 +2346,69 @@ fn note_window(app: AppHandle, id: String, open: bool) -> Result<(), String> {
 
 mod database;
 
+fn restrict_commands(
+    dispatch: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if !window_command_allowed(invoke.message.webview_ref().label(), invoke.message.command()) {
+            invoke.resolver.reject("Cửa sổ không có quyền thực hiện lệnh này.");
+            return true;
+        }
+        dispatch(invoke)
+    }
+}
+
+fn window_command_allowed(label: &str, command: &str) -> bool {
+    match command {
+        "screen_frame" => label.starts_with("screen-"),
+        "note_window" => label == "main" || label.starts_with("note-"),
+        _ => label == "main",
+    }
+}
+
+#[test]
+fn secondary_windows_are_scoped() {
+    for action in ["term_write","db_action","install_update","phone","open_external"] {
+        assert!(window_command_allowed("main",action));
+        for label in ["note-1","screen-1","unknown"] {
+            assert!(!window_command_allowed(label, action));
+        }
+    }
+    assert!(window_command_allowed("screen-1","screen_frame"));
+    assert!(window_command_allowed("note-1","note_window"));
+    assert!(!window_command_allowed("note-1","screen_frame"));
+}
+
 fn main() {
     tray::wait_for_update();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::restore(app)))
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| quick_share::startup(app,args)))
         .setup(|app| {
+            let handle=app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tauri::Manager;
+                for delay in [0,3,10,30,60] {
+                    if delay>0 {tauri::async_runtime::spawn_blocking(move||std::thread::sleep(std::time::Duration::from_secs(delay))).await.ok();}
+                    if phonelink::phone_action(handle.clone(),handle.state::<phonelink::Link>(), "restore".into(),None).await.is_ok(){break;}
+                }
+            });
+            let args:Vec<_>=std::env::args_os().map(|a|a.to_string_lossy().into_owned()).collect();
+            if args.len()>1 {quick_share::startup(app.handle(),args);}
             if let Err(e) = tray::setup(app) { eprintln!("Tray: {e}"); }
             Ok(())
         })
         .manage(Mutex::new(AppState::new()))
         .manage(database::Pool::default())
-        .invoke_handler(tauri::generate_handler![
+        .manage(quick_share::Pending::default())
+        .manage(phonelink::Link::default())
+        .invoke_handler(restrict_commands(tauri::generate_handler![
+            phonelink::phone,
+            phonelink::screen_frame,
+            quick_share::quick_share,
             tray::background_mode,
             tray::hide_to_tray,
             tray::quit_workspace,
             tray::restore_workspace,
-            infra::infrastructure,
-            services::service_browser,
             api::api_client,
             updates::check_update,
             menu::save_text,
@@ -2334,6 +2429,7 @@ fn main() {
             stop_external,
             project_metrics,
             port_available,
+            iis_ready,
             port_snapshot,
             git_status,
             git_pull,
@@ -2346,7 +2442,12 @@ fn main() {
             term_close,
             open_external,
             app_info
-        ])
-        .run(tauri::generate_context!())
+        ]))
+        .build(tauri::generate_context!())
         .expect("lỗi khi chạy WorkSpace");
+    let code = app.run_return(|_, _| {});
+    if let Err(error) = updates::finish_update() {
+        eprintln!("Không khôi phục được bản cập nhật: {error}");
+    }
+    std::process::exit(code);
 }
