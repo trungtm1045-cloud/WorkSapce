@@ -26,7 +26,7 @@ window.setupUtilities=({$,call,CM,confirmMenu,toast,esc,act,projects,clock,level
     ["UUID v4",()=>crypto.randomUUID()],
     ["Loại dòng trùng",s=>[...new Set(s.split(/\r?\n/))].join("\n")]
   ];
-  formats.forEach(([name],i)=>el("op").add(new Option(name,i)));
+  formats.forEach(([name],i)=>el("op").add(new Option(["{ }","}{","64↑","64↓","%↑","%↓","◷→","←◷","#","◇","≠"][i]+"  "+name,i)));
   async function convert(){
     const input=value("input"),op=+value("op");
     el("output").value="";

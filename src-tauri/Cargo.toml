@@ -1,6 +1,6 @@
 [package]
 name = "workspace"
-version = "1.0.0"
+version = "1.0.7"
 description = "WorkSpace — bảng điều khiển chạy nhiều project code cùng lúc, nhẹ và nhanh"
 authors = ["Modozu"]
 license = "MIT"

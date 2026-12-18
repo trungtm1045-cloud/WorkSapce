@@ -299,7 +299,7 @@ pub fn workspace_root(dir: &Path) -> bool {
     .any(|f| first_file(dir, f))
         || read_json_file(&dir.join("package.json")).is_some_and(|p| p.get("workspaces").is_some())
 }
-fn manager(dir: &Path) -> &'static str {
+pub(super) fn manager(dir: &Path) -> &'static str {
     for root in dir.ancestors().take(6) {
         let p = read_json_file(&root.join("package.json")).unwrap_or_default();
         if let Some(m) = p["packageManager"]

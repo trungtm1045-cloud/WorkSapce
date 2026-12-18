@@ -70,7 +70,7 @@ button:hover:not(:disabled) {background:var(--sel)}
 button:disabled,select:disabled {opacity:.48;cursor:not-allowed}
 button.primary {background:var(--accent);border-color:var(--accent);color:var(--ink)}
 button.primary:hover:not(:disabled) {background:var(--accent);filter:brightness(1.08)}
-button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible {
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible,.search:focus-within {
   outline:2px solid var(--blue);outline-offset:2px
 }
 input[type="checkbox"] {width:15px;height:15px;accent-color:var(--good);vertical-align:middle;cursor:pointer}
@@ -166,7 +166,7 @@ main>.page:not(#page-projects,#page-git,.browsing)>.page-head {position:sticky;t
 @media(max-width:760px){.db-layout{grid-template-columns:1fr}#db-tree{max-height:190px;min-height:0}}
 .panel-foot {border-top:1px solid var(--line);padding:6px 12px;flex-wrap:wrap}
 .search {padding-left:7px;border:1px solid var(--line);border-radius:5px;background:var(--inset);gap:2px}
-.search input:not([type="checkbox"]) {border:0;min-height:28px;width:145px}
+.search input:not([type="checkbox"]) {border:0;outline:none;background:transparent;min-height:28px;width:145px}
 .search kbd {margin-right:5px}.bulk {display:flex;align-items:center;gap:7px;background:var(--sel);padding:6px 12px}
 .table-scroll {overflow:auto}table {width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
 th,td {border-top:1px solid var(--line);padding:7px 8px;text-align:left}
@@ -284,6 +284,13 @@ main:has(#page-projects:not([hidden])) {height:100dvh;overflow:hidden}
 #inspect-name {max-width:32vw}
 #inspector>.tabs {flex-wrap:nowrap}
 #inspect-process,#inspect-git {overflow:auto;min-height:0;overflow-wrap:anywhere}
+#inspect-build {display:flex;flex-direction:column;min-height:0;overflow:auto}
+#inspect-build .toolbar {flex:none}
+#build-output {flex:1;margin:0;min-height:48px;padding:8px 12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;background:var(--inset);font:12px/1.55 var(--mono)}
+#build-status {font-size:12px;margin-left:auto}
+.build-result {display:block;border:none;background:none;min-height:16px;padding:0;font:11px var(--mono)}
+.build-config label,.build-config input:not([type=checkbox]) {display:block;width:100%;margin-block:6px}
+.build-config input {font-family:var(--mono)}
 #inspect-terminal {display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
 #inspect-terminal .panel-head {padding:3px 9px;background:var(--inset)}
 #inspect-terminal .panel-foot,#term-area {grid-column:1/-1}
@@ -446,3 +453,28 @@ li.task.done {color:var(--good);text-decoration:line-through solid var(--good)}
 .term-host.left-pane {right:50%;border-right:1px solid var(--line);padding-right:6px}
 .term-host.right-pane {left:calc(50% + 6px)}
 .project-group {text-decoration:underline dotted;text-underline-offset:3px}
+
+.dep-map {max-height:55vh;overflow:auto;margin-top:10px}
+.dep-map>div {display:grid;grid-template-columns:45% 55%;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.dep-map>div>div+div>div {display:flex;align-items:center;margin:4px 0}
+.dep-map>div>div+div>div:before {content:"";width:25px;margin-right:6px;border-top:2px solid var(--accent)}
+.dep-map>div>div+div>.suggested:before {border-top-style:dashed}
+.dep-map button {white-space:normal;overflow-wrap:anywhere;max-width:85%}
+
+#page-support textarea,.work-form textarea {width:100%;min-height:100px;resize:vertical;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:10px;font:13px var(--mono);margin-block:10px}
+#page-support input[type=file] {max-width:75%}
+.compare-input,.diff-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.diff-view {overflow:auto;max-height:48vh;user-select:text;background:var(--inset);margin-top:10px;font:12px/1.6 var(--mono)}
+.diff-row>div {white-space:pre-wrap;overflow-wrap:anywhere;padding-inline:6px}
+.diff-view.unified .diff-row {display:block}
+.diff-row .added {background:#20c97426}.diff-row .removed {background:#ed535326}
+.diff-row b {background:#f4c14440}
+#page-support button[aria-pressed=true] {color:var(--accent);border-color:var(--accent)}
+
+.book-row {display:flex;gap:6px;margin:5px 0}
+.book-row button:first-child {text-align:left;white-space:normal;flex:1;overflow-wrap:anywhere;justify-content:flex-start}
+
+.work-form {white-space:normal;overflow-wrap:anywhere}
+.work-form .scan-list>button {width:100%;white-space:pre-wrap;text-align:left;justify-content:flex-start;margin:2px 0}
+.work-form input,.work-form select {max-width:100%;margin:4px}
+#dialog:has(.diff-view) {width:min(1150px,94vw)}

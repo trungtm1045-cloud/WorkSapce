@@ -21,6 +21,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 mod updates;
 mod menu;
 mod stacks;
+mod git_tools;
+mod project_build;
+mod project_tools;
 mod tray;
 mod quick_share;
 mod phonelink;
@@ -381,6 +384,15 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
             stacks::with_port(dir,&mut line,port);
         }
     }
+    let mut cmd = project_shell(&line);
+    if let Some(port) = port {
+        cmd.env("PORT", port.to_string());
+        if line.ends_with("bootRun") || line.contains("spring-boot:run") || line.contains(" bootRun ") {cmd.env("SERVER_PORT",port.to_string());}
+    }
+    Ok(cmd)
+}
+
+fn project_shell(line: &str) -> Command {
     let mut cmd = if cfg!(windows) {
         hidden_command("cmd")
     } else {
@@ -393,11 +405,7 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
     }
     #[cfg(not(windows))]
     cmd.arg("-c").arg(line);
-    if let Some(port) = port {
-        cmd.env("PORT", port.to_string());
-        if line.ends_with("bootRun") || line.contains("spring-boot:run") || line.contains(" bootRun ") {cmd.env("SERVER_PORT",port.to_string());}
-    }
-    Ok(cmd)
+    cmd
 }
 
 #[cfg(windows)]
@@ -932,6 +940,7 @@ fn start_project(
     path: String,
     run_command: String,
     port: Option<u16>,
+    environment: Option<String>,
 ) -> Result<RunInfo, String> {
     let mut st = state
         .lock()
@@ -954,6 +963,11 @@ fn start_project(
         None
     });
     let mut cmd = launch_command(&dir, &run_command, port)?;
+    if let Some(env)=environment {
+        if !matches!(env.as_str(),"Local"|"Development"|"Test"|"UAT"){return Err("Môi trường không hợp lệ".into())}
+        cmd.env("ASPNETCORE_ENVIRONMENT",&env).env("DOTNET_ENVIRONMENT",&env).env("APP_ENV",&env);
+        if dir.join("package.json").exists(){cmd.env("NODE_ENV",env.to_ascii_lowercase());}
+    }
     let iis_port=cmd.get_args().find_map(|arg|arg.to_str()?.strip_prefix("/port:")?.parse::<u16>().ok())
         .filter(|_|Path::new(cmd.get_program()).file_name().is_some_and(|n|n.eq_ignore_ascii_case("iisexpress.exe")));
     if let Some(profile) = st.databases.get(&path) {
@@ -1748,7 +1762,8 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
         if code.contains("ginSwagger.") { add("/swagger/index.html",file); }
         if code.contains("swagger-ui-express") { add("/api-docs",file); }
     }
-    serde_json::json!({"command":command,"routes":routes,"sources":sources,"tls":tls,"specPaths":spec_paths})
+    serde_json::json!({"command":command,"routes":routes,"sources":sources,"tls":tls,"specPaths":spec_paths,
+        "install":project_tools::install(dir,&stack),"build":project_build::defaults(dir,&stack)})
 }
 
 fn display_remote(raw: &str) -> String {
@@ -2425,6 +2440,12 @@ fn main() {
             git_roots,
             git_sync,
             start_project,
+            project_tools::project_links,
+            project_tools::package_info,
+            project_tools::project_health,
+            project_tools::project_changes,
+            project_build::build_project,
+            project_build::cancel_build,
             stop_project,
             stop_external,
             project_metrics,
@@ -2433,6 +2454,7 @@ fn main() {
             port_snapshot,
             git_status,
             git_pull,
+            git_tools::git_tools,
             git_action,
             doctor,
             install_tool,

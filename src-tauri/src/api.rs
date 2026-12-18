@@ -160,7 +160,7 @@ fn send(input: Input) -> Result<Value> {
     )
 }
 
-// Save only explicitly configured environment values, never requests or responses.
+// Environment and request books have separate DPAPI scopes. Responses are never persisted.
 fn environment(dir: &Path, i: Input) -> Result<Value> {
     use sha2::{Digest, Sha256};
     let id: String = Sha256::digest(i.key.as_bytes())
@@ -178,7 +178,9 @@ fn environment(dir: &Path, i: Input) -> Result<Value> {
             Err(_) => Err(err.into()),
         };
     }
-    if i.body.len() > 65536 {
+    if i.key.starts_with("request-book:") {
+        if i.body.len()>2*1024*1024 {return Err("Bộ sưu tập vượt 2 MiB.".into());}
+    } else if i.body.len() > 65536 {
         return Err("Cấu hình môi trường vượt 64 KiB.".into());
     }
     let data: Value = serde_json::from_str(&i.body).map_err(|_| err)?;

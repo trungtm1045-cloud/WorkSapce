@@ -1,8 +1,16 @@
-# WorkSpace 1.0.0
+# WorkSpace 1.0.7
+
+[Hướng dẫn Project Manager, Git, Hỗ trợ và API Client trong 1.0.1–1.0.7](docs/WORKSPACE-1.0.x.md)
 
 [Chữ ký bản phát hành, đóng gói và kiểm tra EXE/APK](docs/UPDATES.md)
 
 [Hướng dẫn sử dụng PhoneLink 1.0.0](docs/PHONELINK-GUIDE.md)
+
+### Build project thủ công
+
+Mở **Project Inspector → Build** hoặc nhấp chuột phải lên project và chọn **Build / Rebuild / Clean**. Chọn **Lệnh** để xem, sửa hoặc đặt lại lệnh riêng của project. Lệnh chạy tại thư mục project. Chỉ dùng với mã nguồn tin cậy. WorkSpace không tự gọi ba tác vụ này khi lưu file, Run hoặc Restart. Lệnh chạy của project vẫn có thể tự biên dịch theo cơ chế của công cụ, ví dụ `dotnet run`.
+
+WorkSpace chạy một tác vụ build tại một thời điểm. Bấm kết quả trong cột trạng thái để xem log gần nhất của project trong phiên. **Hủy tác vụ** chỉ nhắm vào tiến trình build. Clean và Rebuild có thể xóa đầu ra cũ. Với IIS Express, dừng site trước nếu gặp lỗi khóa DLL. Nếu project cần build cả solution, chỉ định đường dẫn tới tệp .sln trong **Lệnh**.
 
 [PhoneLink · Android Companion, Quick Share và kế hoạch phát triển](docs/PHONELINK.md)
 

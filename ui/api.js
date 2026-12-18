@@ -153,6 +153,16 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     for(const pair of query)url.searchParams.append(...pair);
     return url;
   }
+  const book=RequestBook.init({el,invoke,session,ask,act,CM,toast,esc,
+    read:()=>({method:val("method"),url:requestUrl().href,headers:[...auth().map(h=>h.join(": ")),expand(val("headers"))].filter(Boolean).join("\n"),body:expand(val("body"))}),
+    apply:r=>{
+      const url=new URL(r.url);
+      if(url.pathname.startsWith("//"))throw Error("Kiểm tra đường dẫn");
+      ++version;clearSpec();choose(null);put("token","");put("base",url.origin);
+      put("path",url.pathname+url.search);put("method",r.method);put("headers",r.headers);put("body",r.body);
+      tab(r.body?"body":"headers");
+    }
+  });
   async function send(){
     if(sending)return;
     const stamp=version,method=val("method"),url=requestUrl();
@@ -175,7 +185,11 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
         !await confirmMenu("Gửi "+method+" · "+val("env")+"?",url.origin+url.pathname+"\nKiểm tra đúng môi trường và dữ liệu trước khi gửi."))return;
       if(stamp!==version)return;
       resetResponse();text("status","Đang gửi…");
-      const res=await invoke("send",{method,url:url.href,headers,body});
+      const scope=book.scope(),summary={method,url:url.href,headers:"",body:""};
+      let res;
+      try{res=await invoke("send",{method,url:url.href,headers,body})}
+      catch(e){void book.record(scope,summary,"Lỗi");throw e}
+      void book.record(scope,summary,res.status+" · "+res.ms+"ms");
       if(stamp!==version)return;
       res.raw=res.body;
       if(/^\s*[\[{]/.test(res.body)){

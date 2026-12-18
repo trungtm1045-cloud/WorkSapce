@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (1.0.0)</title>
+  <title>WorkSpace (1.0.7)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
@@ -17,6 +17,7 @@
   <script defer src="db-results.js"></script>
   <script defer src="explorer.js"></script>
   <script defer src="openapi.js"></script>
+  <script defer src="request-book.js"></script>
   <script defer src="api.js"></script>
   <script defer src="utilities.js"></script>
   <script defer src="tool-guides.js"></script>
@@ -25,6 +26,9 @@
   <link rel="stylesheet" href="appearance.css">
   <script defer src="appearance.js"></script>
   <script defer src="phone-dev.js"></script>
+  <script defer src="project-tools.js"></script>
+  <script defer src="support.js"></script>
+  <script defer src="git-tools.js"></script>
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
 </head>
@@ -101,7 +105,7 @@
                 <kbd>/</kbd>
               </label>
               <select id="group-filter" aria-label="Lọc nhóm"></select>
-              <button id="manage-groups">Nhóm</button>
+              <button id="dependency-map" title="Sơ đồ phụ thuộc" aria-label="Sơ đồ phụ thuộc"><span data-icon="git"></span></button><button id="manage-groups">Nhóm</button>
               <select id="project-filter" aria-label="Lọc trạng thái">
                 <option value="all">Mọi trạng thái</option>
                 <option value="running">Running</option>
@@ -116,7 +120,7 @@
             <b id="selected-count"></b>
             <button id="assign-group">Gán nhóm</button>
             <button id="run-group"><span data-icon="play"></span>Run nhóm</button>
-            <button id="stop-group"><span data-icon="stop"></span>Stop nhóm</button>
+            <button id="smart-run">Run theo thứ tự</button><button id="stop-group"><span data-icon="stop"></span>Stop nhóm</button>
             <button id="remove-selected" class="danger-text"><span data-icon="trash"></span>Gỡ đã chọn</button>
             <button id="clear-selection">Bỏ chọn</button>
           </div>
@@ -152,10 +156,24 @@
           <div class="tabs" aria-label="Chi tiết project">
             <button data-tab="logs"><span data-icon="logs"></span>Logs</button>
             <button data-tab="process"><span data-icon="pulse"></span>Process</button>
+            <button data-tab="build"><span data-icon="build"></span>Build</button>
             <button data-tab="terminal"><span data-icon="terminal"></span>Terminal</button>
             <button data-tab="git"><span data-icon="git"></span>Git</button>
           </div>
 
+          <div id="inspect-build" hidden>
+            <div class="toolbar">
+              <button class="primary" data-build="0">Build</button>
+              <button data-build="1">Rebuild</button>
+              <button data-build="2">Clean</button>
+              <button data-build="3">Install Packages</button>
+              <button id="build-history">Lịch sử</button>
+              <button id="build-config" title="Cấu hình lệnh build"><span data-icon="settings"></span>Lệnh</button>
+              <button id="build-stop" class="danger-text" hidden>Hủy tác vụ</button>
+              <span id="build-status" role="status"></span>
+            </div>
+            <pre id="build-output" tabindex="0" aria-label="Nhật ký build"></pre>
+          </div>
           <div id="inspect-logs">
             <div class="toolbar">
               <select id="level" aria-label="Mức log">
@@ -237,7 +255,7 @@
         <header class="page-head">
           <div class="inline"><h2>Git</h2><select id="git-project" aria-label="Kho Git"></select></div>
           <div class="actions">
-            <button data-git="reload"><span data-icon="restart"></span>Làm mới</button><button data-git="fetch"><span data-icon="down"></span>Fetch</button>
+            <button id="git-many">Nhiều kho</button><button id="git-more">Công cụ Git</button><button data-git="reload"><span data-icon="restart"></span>Làm mới</button><button data-git="fetch"><span data-icon="down"></span>Fetch</button>
             <button data-git="pull">Pull --ff-only</button><button class="primary" data-git="create">+ Nhánh</button>
           </div>
         </header>
@@ -513,7 +531,7 @@
       </section>
       <section id="page-api" class="page browsing" hidden>
         <header class="page-head">
-          <h1>API Client</h1>
+          <div class="actions"><h1>API Client</h1><button id="api-import">Import cURL</button><button id="api-export">Export cURL</button><button id="api-bookmark">+ Lưu</button><button id="api-collection">Collections</button><button id="api-history">Lịch sử</button></div>
           <div class="actions">
             <select id="api-project" aria-label="Project cho API"></select>
             <select id="api-env" aria-label="Môi trường"><option>Local</option><option>Dev</option><option>Test</option><option>Production</option></select>
@@ -548,7 +566,7 @@
               <div id="api-params" class="api-edit"></div>
               <textarea class="api-edit" id="api-headers" hidden aria-label="Request headers" spellcheck="false" placeholder="Mỗi dòng một header, ví dụ Accept: application/json"></textarea>
               <textarea class="api-edit" id="api-body" hidden aria-label="Request body" spellcheck="false" placeholder="Nội dung request · hỗ trợ {{biến}}"></textarea>
-              <div class="api-edit" id="api-auth" hidden><label>Bearer token<input id="api-token" type="password" autocomplete="off" placeholder="Chỉ giữ trong phiên hiện tại"></label>
+              <div class="api-edit" id="api-auth" hidden><label>Bearer token<input id="api-token" type="password" autocomplete="off" placeholder="Chỉ giữ trong phiên hiện tại"></label><button id="inspect-jwt">JWT Inspector</button>
                 <small>Áp dụng cho request và tài liệu cùng máy chủ. Đổi Base URL sẽ xóa token. Với API key, nhập trong Headers.</small></div>
               <pre class="api-edit" id="api-schema" hidden></pre>
             </section>
@@ -561,9 +579,37 @@
           </div>
         </div>
       </section>
+      <section id="page-support" class="page" hidden>
+        <header class="page-head"><h1>Hỗ trợ</h1><div class="actions">
+          <button data-helper="cron" aria-pressed="true"><span data-icon="cron"></span>Cron Expression</button>
+          <button data-helper="jwt"><span data-icon="jwt"></span>JWT Inspector</button>
+          <button data-helper="cmp"><span data-icon="diff"></span>File Compare</button>
+        </div></header>
+        <section class="panel pad" id="helper-cron">
+          <div class="actions"><select id="cron-type" aria-label="Loại Cron"><option>Unix</option><option>Hangfire</option><option value="quartz">Quartz</option></select>
+          <input id="cron-expr" aria-label="Cron" value="*/15 * * * *"><select id="cron-zone" aria-label="Múi giờ"><option value="420">UTC+7 · Việt Nam</option><option value="0">UTC</option></select>
+          <select id="cron-count" aria-label="Số lần"><option>5</option><option>10</option><option>20</option></select>
+          <button id="cron-run" class="primary">Xem lịch</button><button id="cron-copy">Copy</button></div>
+          <p>Mỗi <input id="cron-min" aria-label="Phút" type="number" min="1" max="59" value="15"> phút <button id="cron-generate">Tạo biểu thức</button></p>
+          <small>Unix / Hangfire gồm 5 trường. Quartz thêm giây, năm tùy chọn và ? ở ngày hoặc thứ. Hỗ trợ L cuối tháng và # theo tuần.</small>
+          <pre id="cron-out" class="output"></pre>
+        </section>
+        <section class="panel pad" id="helper-jwt" hidden>
+          <textarea id="jwt-input" spellcheck="false" placeholder="Dán JWT ở đây · giải mã cục bộ"></textarea>
+          <div class="actions"><button class="primary" id="jwt-read">Giải mã</button><input id="jwt-find" placeholder="Tìm claim"><button id="jwt-clear">Xóa</button></div>
+          <pre id="jwt-time"></pre><pre id="jwt-json" class="output"></pre>
+        </section>
+        <section class="panel pad" id="helper-cmp" hidden>
+          <div class="compare-input"><div><input type="file" id="file-a"><button id="copy-a">Copy</button><textarea id="cmp-a" placeholder="Dán nội dung hoặc thả file A"></textarea></div><div><input type="file" id="file-b"><button id="copy-b">Copy</button><textarea id="cmp-b" placeholder="Dán nội dung hoặc thả file B"></textarea></div></div>
+          <div class="actions"><button class="primary" id="cmp-go">So sánh</button>
+          <label><input type="checkbox" id="cmp-space"> Bỏ khoảng trắng</label><label><input type="checkbox" id="cmp-case"> Bỏ hoa thường</label><label><input type="checkbox" id="cmp-json"> JSON</label><label><input type="checkbox" id="cmp-inline"> Inline</label>
+          <button id="cmp-prev" title="Khác biệt trước">↑</button><button id="cmp-next" title="Khác biệt tiếp theo">↓</button><span id="cmp-total"></span></div>
+          <div id="cmp-view"></div>
+        </section>
+      </section>
       <section id="page-utilities" class="page browsing" hidden>
         <header class="page-head"><h1>Công cụ</h1><div id="ut-tabs" class="actions">
-          <button data-ut="dev">Developer Tools</button><button data-ut="logs">Log Viewer</button><button data-ut="ports">Port Manager</button>
+          <button data-ut="dev"><span data-icon="api"></span>Developer Tools</button><button data-ut="logs"><span data-icon="logs"></span>Log Viewer</button><button data-ut="ports"><span data-icon="port"></span>Port Manager</button>
         </div></header>
         <section id="ut-dev" class="panel">
           <div class="panel-head"><select id="ut-op" aria-label="Công cụ chuyển đổi"></select>

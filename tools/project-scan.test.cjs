@@ -1,6 +1,6 @@
 // Run the built-in demo in a temporary Chrome profile. No real folders are scanned.
 const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("node:url");
-const {spawnSync}=require("node:child_process");
+const {spawn}=require("node:child_process");
 async function run(){
   const wait=()=>new Promise(resolve=>setTimeout(resolve,200));
   const ok=(condition,message)=>{if(!condition)throw Error(message)};
@@ -31,6 +31,73 @@ async function run(){
     fold.click();await Promise.resolve();
     ok(table.offsetHeight>available,"collapse from maximized");
     fold.click();await Promise.resolve();
+    find('[data-tab="build"]').click();await wait();
+    const build=find('[data-build="0"]'),clean=find('[data-build="2"]');
+    ok(!build.disabled&&find("#inspect-build").offsetHeight>0&&!find(".build-result"),"manual build only");
+    const begin=async()=>{
+      build.click();await wait();
+      ok(find("#dialog").open&&find("#dialog-body").textContent.includes("demo build"),"confirm on running project");
+      const accepted=new Promise(resolve=>find("#dialog").addEventListener("close",resolve,{once:true}));
+      find('[data-choice="yes"]').click();await accepted;await wait();
+    };
+    await begin();
+    ok(build.disabled&&clean.disabled&&find(".build-result [data-start]"),"active build");
+    find("#build-stop").click();
+    for(let i=0;i<5;i++)await wait();
+    ok(find(".build-result").textContent.includes("Đã hủy")&&!build.disabled,"cancel");
+    clean.click();await wait();
+    ok(find("#dialog").open&&find("#dialog-body").textContent.includes("demo clean"),"clean confirmation");
+    const dismissed=new Promise(resolve=>find("#dialog").addEventListener("close",resolve,{once:true}));
+    find('[data-choice="cancel"]').click();await dismissed;
+    ok(find(".build-result").textContent.includes("Đã hủy"),"no clean on dismissal");
+    await begin();
+    find('[data-tab="logs"]').click();
+    for(let i=0;i<5;i++)await wait();
+    ok(find(".build-result.good"),"build completed in background");
+    find(".build-result").click();await wait();
+    ok(find("#build-output").offsetHeight&&find("#build-output").textContent.includes("Mã thoát · 0"),"open build log");
+    for(const action of ["save","reset"]){
+      find("#build-config").click();await wait();
+      const input=find(".build-config input");
+      if(action==="save")input.value="custom build";
+      else ok(input.value==="custom build","saved command");
+      const closedConfig=new Promise(resolve=>find("#dialog").addEventListener("close",resolve,{once:true}));
+      find('[data-choice="'+action+'"]').click();await closedConfig;await wait();
+      ok(build.title===(action==="save"?"custom build":"demo build"),"config "+action);
+    }
+    const respond=async key=>{
+      const done=new Promise(resolve=>find("#dialog").addEventListener("close",resolve,{once:true}));
+      find('[data-choice="'+key+'"]').click();await done;await wait();
+    };
+    find('[data-build="3"]').click();await wait();
+    ok(find("#dialog-title").textContent.includes("npm"),"package options");
+    await respond("ok");
+    ok(find("#dialog-body").textContent.includes("npm install"),"preview install");
+    await respond("cancel");
+    find("#dependency-map").click();await wait();
+    ok(find(".dep-map button"),"dependency diagram");await respond("cancel");
+    find('[data-page="support"]').click();await wait();
+    find("#cron-run").click();await wait();
+    ok(find("#cron-out").textContent.includes("15 phút"),"cron preview");
+    find('[data-helper="cmp"]').click();
+    find("#cmp-a").value="old";find("#cmp-b").value="new";
+    find("#cmp-go").click();await wait();
+    ok(find("#cmp-view .added").textContent.includes("new"),"diff output");
+    find('[data-page="api"]').click();await wait();
+    find("#api-import").click();await wait();
+    find("#dialog textarea").value="curl https://example.invalid/path -H 'Authorization: secret'";
+    await respond("ok");await respond("yes");
+    ok(find("#api-path").value==="/path","curl input");
+    find("#api-export").click();await wait();
+    ok(!find("#dialog textarea").value.includes("secret"),"redacted export");
+    await respond("cancel");
+    find("#api-bookmark").click();await wait();
+    find("#dialog-body input").value="Group / demo";
+    await respond("ok");await respond("yes");
+    find("#api-collection").click();await wait();
+    ok(find(".book-row")?.textContent.includes("Group / demo"),"collection saved");
+    await respond("close");
+    find('[data-page="projects"]').click();await wait();
     await open();
     const [all,existing]=document.querySelectorAll(".scan-controls input");
     const rows=[...document.querySelectorAll(".scan-item input")];
@@ -63,20 +130,47 @@ async function run(){
   }catch(e){document.body.textContent="FAIL "+e.message}
 }
 const ui=path.resolve(__dirname,"../ui");
-const dir=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"workspace-scan-"));
-try{
-  const file=path.join(dir,"test.html");
-  const html=fs.readFileSync(path.join(ui,"index.html"),"utf8")
-    .replace("<head>",'<head><base href="'+pathToFileURL(ui).href+'/">')
-    .replace("</body>",'<script>window.addEventListener("load",'+run.toString()+')</script></body>');
-  fs.writeFileSync(file,html);
-  for(const size of ["1000,720","1680,1050"]){
-  const result=spawnSync(process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",
-    ["--headless","--disable-background-networking","--disable-gpu","--no-first-run","--user-data-dir="+path.join(dir,"profile"),
-      "--window-size="+size,"--virtual-time-budget=4000","--dump-dom",pathToFileURL(file).href],
-    {windowsHide:true,encoding:"utf8",timeout:30000,maxBuffer:4000000});
-  const message=result.stdout?.match(/<body[^>]*>((?:PASS|FAIL)[^<]*)/i)?.[1];
-  if(!message?.startsWith("PASS"))throw Error(message||result.error||result.stderr?.slice(-300)||"Missing test result");
-  console.log(message);
+async function check(width,height){
+  const tmp=require("node:os").tmpdir();
+  const dir=fs.mkdtempSync(path.join(tmp,"workspace-scan-"));
+  const child=spawn(process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",
+    ["--headless","--disable-background-networking","--disable-gpu","--no-first-run","--remote-debugging-pipe","--user-data-dir="+dir,
+      "--window-size="+width+","+height],{windowsHide:true,stdio:["ignore","ignore","ignore","pipe","pipe"]});
+  const exited=new Promise(resolve=>child.once("exit",resolve));
+  const pending=new Map();
+  let seq=0,data="";
+  child.stdio[4].setEncoding("utf8");
+  child.stdio[4].on("data",chunk=>{
+    data+=chunk;
+    let i;
+    while((i=data.indexOf("\0"))!==-1){
+      const msg=JSON.parse(data.slice(0,i));data=data.slice(i+1);
+      if(msg.id){pending.get(msg.id)?.(msg);pending.delete(msg.id)}
+    }
+  });
+  function send(method,params={},sessionId){
+    return new Promise((resolve,reject)=>{
+      const id=++seq;
+      pending.set(id,m=>m.error?reject(Error(m.error.message)):resolve(m.result));
+      child.stdio[3].write(JSON.stringify({id,method,params,sessionId})+"\0");
+    });
   }
-}finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})}
+  const timer=setTimeout(()=>{child.kill();process.exitCode=1;console.error("Chrome timeout")},30000);
+  try{
+    const {targetId}=await send("Target.createTarget",{url:"about:blank"});
+    const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
+    await send("Page.navigate",{url:pathToFileURL(path.join(ui,"index.html")).href},sessionId);
+    const {result,exceptionDetails}=await send("Runtime.evaluate",{
+      expression:"(async()=>{if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));await ("+run.toString()+")();return document.body.textContent})()",
+      awaitPromise:true,returnByValue:true
+    },sessionId);
+    if(!result.value?.startsWith("PASS"))throw Error(exceptionDetails?.text||result.value?.slice(0,180)||"Missing result");
+    console.log(result.value);
+  }finally{
+    send("Browser.close").catch(()=>{});
+    await exited;clearTimeout(timer);
+    if(path.dirname(dir)===tmp&&path.basename(dir).startsWith("workspace-scan-"))
+      fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});
+  }
+}
+check(1000,720).then(()=>check(1680,1050)).catch(e=>{console.error(e);process.exitCode=1});
