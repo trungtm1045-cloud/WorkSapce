@@ -23,6 +23,7 @@
   });
   const clock = ts => timeFormat.format(new Date(ts));
   const paths = {
+    hub:'<circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="12" cy="21" r="2"/><path d="m7 7 3 3m4 0 3-3m-5 8v4"/>',
     support:'<circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v2m0 2v2"/>',
     cron:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
     jwt:'<path d="m12 2 9 4v6q0 6-9 10Q3 18 3 12V6zM8 12l3 3 5-6"/>',
@@ -78,6 +79,7 @@
     database:["Database","database"],
     api:["API Client","api"],
     phonelink:["PhoneLink","phone"],
+    aihub:["AI Hub","hub"],
     utilities:["Công cụ","toolbox"],support:["Hỗ trợ","support"],
     doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const stacks = {
@@ -221,7 +223,7 @@
     await sleep(35);
     switch (cmd) {
       case "phone": return a.action==="ips"?[]:a.action==="scan"?{}:null;
-      case "app_info": return {version:"1.0.7 · preview",os:"Windows mẫu"};
+      case "app_info": return {version:"1.1.0 · preview",os:"Windows mẫu"};
       case "pick_folder": return DEMO_ROOT;
       case "scan_root": return demoRows.map(x => ({...x}));
       case "doctor": return sampleTools.map(x => ({...x}));
@@ -569,9 +571,11 @@
     assign:(p,port)=>{p.override=port;saveProjects();paintTable();paintInspector(false);},
     inspect:p=>{selectProject(p.id);showPage("projects");}
   });
+  click("inspect-ai",()=>showPage("aihub",inspectId));
   click("inspect-api",()=>showPage("api",inspectId));
   const phoneLink=window.setupPhoneLink({call,act,toast,confirmMenu,open:()=>showPage("phonelink"),active:()=>page==="phonelink"&&!hiddenToTray});
   const support=Support.init({act,CM,toast});
+  const hub=AIHub.init({call,act,ask,toast,projects,esc,demo});
   click("inspect-jwt",()=>{
     showPage("support");support.select("jwt");$("jwt-input").value=$("api-token").value;$("jwt-read").click();
   });
@@ -587,6 +591,7 @@
     if (next === "database") openDatabase();
     phoneLink.navigate();
     if (next === "api") act(api.show)(projectId,inspectId);
+    if (next === "aihub") act(hub.show)(projectId);
     if (next === "utilities") utilities.show();
     if (next === "doctor") { paintDoctor(); if (!toolsKnown) act(checkTools)(); }
     if (next === "settings") { $("default-root").value = prefs.root; paintSettings(); }

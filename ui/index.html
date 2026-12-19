@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (1.0.7)</title>
+  <title>WorkSpace (1.1.0)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="ai-hub.css">
+  <link rel="stylesheet" href="ai-chat.css">
   <link rel="stylesheet" href="explorer.css">
   <link rel="stylesheet" href="api.css">
   <script defer src="vendor/xterm.js"></script>
@@ -29,6 +31,12 @@
   <script defer src="project-tools.js"></script>
   <script defer src="compare.js"></script>
   <script defer src="support.js"></script>
+  <script defer src="ai-connect.js"></script>
+  <script defer src="ai-desk.js"></script>
+  <link rel="stylesheet" href="ai-desk.css">
+  <script defer src="ai-side.js"></script>
+  <script defer src="ai-chat.js"></script>
+  <script defer src="ai-hub.js"></script>
   <script defer src="git-tools.js"></script>
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
@@ -147,6 +155,7 @@
             <div class="actions">
               <button id="inspect-restart"><span data-icon="restart"></span>Restart</button>
               <button id="quick-open" hidden></button>
+              <button id="inspect-ai" title="Mở phòng AI Hub của project">AI Hub</button>
               <button id="inspect-api" title="Mở API Client cho project này">API</button>
               <button id="expand" aria-label="Phóng to Inspector" title="Phóng to Inspector">⤢</button>
               <button id="inspect-fold" aria-label="Thu gọn Inspector" title="Thu gọn Inspector" aria-expanded="true">
@@ -580,6 +589,7 @@
           </div>
         </div>
       </section>
+      <section id="page-aihub" class="page" hidden></section>
       <section id="page-support" class="page" hidden>
         <header class="page-head"><h1>Hỗ trợ</h1><div class="actions">
           <button data-helper="cron" aria-pressed="true"><span data-icon="cron"></span>Cron Expression</button>

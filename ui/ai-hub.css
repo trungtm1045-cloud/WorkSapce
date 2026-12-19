@@ -1,0 +1,22 @@
+#page-aihub .hub-grid {display:grid;grid-template-columns:minmax(320px,0.9fr) minmax(340px,1.1fr);gap:16px;align-items:start}
+#page-aihub .hub-stack {display:grid;gap:12px;min-width:0}
+#page-aihub article {border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel);min-width:0;overflow-wrap:anywhere}
+#page-aihub :is(h2,h3,p) {margin:0}
+#page-aihub h2 {font-size:18px}
+#page-aihub h3 {font-size:15px}
+#page-aihub .hub-row {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#page-aihub .hub-row>:first-child {margin-right:auto}
+#page-aihub .hub-bar {height:5px;background:var(--inset);border-radius:5px;overflow:hidden}
+#page-aihub progress {height:6px;width:100%;accent-color:var(--good)}
+#page-aihub progress.high {accent-color:var(--warn)}
+#page-aihub .hub-tag {color:var(--accent);font-size:12px;background:var(--inset);border-radius:6px;padding:4px 8px}
+#page-aihub :is(small,p) {color:var(--sub);font-size:13px;line-height:1.5}
+#page-aihub .hub-bot {padding-top:9px;border-top:1px solid var(--line)}
+#page-aihub button {min-height:30px;font-size:13px;padding:5px 9px}
+#page-aihub select {max-width:100%;min-width:0;text-overflow:ellipsis}
+#page-aihub label {display:flex;gap:8px;align-items:center;min-width:0}
+#page-aihub label select {flex:1}
+#page-aihub textarea {min-height:200px;resize:vertical;line-height:1.55;width:100%}
+#page-aihub [role=status] {color:var(--accent)}
+#page-aihub [aria-pressed=true] {color:var(--accent);background:var(--sel)}
+@media(max-width:1050px){#page-aihub .hub-grid{grid-template-columns:minmax(0,1fr)}}

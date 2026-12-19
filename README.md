@@ -1,5 +1,6 @@
-# WorkSpace 1.0.7
+# WorkSpace 1.1.0 · Đang phát triển
 
+[AI Hub 1.1.0 · Hướng dẫn bản mới](docs/AI-HUB-1.1.0-HUB.md) · [AI Hub · Kế hoạch](docs/AI-HUB-PLAN.md) · [Thử hai tài khoản Codex](docs/AI-HUB-SPIKE-0.md) · [A1 · Tài khoản và phòng](docs/AI-HUB-A1.md) · [A2 · Chat Codex](docs/AI-HUB-A2.md) · [A3 · Chat song song và bàn giao](docs/AI-HUB-A3.md) · [B · Claude API và MCP](docs/AI-HUB-B.md) · [C, D, R, E · Source, điều phối, kho repo và gợi ý](docs/AI-HUB-C-D-R-E.md). WorkSpace 1.1.0 hỗ trợ hai hồ sơ Codex song song. Claude API là lựa chọn tính phí riêng, mặc định tắt. MCP chỉ cho phép thao tác trên gói đã duyệt.
 [Tải bản 1.0.7](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.0.7) · [Lịch sử thay đổi](CHANGELOG.md) · [Bàn giao, SHA-256 và kiểm thử](docs/RELEASE-1.0.7.md) · [Yêu cầu](docs/SRS.md) · [Giao tiếp Tauri](docs/CONTRACT.md)
 
 **Nếu cập nhật báo thiếu `release.json`**, mở **Settings → Kiểm tra cập nhật** để nhận lại thông tin gói đã sửa rồi chọn **Cập nhật ngay**. [Cách chẩn đoán và khôi phục](docs/UPDATES.md).

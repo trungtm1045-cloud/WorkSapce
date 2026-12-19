@@ -27,6 +27,7 @@ mod project_tools;
 mod tray;
 mod quick_share;
 mod phonelink;
+mod ai_hub;
 mod api;
 
 // ============================== Kiểu dữ liệu ==============================
@@ -2395,6 +2396,10 @@ fn secondary_windows_are_scoped() {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--ai-mcp")){
+        ai_hub::bridge::stdio();
+        return;
+    }
     tray::wait_for_update();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| quick_share::startup(app,args)))
@@ -2424,6 +2429,7 @@ fn main() {
             tray::hide_to_tray,
             tray::quit_workspace,
             tray::restore_workspace,
+            ai_hub::ai_hub,
             api::api_client,
             updates::check_update,
             menu::save_text,

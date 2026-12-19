@@ -1,0 +1,82 @@
+[
+  [
+    "Lỗi cập nhật",
+    "Đọc được release.json",
+    "Giữ xác minh chữ ký",
+    "Kiểm tra tên file trong cây Git",
+    "Thử bản có tên kết thúc bằng CR",
+    "Giả thuyết sai là thiếu mạng"
+  ],
+  [
+    "Lỗi IIS",
+    "Phân biệt mở cổng và sẵn sàng",
+    "Chờ phản hồi HTTP",
+    "Đo thời gian trả body",
+    "Thử endpoint trả chậm",
+    "Chỉ cần PID đã đủ"
+  ],
+  [
+    "Review quota",
+    "Giữ quota 512 MiB",
+    "Chỉ cộng batch mới một lần",
+    "Đối chiếu 400 cộng 50",
+    "Thử vượt 1 byte",
+    "Giới hạn cũ 256 MiB"
+  ],
+  [
+    "Review quyền",
+    "Bảo vệ cửa sổ phụ",
+    "Chỉ cửa sổ chính được gọi Hub",
+    "Rà lệnh Tauri",
+    "Thử gọi từ cửa sổ ghi chú",
+    "Chấp nhận mọi cửa sổ"
+  ],
+  [
+    "Test hủy",
+    "Dừng đúng lượt A",
+    "Giữ B hoạt động",
+    "Xác minh mã request",
+    "Thử hủy trước ACK",
+    "Chưa có kết quả trên máy thật"
+  ],
+  [
+    "Test memo",
+    "Chặn memo cũ",
+    "Xem lại sau thay đổi",
+    "Tạo preview phiên bản 1",
+    "Thử gửi sau bản 2",
+    "Bản 1 luôn đúng"
+  ],
+  [
+    "Tài liệu tài khoản",
+    "Mô tả ngắt hồ sơ",
+    "Giữ keyring",
+    "Xem lại thao tác ngắt",
+    "Ghi chú khác biệt với đăng xuất",
+    "Phải xóa hồ sơ A"
+  ],
+  [
+    "Tài liệu sao lưu",
+    "Mô tả phục hồi",
+    "Không khôi phục quyền",
+    "Kiểm tra snapshot",
+    "Thêm ví dụ cùng user Windows",
+    "Khôi phục luôn mọi quyền"
+  ],
+  [
+    "Đổi nhánh",
+    "Kiểm tra HEAD mới",
+    "Không dùng bằng chứng cũ",
+    "So sánh hai nhánh",
+    "Chạy lại kiểm thử ở HEAD mới",
+    "Kết quả trên nhánh cũ"
+  ],
+  [
+    "Đổi source",
+    "Đánh giá thay đổi UI",
+    "Giữ theme hiện tại",
+    "Chạy thử màn hình nhỏ",
+    "Kiểm tra mức zoom 150%",
+    "Ảnh chụp bản trước"
+  ]
+]

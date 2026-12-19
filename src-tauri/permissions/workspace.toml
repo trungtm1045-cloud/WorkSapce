@@ -1,6 +1,7 @@
 [[permission]]
 identifier = "workspace-main"
 commands.allow = [
+    "ai_hub",
     "phone",
     "quick_share",
     "background_mode",
