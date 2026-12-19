@@ -63,7 +63,9 @@ Vào **Database → Kết nối mới**, chọn logo và loại kết nối. Ki�
 
 **Môi trường** mở bộ soạn biến JSON. Ví dụ, nhập `{"tenant":"demo","limit":20}`, chọn **Áp dụng** rồi dùng `{{tenant}}` trong header X-Tenant và `{{limit}}` trong giá trị query. Các biến được thay dưới dạng văn bản. Với chuỗi trong JSON, người dùng cần đặt dấu nháy và escape phù hợp.
 
-**Lưu cấu hình** mã hóa Base URL, đường dẫn tài liệu và biến theo tài khoản Windows bằng DPAPI. Cấu hình tách riêng cho từng project và môi trường. Trường Bearer token, các request và phản hồi không được lưu. Khi đổi môi trường, hãy lưu cấu hình cần giữ trước và nhập lại token. Không đặt bí mật trong URL.
+**Lưu cấu hình** mã hóa Base URL, đường dẫn tài liệu và biến theo tài khoản Windows bằng DPAPI. Cấu hình tách riêng cho từng project và môi trường. Trường Bearer token và phản hồi không được lưu trong cấu hình. Khi đổi môi trường, hãy lưu cấu hình cần giữ trước và nhập lại token. Không đặt bí mật trong URL.
+
+Từ mốc 1.0.5, **Collections** lưu request đã lọc khi người dùng chọn lưu. **Lịch sử** tự giữ tối đa 100 lượt với method, URL bỏ query, thời gian và kết quả. Xem [dữ liệu lưu và cách xuất an toàn](WORKSPACE-1.0.x.md#hỗ-trợ-và-api).
 
 ### Giới hạn và kiểm thử
 

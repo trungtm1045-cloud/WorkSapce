@@ -1,4 +1,12 @@
-# Tiến độ WorkSpace · 17/12/2026
+# Tiến độ WorkSpace · 1.0.7
+
+Đã phát hành [1.0.7 Personal](RELEASE-1.0.7.md). Xem [các mốc 1.0.1–1.0.7](../CHANGELOG.md) và [cách sử dụng](WORKSPACE-1.0.x.md).
+
+- Đã bàn giao Projects, Git nhiều kho, API Client và nhóm Hỗ trợ. Android đồng bộ phiên bản 107.
+- Đã sửa tên 5 tệp trong tag cập nhật, tải lại từ GitHub và xác minh chữ ký cùng SHA-256. Script đóng gói trong cây làm việc đã có bước kiểm tra từng tên. Bản source được gắn tag trước khi sửa script.
+- Còn mở bước thay EXE trên máy dùng bản cũ, kiểm tra WebView2 và dịch vụ thật. Theo dõi tại [danh sách nghiệm thu](RELEASE-1.0.7.md#nghiệm-thu-còn-mở).
+
+## Nhật ký đến 17/12/2026
 
 WorkSpace 1.0.0 chạy trên Windows với Tauri 2 và Rust. Xem [hướng dẫn cập nhật trực tiếp](UPDATES.md).
 

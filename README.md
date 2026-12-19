@@ -1,5 +1,9 @@
 # WorkSpace 1.0.7
 
+[Tải bản 1.0.7](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.0.7) · [Lịch sử thay đổi](CHANGELOG.md) · [Bàn giao, SHA-256 và kiểm thử](docs/RELEASE-1.0.7.md) · [Yêu cầu](docs/SRS.md) · [Giao tiếp Tauri](docs/CONTRACT.md)
+
+**Nếu cập nhật báo thiếu `release.json`**, mở **Settings → Kiểm tra cập nhật** để nhận lại thông tin gói đã sửa rồi chọn **Cập nhật ngay**. [Cách chẩn đoán và khôi phục](docs/UPDATES.md).
+
 [Hướng dẫn Project Manager, Git, Hỗ trợ và API Client trong 1.0.1–1.0.7](docs/WORKSPACE-1.0.x.md)
 
 [Chữ ký bản phát hành, đóng gói và kiểm tra EXE/APK](docs/UPDATES.md)
@@ -34,7 +38,10 @@ SQL Console dùng CodeMirror đóng gói sẵn trong ui/vendor. Khi sửa mã tr
 
 WorkSpace (identifier com.modozu.workspace) là ứng dụng desktop Windows-first đóng vai trò bảng điều khiển chạy code: quét một thư mục gốc để nhận diện nhiều project (.NET, Go, Rust, React/Vite, Next.js, Node.js), chạy/dừng nhiều project cùng lúc mà không cần mở IDE, theo dõi CPU/RAM/port/uptime từng process, xem log realtime, kiểm tra Git cơ bản, mở terminal tích hợp và tự kiểm tra/cài toolchain còn thiếu (có hỏi quyền).
 
-Version hiện tại: 0.1.0 (MVP)
+## Tài liệu MVP 0.1.0 lưu để đối chiếu
+
+Các lệnh, đường dẫn bộ cài và giới hạn bên dưới thuộc bản đầu. Với bản 1.0.7, dùng [quy trình build và phát hành](docs/UPDATES.md).
+
 Stack: Tauri 2 + Rust backend, frontend HTML/CSS/JS thuần trong ui/ (không bundler, dùng withGlobalTauri: true, terminal xterm.js đặt sẵn trong ui/vendor/)
 Nền tảng mục tiêu: Windows 10/11 (sẵn sàng mở rộng macOS/Linux về sau)
 Tính năng chính (MVP)

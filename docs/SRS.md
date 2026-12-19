@@ -1,4 +1,27 @@
-SRS — WorkSpace
+# SRS — WorkSpace
+
+## Yêu cầu bổ sung đến 1.0.7
+
+Phạm vi tính từ 1.0.0. Khi có khác biệt với MVP, áp dụng các tiêu chí dưới đây cho bản 1.0.7. Đây là yêu cầu để nghiệm thu. Trạng thái kiểm thử thực tế nằm trong [báo cáo bàn giao](RELEASE-1.0.7.md).
+
+| Mã | Nhu cầu | Tiêu chí chấp nhận |
+| --- | --- | --- |
+| PR-01 | Theo dõi project | Có thể ghim, xem 40 sự kiện gần nhất, đặt ngưỡng CPU/RAM. Ngưỡng 0 tắt cảnh báo tương ứng. |
+| PR-02 | Chủ động build | Build, Rebuild, Clean và Install Packages cho xem lệnh, log và kết quả. Chỉ một tác vụ tại một thời điểm. Hủy không dừng project đang Run. |
+| PR-03 | Nhận diện thay đổi | Sau build thành công, báo khi phát hiện source mới hơn. Không tự build khi lưu hoặc khởi động project. |
+| PR-04 | Khởi động nhiều dịch vụ | Xem trước phụ thuộc, phát hiện vòng trước khi chạy, chọn 1–3 project song song. Gợi ý trên sơ đồ không tự trở thành ràng buộc. |
+| PR-05 | Tách môi trường và xác định sẵn sàng | Chọn môi trường cho lần khởi động kế tiếp. Khi cấu hình HTTP, chỉ 2xx mới đạt. Hết thời gian chờ không tự dừng process. |
+| GT-01 | Đồng bộ nhiều kho | Phân biệt kết quả từng kho. Kho còn thay đổi chỉ Fetch. Pull chỉ fast-forward. Không tự hoàn tác kho thành công. |
+| GT-02 | Review và xử lý thay đổi | Tìm commit, xem diff, blame, stash và quản lý worktree. Xử lý conflict văn bản hai phía. Kiểm tra phiên bản trước khi ghi và để người dùng Stage. |
+| API-01 | Tái sử dụng request | Nhập cURL qua xem trước, không chạy shell hay tự gửi. Xuất theo shell đã chọn, mặc định lọc dữ liệu nhạy cảm. |
+| API-02 | Tách dữ liệu | Collections lưu theo yêu cầu. History tối đa 100 lượt, bỏ query, header và body. Tách project và môi trường, không lưu phản hồi. |
+| UT-01 | Hỗ trợ lập trình | Công cụ có icon riêng. Cron xem các lần chạy kế tiếp, JWT đọc claim, File Compare so sánh hai văn bản. Không dựa vào đọc JWT để quyết định quyền truy cập. |
+| UP-01 | Cập nhật đúng gói | Chọn bản ổn định mới hơn. Kiểm tra lại commit, chữ ký và SHA-256 trước khi thay EXE. Dừng nếu tên tệp sai, gói không hợp lệ hay phiên đang bận. |
+| UP-02 | Kiểm soát phát hành | Kiểm tra đủ năm tên tệp và nội dung qua Git trước khi đẩy, rồi xác minh lại từ kho trống. Đây là bước bổ sung sau sự cố 1.0.7. |
+
+Xem [hợp đồng Tauri](CONTRACT.md) và [hướng dẫn người dùng](WORKSPACE-1.0.x.md).
+
+## Yêu cầu gốc của MVP 0.1.0
 
 Phiên bản: 0.1.0 (MVP) · Ngày: 2026-12-13 Chủ dự án: Modozu · Nhận diện app: com.modozu.workspace · Tên hiển thị: WorkSpace
 

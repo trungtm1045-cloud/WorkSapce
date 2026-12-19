@@ -1,5 +1,27 @@
 # WorkSpace — Hợp đồng frontend ↔ backend (Tauri 2)
 
+## Bổ sung 1.0.1–1.0.7
+
+Tên tham số dưới đây theo phía gọi JavaScript. Các command đăng ký trong `src-tauri/src/main.rs`, quyền khai báo ở `src-tauri/permissions/workspace.toml`. Khi thay đổi, đối chiếu cả hai nơi với UI.
+
+| Command và đầu vào | Kết quả khi thành công |
+| --- | --- |
+| `project_defaults({path,stack})` | Thêm `install` dạng chuỗi và `build` gồm ba lệnh theo thứ tự Build, Rebuild, Clean. Kiểm tra lệnh rỗng trước khi chạy. |
+| `start_project` | Tham số tùy chọn `environment` nhận Local, Development, Test, UAT hoặc null. Đặt ASPNETCORE_ENVIRONMENT, DOTNET_ENVIRONMENT, APP_ENV cho tiến trình mới. Khi có package.json, đặt thêm NODE_ENV viết thường. |
+| `build_project({path,command,token,output})` | `output` là Tauri Channel nhận các lô chuỗi log. Promise trả mã thoát, 0 là thành công, -1 khi thiếu mã, null khi đã hủy. Lỗi mở tiến trình trả lỗi riêng. |
+| `cancel_build({token})` | Yêu cầu hủy tác vụ tương ứng. Đợi kết quả build để biết đã dừng. |
+| `project_changes({path,since})` | Mốc thời gian tính bằng mili giây Unix. Trả `{changed,partial}`. Kết quả quét một phần không đảm bảo đã thấy mọi thay đổi. |
+| `project_health({port,route})` | Trả mã HTTP khi có phản hồi. GET HTTP trên 127.0.0.1, không proxy hay chuyển hướng, tối đa 3 giây. UI đánh giá 2xx. |
+| `project_links({path})` | Danh sách gợi ý gồm tên ProjectReference viết thường, chuỗi dạng `:5000` hoặc dấu hiệu `[db]`. |
+| `package_info({path})` | Chuỗi tóm tắt package.json và tình trạng phụ thuộc. |
+| `git_tools({path,action,value,detail})` | JSON theo thao tác. Git chạy ở gốc kho. Lỗi trả về qua Promise bị từ chối. |
+
+**Git.** Đối chiếu `ui/git-tools.js` với `src-tauri/src/git_tools.rs`. Nhóm lệnh gồm `search`, `stash-list/save/show/apply/pop/drop` (mỗi lệnh có tiền tố `stash-`), `worktrees`, `worktree-add`, `worktree-remove`, `tracked`, `blame`, `changes`, `visual`, `conflicts`, `conflict` và `resolve`. Stash dùng SHA để tìm lại mục trước thao tác. Visual trả cặp văn bản trước và sau. Conflict trả mảng ours, theirs, văn bản hiện tại. Resolve nhận JSON trong detail gồm ours, theirs, original, merged. Sau khi ghi phải duyệt và Stage riêng.
+
+**API.** `ui/request-book.js` gọi `api_client` với load/save và key có tiền tố `request-book:` theo project và môi trường. Body khi lưu là chuỗi JSON chứa collection và history, tối đa 2 MiB chung. Cấu hình môi trường riêng tối đa 64 KiB. Backend `src-tauri/src/api.rs` bảo vệ dữ liệu bằng DPAPI. Bộ lọc chạy ở UI, có thể bỏ sót bí mật trong đường dẫn hoặc giá trị. Không ghi nội dung vào log chẩn đoán. Xem [hướng dẫn](WORKSPACE-1.0.x.md#hỗ-trợ-và-api).
+
+**Updater.** `src-tauri/src/updates.rs` dùng commit của tag portable, khác commit source. Khi tag đổi giữa check và install, UI cần gọi lại check để lấy cặp version và commit mới. [Quy trình kiểm chứng](UPDATES.md) mô tả cách đọc tệp qua FETCH_HEAD.
+
 ## Database
 
 ### Driver đợt 1
@@ -91,7 +113,7 @@ Chọn **Thêm**, chọn loại kết nối rồi nhập thông tin. Với URL /
 - Quét thư mục solution để tìm project con. Web ASP.NET Framework có Web.config và csproj kiểu cũ chạy bằng `iisexpress` trên thư mục đã build. Với project đã lưu, bấm Quét lại để cập nhật lệnh mặc định và port.
 - Terminal là tab của Project Inspector. Chỉ mở PTY khi bấm Tab mới. Bảng Projects cuộn độc lập. Inspector có thể phóng to.
 - `git_summary(path)` chạy tuần tự sau Doctor và khi app nhận focus, trả `{branch, dirty, behind} | null` từ Git cục bộ. Có sửa đổi ưu tiên vàng. Khi sạch, behind > 0 là đỏ, behind = 0 là xanh, thiếu upstream là trung tính. Không tự fetch.
-- `project_defaults(path, stack)` trả `{command, routes, sources, tls}` cho lệnh mặc định, đường dẫn mở nhanh, nguồn phát hiện và cổng HTTPS. Các chỉnh sửa lưu riêng trong WorkSpace. Reset dùng mặc định phát hiện từ mã nguồn, Hoàn tác phục hồi một lần lưu trước.
+- `project_defaults(path, stack)` trả `{command, routes, sources, tls, specPaths, install, build}` cho lệnh mặc định, đường dẫn mở nhanh, nguồn phát hiện, cổng HTTPS, gợi ý OpenAPI, cài phụ thuộc và build. Các chỉnh sửa lưu riêng trong WorkSpace. Reset dùng mặc định phát hiện từ mã nguồn, Hoàn tác phục hồi một lần lưu trước.
 - Mỗi project có thể thuộc một nhóm. `workspace-projects-v1` bổ sung `group`, `routes`, `previousRoutes`, `previousCommand`. Bộ lọc nhóm giới hạn phạm vi Run và Stop. Ưu tiên hiển thị Running, Starting, Crashed, thiếu công cụ, Stopped.
 
 **WorkSpace** v0.1.2 dùng identifier `com.modozu.workspace`, logo M vàng (`ui/logo.png`).
@@ -122,7 +144,7 @@ Tên command snake_case, tham số camelCase từ JS (Tauri tự map).
    - Lệnh mặc định dùng `dotnet run --project "<file>.csproj"` cho .NET SDK, `cargo run` cho Rust và quy tắc riêng cho Go. Với JavaScript, chọn script theo package.json và trình quản lý gói theo packageManager hoặc lockfile.
    - port suy ra: launchSettings.json (applicationUrl), vite.config (port:), package.json script (--port N), .env (PORT=), mặc định dotnet 5000 / react 5173 / next 3000 / go 8080 / rust null / node 3000.
    - git: nếu có `.git` ở project hoặc thư mục cha gần nhất trong root: branch + số file dirty (git status --porcelain).
-3. `start_project(id: String, path: String, runCommand: String, port?: number | null) -> Result<RunInfo, String>`
+3. `start_project(id: String, path: String, runCommand: String, port?: number | null, environment?: string | null) -> Result<RunInfo, String>`
    Spawn process, pipe stdout+stderr, thread đọc từng dòng emit event `project-log` `{ id, line, stream: "out"|"err", ts }`.
    Khi process thoát emit `project-exit` `{ id, code: number|null }`.
    RunInfo: `{ id, pid, startedAt }` (startedAt epoch ms).
