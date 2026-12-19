@@ -27,6 +27,7 @@
   <script defer src="appearance.js"></script>
   <script defer src="phone-dev.js"></script>
   <script defer src="project-tools.js"></script>
+  <script defer src="compare.js"></script>
   <script defer src="support.js"></script>
   <script defer src="git-tools.js"></script>
   <script defer src="app.js"></script>
@@ -590,21 +591,63 @@
           <input id="cron-expr" aria-label="Cron" value="*/15 * * * *"><select id="cron-zone" aria-label="Múi giờ"><option value="420">UTC+7 · Việt Nam</option><option value="0">UTC</option></select>
           <select id="cron-count" aria-label="Số lần"><option>5</option><option>10</option><option>20</option></select>
           <button id="cron-run" class="primary">Xem lịch</button><button id="cron-copy">Copy</button></div>
-          <p>Mỗi <input id="cron-min" aria-label="Phút" type="number" min="1" max="59" value="15"> phút <button id="cron-generate">Tạo biểu thức</button></p>
+          <div class="actions cron-builder">
+            <label>Kiểu tạo<select id="cron-mode"><option value="interval">Mỗi N phút</option><option value="custom">Tùy chỉnh</option></select></label>
+            <label id="cron-interval">Số phút<input id="cron-min" type="number" min="1" max="59" value="15"></label>
+            <div id="cron-custom" class="actions" hidden>
+              <label>Giây<input id="cron-second" value="0"></label><label>Phút<input id="cron-minute" value="0"></label>
+              <label>Giờ<input id="cron-hour" value="8"></label><label>Ngày<input id="cron-day" value="*"></label>
+              <label>Tháng<input id="cron-month" value="*"></label><label>Thứ<input id="cron-week" value="*"></label>
+              <label>Năm<input id="cron-year" placeholder="Tùy chọn"></label>
+            </div>
+            <button id="cron-generate">Tạo biểu thức</button>
+          </div>
+          <small id="cron-hint" hidden></small>
           <small>Unix / Hangfire gồm 5 trường. Quartz thêm giây, năm tùy chọn và ? ở ngày hoặc thứ. Hỗ trợ L cuối tháng và # theo tuần.</small>
           <pre id="cron-out" class="output"></pre>
         </section>
         <section class="panel pad" id="helper-jwt" hidden>
-          <textarea id="jwt-input" spellcheck="false" placeholder="Dán JWT ở đây · giải mã cục bộ"></textarea>
-          <div class="actions"><button class="primary" id="jwt-read">Giải mã</button><input id="jwt-find" placeholder="Tìm claim"><button id="jwt-clear">Xóa</button></div>
-          <pre id="jwt-time"></pre><pre id="jwt-json" class="output"></pre>
+          <textarea id="jwt-input" spellcheck="false" aria-label="JWT" placeholder="Dán JWT để Decode hoặc tạo JWT từ Header và Payload bên dưới"></textarea>
+          <div class="actions">
+            <button class="primary" id="jwt-read">Decode</button><button id="jwt-write">Encode &amp; ký</button>
+            <button id="jwt-verify">Xác minh chữ ký</button><button id="jwt-copy">Copy JWT</button><button id="jwt-clear">Xóa</button>
+          </div>
+          <div class="jwt-parts">
+            <section><strong>01 · Header</strong>
+              <textarea id="jwt-header" aria-label="Header JSON" spellcheck="false">{"alg":"HS256","typ":"JWT"}</textarea>
+            </section>
+            <section><strong>02 · Payload</strong>
+              <textarea id="jwt-payload" aria-label="Payload JSON" spellcheck="false">{"sub":"demo"}</textarea>
+              <input id="jwt-find" placeholder="Tìm claim" aria-label="Tìm claim"><pre id="jwt-json" hidden></pre>
+            </section>
+            <section><strong>03 · Signature</strong>
+              <label>Thuật toán tin cậy<select id="jwt-alg"><option>HS256</option><option>HS384</option><option>HS512</option></select></label>
+              <label>Secret key · UTF-8<input id="jwt-secret" type="password" autocomplete="off" spellcheck="false"></label>
+              <output id="jwt-signature"></output>
+              <small id="jwt-state" role="status"></small>
+            </section>
+          </div>
+          <pre id="jwt-time"></pre>
+          <small>JWT ký HMAC không mã hóa nội dung. Decode chỉ đọc dữ liệu. Xác minh dùng thuật toán bạn chọn, không kiểm tra quyền truy cập. Secret chỉ dùng trong bộ nhớ.</small>
         </section>
         <section class="panel pad" id="helper-cmp" hidden>
           <div class="compare-input"><div><input type="file" id="file-a"><button id="copy-a">Copy</button><textarea id="cmp-a" placeholder="Dán nội dung hoặc thả file A"></textarea></div><div><input type="file" id="file-b"><button id="copy-b">Copy</button><textarea id="cmp-b" placeholder="Dán nội dung hoặc thả file B"></textarea></div></div>
-          <div class="actions"><button class="primary" id="cmp-go">So sánh</button>
-          <label><input type="checkbox" id="cmp-space"> Bỏ khoảng trắng</label><label><input type="checkbox" id="cmp-case"> Bỏ hoa thường</label><label><input type="checkbox" id="cmp-json"> JSON</label><label><input type="checkbox" id="cmp-inline"> Inline</label>
-          <button id="cmp-prev" title="Khác biệt trước">↑</button><button id="cmp-next" title="Khác biệt tiếp theo">↓</button><span id="cmp-total"></span></div>
-          <div id="cmp-view"></div>
+          <div class="actions cmp-bar">
+            <button class="primary" id="cmp-go">So sánh</button>
+            <label><input type="checkbox" id="cmp-space"> Bỏ khoảng trắng</label><label><input type="checkbox" id="cmp-case"> Bỏ hoa thường</label>
+            <label><input type="checkbox" id="cmp-json"> JSON</label><label><input type="checkbox" id="cmp-inline"> Inline</label>
+            <label><input type="checkbox" id="cmp-wrap" checked> Tự xuống dòng</label>
+            <button id="cmp-help" aria-label="Phím tắt" title="Phím tắt" aria-expanded="false">?</button>
+          </div>
+          <div id="cmp-help-text" hidden></div>
+          <div class="actions cmp-bar">
+            <button id="cmp-prev">↑</button><button id="cmp-next">↓</button><span id="cmp-total" aria-live="polite">Chưa so sánh</span>
+            <button id="cmp-left">← Tất cả</button><button id="cmp-right">Tất cả →</button>
+            <button id="cmp-undo" disabled>↶</button><button id="cmp-redo" disabled>↷</button>
+            <button id="cmp-expand" aria-pressed="false">⛶ Phóng to</button>
+          </div>
+          <small id="cmp-note" hidden>Ghép khối hoặc dòng dùng văn bản JSON đã chuẩn hóa. Kết quả có thể cần chỉnh lại cú pháp.</small>
+          <div id="cmp-view" tabindex="0" aria-label="Kết quả so sánh"></div>
         </section>
       </section>
       <section id="page-utilities" class="page browsing" hidden>

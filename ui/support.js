@@ -53,7 +53,7 @@ window.Support=(()=>{
     });
   }
   function diff(a,b,normalize=s=>s){
-    const x=a.split(/\r?\n/),y=b.split(/\r?\n/),n=x.length,m=y.length;
+    const x=a?a.split(/\r?\n/):[],y=b?b.split(/\r?\n/):[],n=x.length,m=y.length;
     if(n*m>6000000||n+m>10000||a.length+b.length>2000000)throw Error("Nội dung quá lớn để so sánh trực tiếp.");
     const X=x.map(normalize),Y=y.map(normalize);
     const l=Array.from({length:n+1},()=>new Uint16Array(m+1));
@@ -69,8 +69,9 @@ window.Support=(()=>{
     }
     return rows;
   }
-  function draw(host,a,b,{space=false,fold=false,inline=false}={}){
+  function draw(host,a,b,{space=false,fold=false,inline=false,onRows}={}){
     const rows=diff(a,b,s=>{if(space)s=s.replace(/\s+/g,"");return fold?s.toLowerCase():s});
+    onRows?.(rows);
     const content=document.createDocumentFragment();
     let total=0,left=0,right=0;
     for(const [x,y,change] of rows){
@@ -101,21 +102,158 @@ window.Support=(()=>{
     host.className="diff-view"+(inline?" unified":"");host.replaceChildren(content);host.scrollTop=0;
     return total;
   }
+  const algorithms=new Map([["HS256",256],["HS384",384],["HS512",512]]);
+  const utf8=new TextEncoder();
+  function base64url(bytes){
+    let s="";
+    for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+  }
+  function jsonObject(text){
+    const obj=JSON.parse(text,(_,v)=>{
+      if(typeof v==="number"&&(!Number.isFinite(v)||Number.isInteger(v)&&!Number.isSafeInteger(v)))throw Error("Số ngoài phạm vi an toàn");
+      return v;
+    });
+    if(!obj||typeof obj!=="object"||Array.isArray(obj))throw Error("Cần một đối tượng JSON");
+    return obj;
+  }
+  async function hmac(alg,secret,usage){
+    const bits=algorithms.get(alg);
+    if(!bits)throw Error("Thuật toán không hỗ trợ");
+    const bytes=utf8.encode(secret);
+    if(bytes.length<bits/8)throw Error("Secret cần ít nhất "+bits/8+" byte UTF-8");
+    return crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-"+bits},false,[usage]);
+  }
+  function checkHeader(header,alg){
+    if(header.alg!==alg||header.crit!==undefined||header.b64!==undefined)
+      throw Error("Kiểm tra alg trong Header. Không hỗ trợ crit hoặc b64 tùy chỉnh.");
+  }
+  async function encode(header,payload,alg,secret){
+    checkHeader(header,alg);
+    const data=[header,payload].map(o=>base64url(utf8.encode(JSON.stringify(o)))).join(".");
+    const key=await hmac(alg,secret,"sign");
+    return data+"."+base64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,utf8.encode(data))));
+  }
+  async function verify(token,alg,secret){
+    const [header]=jwt(token);
+    checkHeader(header,alg);
+    const [h,p,s]=token.trim().replace(/^Bearer\s+/i,"").split(".");
+    if(!/^[\w-]+$/.test(s))return false;
+    const signature=Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+    if(base64url(signature)!==s)return false;
+    return crypto.subtle.verify("HMAC",await hmac(alg,secret,"verify"),signature,utf8.encode(h+"."+p));
+  }
+
+  function initJwt({act,CM}){
+    const el=id=>$("jwt-"+id),state=el("state"),input=el("input"),secret=el("secret"),alg=el("alg");
+    let timer,revision=0;
+    function jwtAction(fn){
+      return act(async()=>{
+        try{await fn()}catch(error){
+          // Do not include raw JSON fragments from parser exceptions in a toast.
+          if(error instanceof SyntaxError)throw Error("JSON không hợp lệ. Kiểm tra Header và Payload.");
+          throw error;
+        }
+      });
+    }
+    function invalidate(){
+      revision++;clearInterval(timer);state.textContent="Chưa xác minh chữ ký";
+      el("time").textContent="";el("signature").textContent="";el("json").hidden=true;
+    }
+    function decode(message){
+      invalidate();
+      const [header,data]=jwt(input.value);
+      el("header").value=JSON.stringify(header,null,2);el("payload").value=JSON.stringify(data,null,2);
+      el("signature").textContent=input.value.trim().split(".")[2];
+      const update=()=>{
+        const remain=Math.floor(data.exp-Date.now()/1000);
+        el("time").textContent=(typeof data.exp!=="number"?"Không có exp":remain>0?"Còn "+remain+" giây":"Hết hạn")+"\n"+
+          ["iat","nbf","exp"].filter(k=>typeof data[k]==="number").map(k=>k+" · "+new Date(data[k]*1000).toLocaleString("vi-VN")).join("\n");
+      };
+      update();timer=setInterval(update,1000);
+      el("find").value="";
+      state.textContent=message||"Chưa xác minh chữ ký";
+    }
+    el("find").oninput=()=>{
+      const q=el("find").value.trim().toLowerCase(),out=el("json");
+      out.hidden=!q;
+      if(q)try{
+        const hits=Object.entries(JSON.parse(el("payload").value)).filter(([k,v])=>(k+JSON.stringify(v)).toLowerCase().includes(q));
+        out.textContent=hits.length?JSON.stringify(Object.fromEntries(hits),null,2):"Không có claim phù hợp";
+      }catch{out.textContent="Payload chưa hợp lệ"}
+    };
+    input.oninput=()=>{
+      invalidate();el("header").value=el("payload").value="";
+    };
+    for(const id of ["header","payload"])el(id).oninput=()=>{
+      invalidate();input.value="";state.textContent="Đã sửa · cần ký lại";
+    };
+    secret.oninput=()=>{revision++;state.textContent="Chưa xác minh chữ ký"};
+    alg.onchange=()=>{
+      revision++;state.textContent="Chưa xác minh chữ ký";
+      secret.placeholder="Tối thiểu "+algorithms.get(alg.value)/8+" byte";
+      if(!input.value)try{
+        const obj=jsonObject(el("header").value);
+        obj.alg=alg.value;el("header").value=JSON.stringify(obj,null,2);
+      }catch{}
+    };
+    alg.onchange();
+    el("read").onclick=jwtAction(()=>decode());
+    el("write").onclick=jwtAction(async()=>{
+      const id=++revision;
+      state.textContent="Chưa xác minh chữ ký";
+      const header=jsonObject(el("header").value),payload=jsonObject(el("payload").value);
+      header.alg=alg.value;
+      const token=await encode(header,payload,alg.value,secret.value);
+      if(id===revision){input.value=token;decode("Đã ký bằng "+alg.value)}
+    });
+    el("verify").onclick=jwtAction(async()=>{
+      decode();
+      const id=revision,valid=await verify(input.value,alg.value,secret.value);
+      if(id===revision)state.textContent=valid?"Chữ ký hợp lệ · "+alg.value:"Chữ ký không hợp lệ";
+    });
+    el("copy").onclick=act(()=>input.value&&CM.copy(input.value));
+    el("clear").onclick=()=>{
+      invalidate();input.value=secret.value=el("find").value=el("json").textContent="";
+      el("header").value=JSON.stringify({alg:alg.value,typ:"JWT"});el("payload").value="{}";
+    };
+  }
+  function cronExpression(fields,quartz){
+    let [second,minute,hour,day,month,week,year]=fields.map(v=>v.trim());
+    if(quartz){
+      if(week==="*"&&day!=="?")week="?";
+      else if(day==="*"&&week!=="?")day="?";
+    }
+    const parts=[minute,hour,day,month,week];
+    if(quartz){parts.unshift(second);if(year)parts.push(year)}
+    if(parts.some(v=>!v||/\s/.test(v)))throw Error("Điền đủ các trường, dùng * cho mọi giá trị");
+    return parts.join(" ");
+  }
   function init({act,CM,toast}){
-    let timer;
     function select(name){
-      clearInterval(timer);
+      if(name!=="jwt"&&!$("helper-jwt").hidden)$("jwt-clear").click();
       for(const b of document.querySelectorAll("[data-helper]")){
         const hit=b.dataset.helper===name;b.setAttribute("aria-pressed",hit);
         $("helper-"+b.dataset.helper).hidden=!hit;
       }
     }
     for(const b of document.querySelectorAll("[data-helper]"))b.onclick=()=>select(b.dataset.helper);
-    $("cron-generate").onclick=()=>{
-      if(!$("cron-min").value||!$("cron-min").reportValidity())return;
-      const quartz=$("cron-type").value==="quartz";
-      $("cron-expr").value=(quartz?"0 ":"")+"*/"+$("cron-min").value+" * * * "+(quartz?"?":"*");$("cron-run").click();
-    };
+    const custom=()=>$("cron-mode").value==="custom";
+    const quartz=()=>$("cron-type").value==="quartz";
+    function builder(){
+      $("cron-interval").hidden=custom();
+      $("cron-custom").hidden=$("cron-hint").hidden=!custom();
+      for(const name of ["second","year"])$("cron-"+name).parentNode.hidden=!quartz();
+      $("cron-hint").textContent="Dùng * cho mọi giá trị, 1,3 cho danh sách, MON-FRI cho ngày làm việc. "+
+        (quartz()?"Quartz dùng ? ở ngày hoặc thứ. Tự điền ? nếu trường còn lại là *.":"Chủ nhật là 0 hoặc 7.");
+    }
+    $("cron-mode").onchange=$("cron-type").onchange=builder;builder();
+    $("cron-generate").onclick=act(()=>{
+      if(!custom()&&(!$("cron-min").value||!$("cron-min").reportValidity()))return;
+      const parts=custom()?["second","minute","hour","day","month","week","year"].map(k=>$("cron-"+k).value):
+        ["0","*/"+$("cron-min").value,"*","*","*","*",""];
+      $("cron-expr").value=cronExpression(parts,quartz());$("cron-run").click();
+    });
     $("cron-run").onclick=act(()=>{
       const expr=$("cron-expr").value,quartz=$("cron-type").value==="quartz";
       $("cron-out").textContent="";
@@ -124,46 +262,9 @@ window.Support=(()=>{
       $("cron-out").textContent=(every?"Mỗi "+every[1]+" phút":(quartz?"Giây, phút, giờ, ngày, tháng, thứ, năm":"Phút, giờ, ngày, tháng, thứ")+" · "+expr)+"\n\n"+(times.join("\n")||"Không còn lần chạy");
     });
     $("cron-copy").onclick=act(()=>CM.copy($("cron-expr").value));
-    $("jwt-read").onclick=act(()=>{
-      clearInterval(timer);$("jwt-time").textContent=$("jwt-json").textContent="";
-      const [header,data]=jwt($("jwt-input").value);
-      const render=()=>{
-        const q=$("jwt-find").value.toLowerCase();
-        $("jwt-json").textContent=JSON.stringify({header,payload:Object.fromEntries(Object.entries(data).filter(([k,v])=>(k+JSON.stringify(v)).toLowerCase().includes(q)))},null,2);
-      };
-      $("jwt-find").oninput=render;render();
-      const update=()=>{
-        const remain=Math.floor(data.exp-Date.now()/1000);
-        $("jwt-time").textContent=(typeof data.exp!=="number"?"Không có exp":remain>0?"Còn "+remain+" giây":"Hết hạn")+" · Chưa xác minh chữ ký\n"+
-          ["iat","nbf","exp"].filter(k=>typeof data[k]==="number").map(k=>k+" · "+new Date(data[k]*1000).toLocaleString("vi-VN")).join("\n");
-      };
-      update();timer=setInterval(update,1000);
-    });
-    $("jwt-clear").onclick=()=>{clearInterval(timer);$("jwt-find").oninput=null;$("jwt-input").value=$("jwt-find").value=$("jwt-time").textContent=$("jwt-json").textContent=""};
-    for(const side of ["a","b"]){
-      const field=$("cmp-"+side);
-      const read=async file=>{if(!file)return;if(file.size>1000000)throw Error("Tối đa 1 MB mỗi file");field.value=await file.text()};
-      $("file-"+side).onchange=act(e=>read(e.target.files[0]));
-      field.ondragover=e=>e.preventDefault();
-      field.ondrop=e=>{e.preventDefault();act(read)(e.dataTransfer.files[0])};
-      $("copy-"+side).onclick=act(()=>CM.copy(field.value));
-    }
-    let cursor=-1;
-    $("cmp-go").onclick=act(()=>{
-      const parse=id=>{
-        const value=$(id).value;
-        if(!$("cmp-json").checked)return value;
-        return JSON.stringify(JSON.parse(value,(_,v)=>{if(typeof v==="number"&&Number.isInteger(v)&&!Number.isSafeInteger(v))throw Error("Số lớn, hãy bỏ chuẩn hóa JSON");return v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v}),null,2);
-      };
-      cursor=-1;
-      $("cmp-total").textContent=draw($("cmp-view"),parse("cmp-a"),parse("cmp-b"),{inline:$("cmp-inline").checked,space:$("cmp-space").checked,fold:$("cmp-case").checked})+" dòng khác";
-    });
-    for(const step of [-1,1])$(step===1?"cmp-next":"cmp-prev").onclick=()=>{
-      const rows=$("cmp-view").querySelectorAll(".changed");if(!rows.length)return;
-      cursor=cursor<0?(step>0?0:rows.length-1):(cursor+step+rows.length)%rows.length;
-      rows[cursor].scrollIntoView({block:"center"});
-    };
+    initJwt({act,CM});
+    CompareEditor.init({act,CM,toast});
     return {select};
   }
-  return {jwt,diff,draw,upcoming,init};
+  return {jwt,diff,draw,upcoming,init,encode,verify,cronExpression};
 })();

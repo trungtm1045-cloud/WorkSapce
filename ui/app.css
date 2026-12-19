@@ -469,6 +469,56 @@ li.task.done {color:var(--good);text-decoration:line-through solid var(--good)}
 .diff-view.unified .diff-row {display:block}
 .diff-row .added {background:#20c97426}.diff-row .removed {background:#ed535326}
 .diff-row b {background:#f4c14440}
+
+/* Support tools */
+#helper-cron .cron-builder {margin:18px 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+.cron-builder,.cron-builder .actions {align-items:flex-end;gap:10px}
+.cron-builder label,.jwt-parts label {display:grid;gap:6px;font-size:12px;color:var(--sub)}
+.cron-builder input {width:96px}
+#cron-hint {display:block;margin-bottom:6px}
+#cron-expr {flex:1;min-width:180px;font-family:var(--mono)}
+.jwt-parts {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin:16px 0}
+.jwt-parts section {--tone:#da6387;min-width:0;border:1px solid var(--line);border-top:3px solid var(--tone);border-radius:8px;background:color-mix(in srgb,var(--tone) 7%,var(--panel));padding:14px}
+.jwt-parts section:nth-child(2) {--tone:#9581fa}
+.jwt-parts section:nth-child(3) {--tone:#14b8ae}
+.jwt-parts strong {color:color-mix(in srgb,var(--tone) 52%,var(--text))}
+#page-support .jwt-parts textarea {height:180px;border-color:color-mix(in srgb,var(--tone) 48%,var(--line))}
+.jwt-parts :is(label,output,small) {margin-top:12px}
+.jwt-parts :is(input,select) {min-width:0;width:100%}
+.jwt-parts :is(pre,output,small),#jwt-time {display:block;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+#jwt-signature {font:12px/1.5 var(--mono)}
+#jwt-input {overflow-wrap:anywhere}
+#helper-cmp .cmp-bar {gap:8px;margin-top:8px}
+.cmp-bar label {display:flex;align-items:center;gap:4px;font-size:13px}
+#cmp-total {font:12px var(--mono);color:var(--sub);margin-right:auto}
+#cmp-expand,#cmp-help {margin-left:auto}
+#cmp-help-text {display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;background:var(--inset);padding:14px;margin-top:8px;font-size:12px;max-height:30vh;overflow:auto}
+#cmp-help-text kbd {color:var(--accent);font:12px var(--mono)}
+#helper-cmp.expanded {position:fixed;inset:0;display:flex;flex-direction:column;z-index:16;background:var(--panel);border-radius:0;overflow:auto;margin:0}
+#helper-cmp.expanded .compare-input {display:none}
+#helper-cmp.expanded #cmp-view {flex:1;max-height:none;min-height:160px;font-size:14px}
+#cmp-view.diff-view {max-height:54vh;overscroll-behavior:contain}
+#cmp-view .diff-row {position:relative;gap:66px;row-gap:0;min-height:24px;line-height:24px}
+#cmp-view .diff-row>div {min-width:0;tab-size:4}
+#helper-cmp.nowrap .diff-row>div {white-space:pre;overflow-x:auto;scrollbar-width:thin}
+#cmp-view .current {box-shadow:inset 3px 0 var(--accent)}
+#cmp-view .merge-block {grid-column:1/-1;display:flex;align-items:center;gap:5px;padding:4px 8px;background:var(--sel);color:var(--sub);user-select:none}
+#cmp-view .current .merge-block {color:var(--accent);border-left:3px solid}
+#cmp-view .merge-line {position:absolute;left:50%;transform:translateX(-50%);bottom:1px;display:flex;gap:3px;opacity:0}
+#cmp-view .changed:hover .merge-line,#cmp-view .merge-line:focus-within {opacity:1}
+#cmp-view .changed:hover {outline:1px solid var(--line);outline-offset:-1px}
+#cmp-view .merge-line button:hover {background:var(--accent);color:var(--ink)}
+#cmp-view button {height:22px;min-height:22px;padding:0 5px;width:27px;font-size:16px;line-height:1}
+#cmp-view.unified .changed>div {padding-right:72px}
+#cmp-view.unified .merge-line {left:auto;right:4px;transform:none}
+#page-support .compare-input textarea {display:block;box-sizing:border-box;height:136px;max-height:55vh}
+#page-support .compare-input>div {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+#page-support .compare-input input {max-width:100%;min-width:0}
+.compare-input textarea {grid-column:1/-1}
+@media (max-width:1100px) {
+  .jwt-parts {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jwt-parts section:last-child {grid-column:1/-1}
+}
 #page-support button[aria-pressed=true] {color:var(--accent);border-color:var(--accent)}
 
 .book-row {display:flex;gap:6px;margin:5px 0}
