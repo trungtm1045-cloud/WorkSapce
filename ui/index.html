@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (1.1.1)</title>
+  <title>WorkSpace (1.2.0)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
@@ -35,6 +35,8 @@
   <script defer src="project-tools.js"></script>
   <script defer src="compare.js"></script>
   <script defer src="support.js"></script>
+  <script defer src="powertoy.js"></script>
+  <link rel="stylesheet" href="powertoy.css">
   <script defer src="git-tools.js"></script>
   <script defer src="studio-desk.js"></script>
   <script defer src="studio-chat.js"></script>
@@ -298,7 +300,7 @@
         </div>
       </section>
       <section id="page-phonelink" class="page" hidden>
-        <header class="page-head"><div><div class="eyebrow accent">CHIA SẺ QUA MẠNG NỘI BỘ</div><h1>PhoneLink</h1></div>
+        <header class="page-head"><h1>PhoneLink</h1>
         <div class="actions"><button id="pl-stop-live" hidden class="danger-text" title="Dừng trình chiếu, studio và bàn di chuột. Giữ kết nối và hàng đợi tệp.">Dừng trực tiếp</button><span id="pl-state" role="status">Chưa mở phiên</span><button id="pl-stop" hidden class="danger-text">Đóng phiên</button></div></header>
         <div id="pl-grid">
           <div>
@@ -464,7 +466,7 @@
         </div>
       </section>
       <section id="page-database" class="page" hidden>
-        <header class="page-head"><div><div class="eyebrow accent">DATA SOURCES</div><h1>Database</h1></div>
+        <header class="page-head"><h1>Database</h1>
           <div class="actions"><select id="db-project" aria-label="Project backend"></select>
           <button id="db-scan"><span data-icon="scan"></span>Quét cấu hình</button></div>
         </header>
@@ -603,7 +605,9 @@
           <button data-helper="cron" aria-pressed="true"><span data-icon="cron"></span>Cron Expression</button>
           <button data-helper="jwt"><span data-icon="jwt"></span>JWT Inspector</button>
           <button data-helper="cmp"><span data-icon="diff"></span>File Compare</button>
+          <button data-helper="power"><span data-icon="powertoy"></span>PowerToy</button>
         </div></header>
+        <section id="helper-power" hidden></section>
         <section class="panel pad" id="helper-cron">
           <div class="actions"><select id="cron-type" aria-label="Loại Cron"><option>Unix</option><option>Hangfire</option><option value="quartz">Quartz</option></select>
           <input id="cron-expr" aria-label="Cron" value="*/15 * * * *"><select id="cron-zone" aria-label="Múi giờ"><option value="420">UTC+7 · Việt Nam</option><option value="0">UTC</option></select>
@@ -669,7 +673,7 @@
         </section>
       </section>
       <section id="page-utilities" class="page browsing" hidden>
-        <header class="page-head"><h1>Công cụ</h1><div id="ut-tabs" class="actions">
+        <header class="page-head"><h1>Tool</h1><div id="ut-tabs" class="actions">
           <button data-ut="dev"><span data-icon="api"></span>Developer Tools</button><button data-ut="logs"><span data-icon="logs"></span>Log Viewer</button><button data-ut="ports"><span data-icon="port"></span>Port Manager</button>
         </div></header>
         <section id="ut-dev" class="panel">
@@ -700,7 +704,7 @@
       </section>
 
       <section id="page-doctor" class="page" hidden>
-        <header class="page-head"><div><div class="eyebrow accent">ENVIRONMENT / 03</div><h1>Environment Doctor</h1>
+        <header class="page-head"><div><h1>Environment Doctor</h1>
           <p>Kiểm tra công cụ trước khi chạy. Không tự cài nếu chưa được phép.</p></div>
           <button id="check-tools"><span data-icon="scan"></span>Kiểm tra lại</button>
         </header>
@@ -711,7 +715,7 @@
       </section>
 
       <section id="page-settings" class="page" hidden>
-        <header class="page-head"><div><div class="eyebrow accent">PREFERENCES / 04</div><h1>Settings</h1>
+        <header class="page-head"><div><h1>Settings</h1>
           <p>Tùy chọn lưu trên máy này. Đổi theme không khởi động lại terminal.</p></div></header>
         <div class="setting panel" id="language-setting">
           <div><h3><label for="ui-language">Ngôn ngữ giao diện</label></h3><small>Ngôn ngữ chỉ thay đổi giao diện, không đổi nội dung ghi chú.</small></div>

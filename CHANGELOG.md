@@ -1,5 +1,9 @@
 # Lịch sử thay đổi WorkSpace
 
+## 1.2.0 · Windows
+
+PowerToy bổ sung 27 tiện ích, tìm kiếm và tùy chỉnh phím tắt. Xem [hướng dẫn cập nhật thủ công và yêu cầu từng tiện ích](docs/RELEASE-1.2.0.md).
+
 ## 1.0.7 · Windows Personal và PhoneLink Android
 
 [Bản phát hành GitHub](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.0.7) · [Hướng dẫn sử dụng](docs/WORKSPACE-1.0.x.md) · [Báo cáo kiểm thử và mã băm](docs/RELEASE-1.0.7.md)

@@ -25,6 +25,7 @@ mod git_tools;
 mod project_build;
 mod project_tools;
 mod tray;
+mod powertoy;
 mod locale;
 mod studio_probe;
 mod studio_web;
@@ -2494,10 +2495,12 @@ fn main() {
         })
         .manage(Mutex::new(AppState::new()))
         .manage(database::Pool::default())
+        .manage(powertoy::PowerToy::default())
         .manage(quick_share::Pending::default())
         .manage(phonelink::Link::default())
         .invoke_handler(restrict_commands(tauri::generate_handler![
             phonelink::phone,
+            powertoy::powertoy_config,
             phonelink::screen_frame,
             quick_share::quick_share,
             tray::background_mode,

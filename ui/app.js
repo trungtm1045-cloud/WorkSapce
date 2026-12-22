@@ -25,6 +25,7 @@
   const paths = {
     support:'<circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v2m0 2v2"/>',
     cron:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+    powertoy:'<rect x="2.5" y="2.5" width="19" height="19" rx="1.5" stroke-width="1.6"/><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M5 5h14v7H5zM6.6 6.5v4h1.7v-4zm3.1 0v4h1.7v-4zm3 0v4h1.7v-4zm3 0v4h1.7v-4zM5.5 15h3v3h-3zm5 0h3v3h-3zm5 0h3v3h-3z"/>',
     jwt:'<path d="m12 2 9 4v6q0 6-9 10Q3 18 3 12V6zM8 12l3 3 5-6"/>',
     diff:'<path d="M2 4h20v16H2zM12 4v16M5 12h4m6 0h4m-2-2v4"/>',
     toolbox:'<path d="M3 7h18v14H3zM8 7V3h8v4M3 12h18M10 11h4v3h-4z"/>',
@@ -226,7 +227,7 @@
     await sleep(35);
     switch (cmd) {
       case "phone": return a.action==="ips"?[]:a.action==="scan"?{}:null;
-      case "app_info": return {version:"1.1.1 · preview",os:wsT("Windows mẫu")};
+      case "app_info": return {version:"1.2.0 · preview",os:wsT("Windows mẫu")};
       case "pick_folder": return DEMO_ROOT;
       case "scan_root": return demoRows.map(x => ({...x}));
       case "doctor": return sampleTools.map(x => ({...x}));
@@ -628,6 +629,50 @@
     showPage("support");support.select("jwt");$("jwt-input").value=$("api-token").value;$("jwt-read").click();
   });
   const studioChat=window.setupStudioChat({call,demo,act,projects});
+  function powerPage(target){
+    if(target==="restart-watch"){
+      const p=projects.get(window.powerRestartId?.());
+      if(p?.st==="running"&&!batchBusy)act(()=>restart(p))();
+      return;
+    }
+    if(target==="ports"||target==="logs"){
+      showPage("utilities");document.querySelector('[data-ut="'+target+'"]').click();return;
+    }
+    if(target!=="launcher"||document.querySelector("dialog[open]"))return;
+    const dialog=document.createElement("dialog"),query=document.createElement("input"),results=document.createElement("div");
+    dialog.className="pt-launch";query.placeholder="Quick Launcher";
+    dialog.append(query,results);document.body.append(dialog);
+    const commands=Object.entries(pages).map(([id,[title]])=>[wsT(title)+" · "+id,()=>showPage(id)]);
+    commands.push(["Windows · Apps & files",()=>window.powerFiles()],
+      ["Port Manager",()=>powerPage("ports")],["Log Viewer",()=>powerPage("logs")],
+      ["PowerToy",()=>{showPage("support");support.select("power");}]);
+    for(const p of projects.values()){
+      commands.push(["Run · "+p.name,()=>start(p)],["Restart · "+p.name,()=>restart(p)],
+        ["Folder · "+p.name,()=>call("open_external",{target:p.path})],
+        ["Terminal · "+p.name,()=>{showPage("projects");return openTerminal(p,$("term-shell").value);}]);
+    }
+    let index=0;
+    function paint(){
+      results.replaceChildren();
+      const tokens=query.value.toLowerCase().trim().split(/\s+/);
+      for(const [name,run] of commands.filter(([n])=>tokens.every(t=>n.toLowerCase().includes(t))).slice(0,10)){
+        const b=document.createElement("button");b.textContent=name;
+        b.onclick=()=>{dialog.close();act(run)();};results.append(b);
+      }
+      index=0;results.firstChild?.classList.add("selected");
+    }
+    query.oninput=paint;
+    query.onkeydown=e=>{
+      const rows=results.children;if(!rows.length)return;
+      if(e.key==="Enter")rows[index].click();
+      if(["ArrowDown","ArrowUp"].includes(e.key)){
+        e.preventDefault();rows[index].classList.remove("selected");
+        index=(index+(e.key==="ArrowDown"?1:-1)+rows.length)%rows.length;
+        rows[index].classList.add("selected");
+      }
+    };
+    dialog.onclose=()=>dialog.remove();paint();dialog.showModal();query.focus();
+  }
   function showPage(next,projectId) {
     if(page==="support"&&next!=="support")$("jwt-clear").click();
     if (!pages[next]) return;
@@ -2720,6 +2765,7 @@
         const handlers={
           "phone-quick-share":act(phoneLink.quick),
           "workspace-hidden":trayVisibility,
+          "power-page":powerPage,
           "project-log":putLog,"project-exit":onExit,
           "term-data":z=>{const t=terms.get(z?.id);if(t&&!t.dead&&typeof z.data==="string")t.term.write(z.data);},
           "term-exit":z=>terminalExit(z?.id)

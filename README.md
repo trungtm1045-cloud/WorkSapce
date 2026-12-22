@@ -1,6 +1,6 @@
-# WorkSpace 1.1.1
+# WorkSpace 1.2.0
 
-[Tải bản Windows và PhoneLink](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.1.1) · [Ghi chú phát hành](docs/RELEASE-1.1.1.md)
+[Tải bản Windows](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.2.0) · [Ghi chú phát hành](docs/RELEASE-1.2.0.md) · [PhoneLink Android 1.1.1](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.1.1)
 
 [AI Studio · Chat, tài khoản, project và tab Web](docs/AI-STUDIO-DESK.md)
 

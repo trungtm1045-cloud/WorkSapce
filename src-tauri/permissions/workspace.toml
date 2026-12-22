@@ -2,6 +2,7 @@
 identifier = "workspace-main"
 commands.allow = [
     "phone",
+    "powertoy_config",
     "quick_share",
     "background_mode",
     "startup_mode",
