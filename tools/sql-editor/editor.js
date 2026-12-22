@@ -55,14 +55,14 @@ function templates(){
     sn("delete").disabled=!key;sn("note").textContent="";list();
   }
   function persist(next,key){
-    try{localStorage.setItem(store(),JSON.stringify(next));}catch{sn("note").textContent="Không lưu được trên máy.";return;}
-    overrides=next;sn("filter").value="";edit(key);sn("note").textContent="Đã lưu trên máy.";
+    try{localStorage.setItem(store(),JSON.stringify(next));}catch{sn("note").textContent=globalThis.wsT("Không lưu được trên máy.");return;}
+    overrides=next;sn("filter").value="";edit(key);sn("note").textContent=globalThis.wsT("Đã lưu trên máy.");
   }
   sn("form").onsubmit=e=>{
     e.preventDefault();
     const key=sn("key").value.toLowerCase(),body=sn("body").value;
     if(!body.trim())return;
-    if(selected!==key&&entries().some(([k])=>k===key)){sn("note").textContent="Mã đã tồn tại. Chọn mã trong danh sách để sửa.";return;}
+    if(selected!==key&&entries().some(([k])=>k===key)){sn("note").textContent=globalThis.wsT("Mã đã tồn tại. Chọn mã trong danh sách để sửa.");return;}
     const next={...overrides,[key]:body};
     if(selected&&selected!==key)next[selected]=null;
     persist(next,key);
@@ -75,10 +75,10 @@ function templates(){
     for(const key of Object.keys(defaults[engine]))delete next[key];
     persist(next,"sll");
   };
-  sn("reset").title="Khôi phục bộ lệnh mặc định, giữ các mã tự thêm";
+  sn("reset").title=globalThis.wsT("Khôi phục bộ lệnh mặc định, giữ các mã tự thêm");
   sn("close").onclick=()=>sn("dialog").close();
   document.getElementById("ex-snippets").onclick=()=>{
-    sn("title").textContent="Lệnh tắt · "+({mysql:"MySQL",mariadb:"MariaDB",sqlite:"SQLite",postgres:"PostgreSQL",sqlserver:"SQL Server"})[engine];
+    sn("title").textContent=globalThis.wsT("Lệnh tắt · ")+({mysql:"MySQL",mariadb:"MariaDB",sqlite:"SQLite",postgres:"PostgreSQL",sqlserver:"SQL Server"})[engine];
     sn("filter").value="";edit(entries().some(([k])=>k==="sll")?"sll":"");sn("dialog").showModal();
   };
   return {setEngine,entries};
@@ -121,13 +121,13 @@ window.createSqlEditor=(parent,run)=>{
     return EditorState.create({doc,extensions:[
       language.of(support({})),history(),lineNumbers(),drawSelection(),highlightActiveLine(),highlightActiveLineGutter(),
       bracketMatching(),closeBrackets(),syntaxHighlighting(theme),
-      EditorView.contentAttributes.of({"aria-label":"Câu lệnh SQL",spellcheck:"false"}),
+      EditorView.contentAttributes.of({"aria-label":globalThis.wsT("Câu lệnh SQL"),spellcheck:"false"}),
       Prec.highest(keymap.of([{key:"Mod-Enter",run:view=>{closeCompletion(view);run();return true;}},{key:"Tab",run:tab}])),
       autocompletion({activateOnTypingDelay:100,maxRenderedOptions:40}),
       keymap.of([...closeBracketsKeymap,...defaultKeymap,...historyKeymap,indentWithTab]),
       EditorView.updateListener.of(update=>{
         if(update.docChanged)parent.dispatchEvent(new Event("draftchange"));
-        if(update.selectionSet||update.docChanged)document.getElementById("ex-scope").textContent=update.state.selection.main.empty?"Ctrl + Enter · Toàn bộ SQL":"Ctrl + Enter · Đoạn đã chọn";
+        if(update.selectionSet||update.docChanged)document.getElementById("ex-scope").textContent=update.state.selection.main.empty?globalThis.wsT("Ctrl + Enter · Toàn bộ SQL"):globalThis.wsT("Ctrl + Enter · Đoạn đã chọn");
       })
     ]});
   }
@@ -142,7 +142,7 @@ window.createSqlEditor=(parent,run)=>{
       engine=type;tpl.setEngine(engine);
       view.setState(saved?.state??state(text));
       if(saved)view.dispatch({effects:saved.scroll});
-      document.getElementById("ex-scope").textContent=view.state.selection.main.empty?"Ctrl + Enter · Toàn bộ SQL":"Ctrl + Enter · Đoạn đã chọn";
+      document.getElementById("ex-scope").textContent=view.state.selection.main.empty?globalThis.wsT("Ctrl + Enter · Toàn bộ SQL"):globalThis.wsT("Ctrl + Enter · Đoạn đã chọn");
     },
     schema(tables,columns){
       const schema=Object.create(null);

@@ -33,7 +33,7 @@ fn configure(root: &RegKey, exe: &str, action: &str) -> io::Result<&'static str>
         for path in &paths {
             let (k, _) = root.create_subkey(path)?;
             k.set_value("Owner", &OWNER)?;
-            k.set_value("", &"Gửi đến PhoneLink")?;
+            k.set_value("", &crate::locale::text("Gửi đến PhoneLink", "Send to PhoneLink"))?;
             k.set_value("Icon", &format!("\"{exe}\",0"))?;
             k.set_value("MultiSelectModel", &"Document")?;
             k.create_subkey("command")?.0.set_value("", &cmd)?;
@@ -135,7 +135,7 @@ pub fn tray(app: &AppHandle, id: &str) {
     let folder = id == "quick-folder";
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let dialog = rfd::FileDialog::new().set_title("PhoneLink · Chọn để xem trước");
+        let dialog = rfd::FileDialog::new().set_title(crate::locale::text("PhoneLink · Chọn để xem trước", "PhoneLink · Select to preview"));
         let paths: Vec<PathBuf> = if folder {
             dialog.pick_folder().into_iter().collect()
         } else {

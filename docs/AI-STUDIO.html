@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>WorkSpace · AI Studio — Bản thử ngoại tuyến</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#111419;--panel:#181c23;--line:#2b313a;--dim:#9da8b7;--accent:#ffb17c;--green:#7adbb7;--blue:#9dbfff}
+body{margin:0;background:var(--bg);color:#eef1f5;font:14px/1.6 "Segoe UI",sans-serif}
+button,select,textarea,input{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px;min-width:0}
+button,select{cursor:pointer;padding:7px 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,select:hover,.sel{background:#292f38;color:white}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+svg{width:17px;height:17px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65}
+header,.row,footer,.tabs{display:flex;align-items:center;gap:9px}
+header{height:54px;background:#161a20;border-bottom:1px solid var(--line);padding:0 16px}
+header b{font-size:16px;letter-spacing:-.4px}header .logo{color:var(--accent);width:24px;height:24px}
+.spacer{flex:1}small,.muted,footer{color:var(--dim);font-size:12px}
+.tag{color:var(--accent);background:#ffb17c12;font-size:11px;padding:3px 8px;border-radius:6px;white-space:nowrap}
+main{height:calc(100dvh - 54px);display:grid;grid-template-columns:245px minmax(0,1fr) clamp(336px,27vw,470px)}
+aside,article,section{min-height:0;min-width:0;display:flex;flex-direction:column}
+aside,article{background:#15181e}aside{padding:16px 12px;border-right:1px solid var(--line);gap:6px}article{border-left:1px solid var(--line)}
+aside button{justify-content:flex-start;text-align:left}aside .new{border:1px solid #484038;color:var(--accent);background:#ffb17c09}
+input[type=search]{padding:7px 10px;width:100%;border:1px solid var(--line);background:var(--bg)}
+.cap{font-size:11px;letter-spacing:1.1px;font-weight:600;color:var(--dim);margin:20px 0 9px}
+aside .cap{margin-left:10px}#list,.scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#373e49 transparent}
+#list button{display:flex;width:100%;font-size:13px;margin:3px 0;padding:10px;gap:10px}#list span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.active{background:#342923;color:#ffd3b5}.green{color:var(--green)}.orange{color:var(--accent)}
+.line{border-top:1px solid var(--line);padding-top:12px;margin-top:10px}
+.head,.tabs{height:55px;flex:none;border-bottom:1px solid var(--line);padding:0 16px;gap:6px}
+.head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button{height:100%;border-radius:0;color:var(--dim);font-size:13px;padding:0 8px}
+.tabs .on{border-bottom:2px solid var(--accent);color:var(--accent)}
+#thread{flex:1;padding:22px clamp(16px,3vw,56px) 12px}
+#thread>*{max-width:800px;margin:0 auto 22px}
+#thread .user{width:fit-content;max-width:90%;margin-right:0;padding:12px 17px;background:#252c35;border-radius:16px 16px 3px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.avatar{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;font-size:14px;font-weight:700;background:#7adbb71c;color:var(--green)}
+.avatar.c1{color:var(--accent);background:#ffb17c1c}.avatar.c2{color:var(--blue);background:#9dbfff1c}
+p{margin:10px 0}code,pre{font:13px/1.8 Consolas,monospace}code{color:#c0ceeb}
+.card{padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:12px 0}
+.card button,.border{border:1px solid #39414d}
+.primary,.card button.primary{background:var(--accent);color:#25180e;font-weight:600;border-color:transparent}
+.primary:hover{background:#ffca9d}
+.compose{margin:0 clamp(12px,2vw,32px);padding:9px;background:#1b2028;border:1px solid #39434f;border-radius:16px;box-shadow:0 6px 28px #0002}
+.compose:focus-within{border-color:var(--accent)}
+textarea{resize:vertical;width:100%;padding:6px 9px;outline:none;display:block;min-height:55px;max-height:22vh}
+.compose button,select{font-size:12px;padding:6px 8px}option{background:var(--panel)}
+.compose .row{flex-wrap:wrap;gap:4px}footer{padding:8px 20px 12px;justify-content:center}
+#detail{padding:0 18px 24px}h2,h3{letter-spacing:-.35px;line-height:1.35}h2{font-size:19px}h3{font-size:16px}
+.check{display:flex;gap:10px;padding:8px 0;align-items:start}.check svg{margin-top:3px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101318;padding:12px;border-radius:8px;border:1px solid var(--line)}
+.del{color:#ff9ea7}.add{color:var(--green)}label{display:block;margin:10px 0}input{accent-color:var(--accent)}
+dialog{background:#191e26;color:inherit;border:1px solid #38414d;border-radius:16px;width:min(530px,94vw);padding:20px}
+dialog::backdrop{background:#05080bc9}dialog button.row{width:100%;justify-content:flex-start;text-align:left}
+dialog small{display:block}dialog .card{margin:8px 0}
+[hidden],#left,#closeDetail{display:none!important}
+body.hide-right main{grid-template-columns:245px minmax(0,1fr)}body.hide-right article{display:none}
+@media(max-width:1160px){main,body.hide-right main{grid-template-columns:220px minmax(0,1fr)}article{display:none}body.right article{display:flex;position:fixed;right:0;top:54px;bottom:0;width:min(410px,98vw);z-index:5;box-shadow:-20px 0 60px #0006}#closeDetail{display:flex!important}}
+@media(max-width:810px){main,body.hide-right main{grid-template-columns:minmax(0,1fr)}aside{display:none}body.left aside{display:flex;position:fixed;top:54px;bottom:0;width:255px;z-index:6;box-shadow:20px 0 60px #0006}#left{display:flex!important}header .wide,.head .wide{display:none}header{padding:0 8px;gap:5px}.head{padding:0 9px}.compose .row{gap:0}footer{font-size:11px}}
+</style>
+<header><button id="left" aria-label="Các phiên" data-action="left">☰</button><i data-i="logo"></i><b>WorkSpace</b><span class="muted">/</span> AI Studio <span class="spacer"></span><span class="tag">Bản thử · Offline</span><button data-action="connect" title="Kết nối mô hình"><i data-i="plug"></i><span class="wide">Kết nối</span></button></header>
+<main>
+<aside><button class="new" data-action="new"><i data-i="plus"></i>Phiên mới<span class="spacer"></span><small>Ctrl K</small></button>
+<input id="search" type="search" placeholder="Tìm phiên…" aria-label="Tìm phiên">
+<button data-action="inbox"><i data-i="inbox"></i> Chờ duyệt <span class="spacer"></span><span class="tag" id="count"></span></button>
+<div id="list"></div><span class="spacer"></span><div class="line"><button data-action="context"><i data-i="layers"></i> Bộ nhớ dự án</button></div></aside>
+<section><div class="head row"><strong id="title"></strong><span class="spacer"></span><small class="wide" id="branch"></small><button title="So sánh 3 mô hình" data-action="compare"><i data-i="split"></i><span class="wide">So sánh</span></button><button title="Đóng / mở chi tiết" data-action="right"><i data-i="panel"></i></button></div>
+<div id="thread" class="scroll"></div>
+<div class="compose"><div class="row"><button data-action="context" class="muted"><i data-i="layers"></i><span id="scope"></span></button><span class="spacer"></span><small>Chỉ mô phỏng</small></div>
+<textarea id="prompt" rows="2" aria-label="Yêu cầu" placeholder="Mô tả công việc hoặc yêu cầu sửa kế hoạch…"></textarea>
+<div class="row"><button class="border" data-action="model" id="model"></button><select id="mode" aria-label="Chế độ"><option>Hỏi đáp</option><option>Lập kế hoạch</option><option>Viết code</option><option>Review</option></select><span class="spacer"></span><button class="primary" title="Gửi thử · Ctrl + Enter" data-action="send"><i data-i="send"></i></button></div></div>
+<footer>Không gửi dữ liệu ra ngoài · Không thay đổi tệp thật</footer></section>
+<article><div class="tabs"><button data-tab="0">Kế hoạch</button><button data-tab="1">Thay đổi</button><button data-tab="2">Kiểm thử</button><button data-tab="3">Bộ nhớ</button><button id="closeDetail" data-action="right">×</button></div><div id="detail" class="scroll"></div></article>
+</main>
+<dialog id="modal"><div class="row"><b id="heading"></b><span class="spacer"></span><button data-action="close" aria-label="Đóng">✕</button></div><div id="content"></div></dialog>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const paths={logo:'M12 2 Q13 11 22 12 Q13 13 12 22 Q11 13 2 12 Q11 11 12 2Z M19 2v5 M16.5 4.5h5',plug:'M14 5l5 5-7 7-5-5z M16 7l4-4 M18 9l4-4 M9 15l-6 6',plus:'M5 12h14 M12 5v14',inbox:'M3 14l4-10h10l4 10v6H3z M3 14h5l2 3h4l2-3h5',layers:'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',split:'M3 4h7v16H3z M14 4h7v16h-7z',panel:'M3 4h18v16H3z M14 4v16',send:'M12 20V4 M5 11l7-7 7 7',check:'M4 12l5 5L20 6',file:'M6 3h8l5 5v13H6z M14 3v6h5',branch:'M6 3v17 M6 16Q18 16 18 6 M15 6h6V2h-6z'};
+const icon=k=>'<svg class="'+k+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=icon(e.dataset.i));
+const names=['GPT · Codex','Claude · Sonnet','Gemini · Pro'],vendors=['OpenAI','Anthropic','Google'],billing=['Quyền ChatGPT nếu đủ điều kiện','Claude API · tính riêng','Gemini API · theo hạn mức API'];
+const avatar=i=>'<span class="avatar c'+i+'">'+['G','C','✦'][i]+'</span>';
+const button=(a,t,c='')=>'<button class="'+c+'" data-action="'+a+'">'+t+'</button>';
+const sample=[
+['WorkSpace','Tối ưu menu ngang','feature/header','Thu gọn header, giữ CPU và RAM bên phải. Khi rê chuột mới hiện chi tiết.','Tách phần tóm tắt khỏi bảng số liệu. Dùng lại dữ liệu hiện có để không phải lấy mẫu CPU hai lần.',['Gộp menu và thống kê thành một hàng','Hiện chi tiết khi rê chuột hoặc bấm','Kiểm tra chuyển về menu bên trái'],'ui/app.css','height: 92px;','height: 54px;','Header ở 984 và 1664 px'],
+['WorkSpace','Review bản dịch','feature/i18n','Kiểm tra tên mục Settings ở bản tiếng Nhật.','Nhãn điều hướng cần dùng nghĩa “thiết lập”. Hành động cài gói vẫn giữ tên riêng.',['Đối chiếu khóa Settings','Tách nhãn Install','Kiểm tra bốn ngôn ngữ'],'ui/locales/ja.js','"Settings": "インストール"','"Settings": "設定"','Đổi ngôn ngữ và mở lại'],
+['Shop API','Kiểm tra phân trang','fix/paging','Kiểm tra trang đầu tiên có trả đúng số bản ghi không.','Cần thống nhất trang bắt đầu từ 1 ở API và từ 0 trong phép tính vị trí.',['Đọc hợp đồng API','Điều chỉnh offset','Kiểm tra trang đầu và cuối'],'src/orders.ts','offset = page * size','offset = (page - 1) * size','Không lặp đơn hàng giữa hai trang']];
+function make(data,i){return {data,i,mode:i===1?3:1,tab:0,scope:[true,true,false],messages:[],draft:'',state:0}}
+let items=sample.map(make),current=items[0],pending=null;
+items[1].state=2;items[1].tab=2;items[2].state=1;items[2].tab=1;
+const mobile=matchMedia('(max-width:1160px)');
+function list(){
+ $('list').innerHTML=[...new Set(items.map(x=>x.data[0]))].map(p=>{
+ const rows=items.map((x,i)=>x.data[0]===p&&x.data[1].toLowerCase().includes($('search').value.toLowerCase())?button('open'+i,'<i class="dot '+['orange','muted','green'][x.state]+'"></i><span>'+esc(x.data[1])+'</span>',current===x?'active':''):'').join('');
+ return rows?'<div class="cap">'+icon('branch')+' '+p+'</div>'+rows:''
+ }).join('')||'<p class="muted">Không có phiên phù hợp.</p>';
+ $('count').textContent=items.filter(x=>!x.state&&x.data[3]).length;
+}
+function contextNames(){return ['Mục tiêu và quyết định đã duyệt',current.data[6]||'Tệp được chọn', 'Lịch sử chat trong phiên này']}
+function scope(){return contextNames().filter((_,i)=>current.scope[i])}
+function draw(){
+ const x=current,d=x.data;list();$('title').textContent=d[1];$('branch').textContent='⑂ '+d[2];
+ $('scope').textContent=scope().length+' mục ngữ cảnh';$('mode').selectedIndex=x.mode;
+ $('model').innerHTML=avatar(x.i)+names[x.i]+' ⌄';$('prompt').value=x.draft;
+ $('thread').innerHTML=(d[3]?'<div class="user">'+esc(d[3])+'</div><div><div class="row">'+avatar(sample.indexOf(d))+'<b>'+names[sample.indexOf(d)]+'</b><small>· Phản hồi mẫu</small></div><p>'+d[4]+'</p><div class="card"><div class="row orange">'+icon('file')+'<b>'+['Chờ duyệt kế hoạch','Đã tạo bản sửa thử','Đã kiểm tra mẫu'][x.state]+'</b></div><p>'+d[5].length+' bước · <code>'+d[6]+'</code></p>'+button('review',['Xem kế hoạch →','Xem thay đổi →','Xem kiểm thử →'][x.state])+'</div>'+button('model','Bàn giao cho model khác ↗','muted')+'</div>':'<div><h2>Hôm nay anh muốn làm gì?</h2>Thử nhập một yêu cầu và chọn model. Đây là mô phỏng cục bộ.</div>')+x.messages.join('');
+ detail()
+}
+function detail(){
+ const x=current,d=x.data,i=x.tab;
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',+b.dataset.tab===i));
+ const title='<div class="cap">'+d[0]+' / '+d[2]+'</div><h2>'+esc(d[1])+'</h2>';
+ let content='';
+ if(i===3)content='<p>Chỉ chia sẻ các mục đã tích khi gửi lượt tiếp theo.</p>'+contextNames().map((n,j)=>'<label><input type="checkbox" data-scope="'+j+'" '+(x.scope[j]?'checked':'')+'> '+n+'</label>').join('')+'<div class="card"><b>Quy tắc dự án</b><p>Giữ phiên bản hiện tại. Không tự push, không gửi khóa, không đọc tệp .env.</p><small>Chỉ áp dụng cho '+d[0]+'</small></div>';
+ else if(!d[3])content='Phiên mới chỉ mô phỏng gửi tin. Chọn một phiên có sẵn để thử quy trình duyệt.';
+ else if(i===0)content='<small>Phạm vi đề xuất · 1 tệp</small>'+d[5].map((s,k)=>'<div class="check line">'+(x.state>0&&(k<2||x.state===2)?icon('check'):'0'+(k+1))+' '+s+'</div>').join('')+'<p class="muted">Chỉ sửa trên nhánh thử. Chưa ghi vào dự án.</p>'+button(x.state?'diff':'approve',x.state?'Xem bản sửa':'Duyệt & tạo bản sửa thử','primary');
+ else if(i===1)content=x.state?'<code>'+d[6]+'</code><pre><span class="del">− '+d[7]+'</span>\n<span class="add">+ '+d[8]+'</span></pre>'+button('test','Kiểm thử mẫu','primary')+' '+button('undo','Bỏ bản sửa','border'):button('plan','Duyệt kế hoạch trước →','border');
+ else content=x.state===2?'<div class="card"><b class="green">✓ Đạt · Dữ liệu mẫu</b><p>'+d[9]+'</p><small>Chưa thực thi lệnh trên máy.</small></div>'+button('diff','Xem lại thay đổi','border'):x.state?button('test','Chạy mô phỏng','primary'):'Chưa có bản sửa để kiểm tra.';
+ $('detail').innerHTML=title+content
+}
+function tab(n){current.tab=n;detail();document.body.classList.remove('hide-right','left');document.body.classList.add('right')}
+function modal(title,html){$('heading').textContent=title;$('content').innerHTML=html;$('modal').showModal()}
+function models(action){return names.map((s,i)=>button(action+i,avatar(i)+'<span>'+s+'<small>'+billing[i]+'</small></span><span class="spacer"></span>'+(i===current.i?'✓':'→'),'row card')).join('')}
+function choose(i){
+ if(i===current.i){$('modal').close();return}
+ pending=i;
+ modal('Xác nhận bàn giao','<p>'+names[current.i]+' → <b>'+names[i]+'</b></p><small>'+billing[i]+'</small><div class="card">Ngữ cảnh được chọn'+(scope().map(s=>'<p>✓ '+s+'</p>').join('')||'<p>Không có</p>')+'</div><p>Không chuyển khóa, phiên đăng nhập hay quyền ghi. Model mới bắt đầu ở chế độ Hỏi đáp.</p>'+button('confirm','Chuyển thử','primary')+' '+button('context','Sửa ngữ cảnh'))
+}
+function send(){
+ const s=$('prompt').value.trim();if(!s)return $('prompt').focus();
+ if(!current.data[3]&&!current.messages.length)current.data[1]=s.slice(0,42);
+ current.messages.push('<div class="user">'+esc(s)+'</div><div class="row">'+avatar(current.i)+names[current.i]+' · '+$('mode').value+'<small>Đã nhận mẫu, không gọi API.</small></div>');
+ current.draft='';draw();$('thread').scrollTop=$('thread').scrollHeight
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.tab)return tab(+b.dataset.tab);
+ const a=b.dataset.action||'',i=Number(a.slice(-1));
+ if(a==='left'){document.body.classList.toggle('left');document.body.classList.remove('right');return}
+ if(a==='right'){document.body.classList.toggle(mobile.matches?'right':'hide-right');return}
+ if(a==='close')return $('modal').close();
+ if(a==='inbox')return modal('Chờ duyệt',items.map((x,j)=>!x.state&&x.data[3]?button('open'+j,x.data[0]+' · '+x.data[1],'row card'):'').join('')||'<p>Đã xử lý hết.</p>');
+ if(a==='connect')return modal('Kết nối mô hình','<p class="muted">Sơ đồ kết nối dự kiến · Không nhập khóa vào bản thử.</p>'+vendors.map((v,j)=>'<div class="card"><b>'+v+'</b><p>'+['Codex app-server / Responses API','Claude Code / Messages API','Gemini API / Antigravity SDK'][j]+'</p><small>'+billing[j]+' · Chưa kết nối</small></div>').join('')+'<small>API tính phí mặc định tắt. Không tự chuyển khi hết hạn mức.</small>');
+ if(a==='model')return modal('Chọn model cho lượt tiếp theo',models('pick')+'<small>Tên họ model minh họa. Bản thật chỉ hiện model mà tài khoản được phép dùng.</small>');
+ if(a==='compare')return modal('So sánh · 3 phản hồi mẫu','<p>'+esc(current.data[3]||current.draft||'Chọn hướng giải quyết')+'</p>'+names.map((n,j)=>'<div class="card"><div class="row">'+avatar(j)+n+'</div><p>'+(['Ưu tiên bản sửa nhỏ nhất dễ hoàn tác.','Kiểm tra trường hợp biên và rủi ro hồi quy trước.','Đặt tiêu chí chấp nhận và ghi lại bằng chứng kết quả.'][j])+'</p>'+button('pick'+j,j===current.i?'Giữ model':'Bàn giao')+'</div>').join(''));
+ if(a.startsWith('pick'))return choose(i);
+ $('modal').close();
+ if(a==='confirm'){current.i=pending;current.mode=0;current.messages.push('<div class="muted line">→ '+names[pending]+' · Bàn giao thử '+scope().length+' mục</div>');draw();$('thread').scrollTop=$('thread').scrollHeight;return}
+ if(a==='new'||a.startsWith('open')){
+ if(a==='new'){items.unshift(make([current.data[0],'Phiên mới',current.data[2]],current.i));items[0].mode=0;items[0].scope=[true,false,false];$('search').value=''}
+ current=items[a==='new'?0:i];document.body.classList.remove('left','right');draw();$('thread').scrollTop=0;if(a==='new')$('prompt').focus();return}
+ if(a==='send')return send();
+ if(a==='context')return tab(3);
+ if(a==='review')return tab(current.state);
+ if(a==='plan')return tab(0);
+ if(a==='diff')return tab(1);
+ if(['approve','undo','test'].includes(a)){current.state={approve:1,undo:0,test:2}[a];draw();tab(current.state)}
+});
+$('detail').onchange=e=>{current.scope[+e.target.dataset.scope]=e.target.checked;$('scope').textContent=scope().length+' mục ngữ cảnh'};
+$('search').oninput=list;$('mode').onchange=e=>current.mode=e.target.selectedIndex;$('prompt').oninput=e=>current.draft=e.target.value;
+document.onkeydown=e=>{if($('modal').open)return;if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('.new').click()}if(e.ctrlKey&&e.key==='Enter')send();if(e.key==='Escape')document.body.classList.remove('right','left')};
+draw();
+</script>
+</html>

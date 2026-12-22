@@ -370,10 +370,48 @@ main:has(#page-git:not([hidden])) {height:100dvh;overflow:hidden}
 #git-diff {background:var(--inset);padding:12px;font:12px/1.6 var(--mono);tab-size:4}
 #dialog-body>input,#dialog-body>select {width:100%}
 #notes {position:fixed;right:14px;top:48px;width:min(355px,94vw);max-height:calc(100dvh - 60px);overflow:auto;z-index:12;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 44px #0005;padding:12px;display:flex;flex-direction:column;gap:9px}
-#notes button {min-height:27px;padding:3px 8px}
+#notes button {width:32px;height:32px;min-height:32px;flex:0 0 32px;padding:0;align-items:center;justify-content:center}
+#notes button svg.icon {width:14.4px;height:14.4px}
+::highlight(note-errors) {background-color:#ff535326;text-decoration:underline wavy #ef5350}
 #notes select {flex:1;min-width:70px}
 #note-title {background:none;border:none;font-size:19px;font-weight:650;padding:2px}
-#notes #note-date {min-width:0;width:132px;font-size:12px;padding:3px}
+#notes #note-calendar {width:100%;padding:0 10px;border-radius:8px;color:var(--sub);background:var(--inset);font-size:12px}
+#note-date-text {margin-left:auto;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+#note-calendar[aria-expanded=true] svg:last-child {transform:rotate(180deg)}
+#notes .note-pop {position:absolute;right:12px;z-index:4;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #0004;padding:10px;max-height:calc(100% - 24px);overflow:auto}
+#note-settings {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;left:12px;font-size:13px}
+#note-settings label {white-space:nowrap}
+#notes #note-settings select {justify-self:end;width:min(108px,100%);min-width:0;height:26px;min-height:26px;padding:2px 5px;font-size:12px}
+#note-settings #spell-state {grid-column:1/-1;margin-top:6px}
+#note-settings #spell-state:empty {display:none}
+#note-settings {row-gap:7px}
+#note-settings #spell-state {margin:0}
+#notes :is(#note-hide-done,#note-hover),#startup-setting #startup-enabled {appearance:none;justify-self:end;flex:none;width:34px;height:19px;border:0;border-radius:12px;background:var(--mut);padding:3px;margin:4px 0}
+:is(#note-hide-done,#note-hover,#startup-enabled)::before {content:"";display:block;width:13px;height:13px;border-radius:50%;background:var(--panel)}
+#notes :is(#note-hide-done,#note-hover):checked,#startup-setting #startup-enabled:checked {background:var(--accent)}
+:is(#note-hide-done,#note-hover,#startup-enabled):checked::before {transform:translateX(15px)}
+#note-body.hide-done li.task.done {display:none}
+.note-alpha {display:flex;align-items:center;gap:5px;min-width:0}
+#notes #note-opacity {flex:1;width:0;min-width:0;padding:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
+#note-percent {min-width:4ch;text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
+#note-picker {left:12px}
+#note-days {display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;align-items:center;margin:6px 0}
+#note-days span {font-size:11px;color:var(--sub);padding:4px 0}
+#notes #note-picker button {border:0;background:transparent;border-radius:7px;height:28px;min-height:28px;font-size:13px}
+#notes #note-days button {width:100%}
+#notes #note-picker button:hover {background:var(--sel);color:var(--accent)}
+#notes #note-days button.today {box-shadow:inset 0 0 0 1px var(--accent)}
+#notes #note-days button[aria-pressed=true] {background:var(--accent);color:var(--panel);font-weight:700}
+#notes #note-picker .inline:last-child {padding-top:6px;border-top:1px solid var(--line)}
+#notes #note-picker .inline:last-child button {width:auto;flex:0 0 auto;color:var(--accent);padding:0 8px}
+#notes #note-picker #month-prev,#notes #note-picker #month-next {font-size:20px}
+#notes #note-delete {color:var(--bad)}
+#notes #note-delete:hover,#note-delete[aria-expanded=true] {background:color-mix(in srgb,var(--bad) 14%,transparent);border-color:var(--bad)}
+#spell-control {margin-left:auto}
+#spell-control.enabled,#spell-control[aria-expanded=true] {color:var(--accent);background:var(--sel)}
+#note-confirm {position:absolute;right:12px;top:var(--confirm-top);z-index:3;display:flex;align-items:center;gap:6px;padding:7px 8px 7px 12px;font-size:13px;background:var(--panel);border:1px solid var(--line);box-shadow:0 5px 20px #0004;border-radius:9px}
+#note-confirm button {width:auto;flex:auto;padding:0 9px}
+#note-confirm #note-remove {background:var(--bad);color:var(--panel);border-color:transparent}
 #note-body {flex-shrink:0}
 #project-rows button.branch {display:inline-block;border:0;background:none;padding:0;min-height:21px;color:inherit}
 #project-rows button.branch:hover {text-decoration:underline}
@@ -402,6 +440,12 @@ li.task.done {color:var(--good);text-decoration:line-through solid var(--good)}
 .floating-note #notes>.actions:first-child {position:absolute;right:12px;top:12px}
 .floating-note #note-title {margin-right:82px}
 .floating-note #notes>.inline:last-child {flex:none}
+@media(max-width:339px) {
+  .floating-note #note-settings {left:5px;right:5px;padding:8px;column-gap:5px;font-size:12px}
+  .floating-note #note-settings label {white-space:normal}
+  .floating-note #note-title {min-width:0}
+  .floating-note #notes {padding:10px;gap:6px}
+}
 @media(max-width:1150px){.brand strong {font-size:14px}.brand #version {font-size:9px}}
 .toast-text {min-width:0;flex:1;max-height:24vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}
 .toast button {min-height:24px;padding:3px 5px;border:0;background:transparent;color:var(--sub);font-size:11px}
@@ -528,3 +572,68 @@ li.task.done {color:var(--good);text-decoration:line-through solid var(--good)}
 .work-form .scan-list>button {width:100%;white-space:pre-wrap;text-align:left;justify-content:flex-start;margin:2px 0}
 .work-form input,.work-form select {max-width:100%;margin:4px}
 #dialog:has(.diff-view) {width:min(1150px,94vw)}
+
+:lang(en) #note-body:empty::before {content:"Content…"}
+
+/* Navigation layouts share the same buttons, shortcuts and context menu. */
+.nav-short {display:none}
+#layout[data-nav="rail"]:not(.folded) {grid-template-columns:74px minmax(0,1fr)}
+#layout[data-nav="rail"] #sidebar {padding-inline:5px}
+#layout[data-nav="rail"] :is(.brand strong,.side-caption,.nav-label,.machine) {display:none}
+#layout[data-nav="rail"] :is(.brand,.nav-button) {justify-content:center}
+#layout[data-nav="rail"] .nav-button {position:relative;padding:7px 1px;flex-direction:column;gap:4px}
+#layout[data-nav="rail"]:not(.folded) .nav-short {display:block;font-size:10px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+#layout[data-nav="rail"] .nav-number {position:absolute;top:1px;right:1px;padding:0 3px;font-size:9px;color:var(--accent)}
+#layout[data-nav="rail"] .icon {width:18px;height:18px}
+#layout[data-nav="rail"] .side-bottom {padding:3px 0}
+#layout[data-nav="top"] {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:54px minmax(0,1fr)}
+#layout[data-nav="top"]>main {grid-column:1/-1;height:auto;min-height:0}
+#layout[data-nav="top"] #sidebar {position:static;height:auto;flex-direction:row;align-items:center;gap:16px;padding:0 14px;border:0;border-bottom:1px solid var(--line)}
+#layout[data-nav="top"] :is(.side-caption,.side-bottom) {display:none}
+#layout[data-nav="top"] .brand {height:auto;flex:none;padding:0}
+#layout[data-nav="top"] #nav {display:flex;align-items:center;flex:1;min-width:0;gap:4px;overflow:auto}
+#layout[data-nav="top"] .nav-button {flex:none;width:auto;white-space:nowrap;padding:0 11px;gap:7px;justify-content:center}
+#layout[data-nav="top"] .nav-button.active {box-shadow:inset 0 -3px var(--accent)}
+#layout[data-nav="top"] #nav.icons-only :is(.nav-label,.nav-number) {display:none}
+#layout[data-nav="top"] #nav.icons-only .nav-button {width:42px;padding:0}
+@media(max-width:660px){
+  #layout[data-nav="top"] .brand strong {display:none}
+  #layout[data-nav="top"] #sidebar {gap:6px;padding-inline:6px}
+  #layout[data-nav="top"] #nav.icons-only .nav-button {width:34px}
+}
+
+#metrics-menu {display:contents}
+#metrics-toggle,#note-corner>svg {display:none}
+#layout>.topbar {position:relative;z-index:11;padding:0 12px 0 0;gap:8px}
+#layout>.topbar :is(.crumb,#note-corner>span) {display:none}
+#layout>.topbar #note-corner {width:34px;height:34px;min-height:0;justify-content:center;padding:0}
+#layout>.topbar #note-corner>svg {display:block;width:18px;height:18px}
+#layout>.topbar #metrics-menu {display:flex;align-items:center;height:100%}
+#layout>.topbar #metrics-toggle {display:flex;align-items:center;gap:12px;padding:0 10px;height:34px;border-color:transparent;background:transparent}
+#layout>.topbar #metrics-toggle:is(:hover,[aria-expanded=true]) {background:var(--sel);border-color:var(--line)}
+#metrics-toggle span,#metrics-toggle i {display:flex;align-items:center;gap:5px}
+#metrics-toggle b {font:600 12px var(--mono);white-space:nowrap}
+#metrics-toggle .icon {color:var(--sub);width:15px;height:15px}
+#metrics-toggle span:first-child .icon {color:var(--good)}
+#metrics-toggle #nav-alert .icon {color:var(--warn)}
+#layout>.topbar #metrics-detail {display:none;position:absolute;top:100%;right:10px;width:min(360px,95vw);padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0004}
+#layout>.topbar #metrics-toggle[aria-expanded=true]+#metrics-detail {display:block}
+#metrics-toggle[aria-expanded=true]+#metrics-detail .stat {display:grid;width:100%;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:10px;border:0;text-align:left}
+#metrics-toggle[aria-expanded=true]+#metrics-detail .stat+.stat {border-top:1px solid var(--line)}
+#metrics-toggle[aria-expanded=true]+#metrics-detail small {display:block;grid-column:1/-1;white-space:normal;color:var(--mut);font-size:11px}
+#metrics-detail .stat-value {gap:8px}
+#layout>.topbar .mini {display:inline-flex}
+@media(max-width:980px){
+  #layout[data-nav="top"] .brand strong {display:none}
+  #layout>.topbar #metrics-toggle {padding:0 4px;gap:7px}
+  #layout[data-nav="top"] #sidebar {gap:6px;padding-inline:7px}
+}
+@media(max-width:780px){
+  #layout>.topbar #metrics-toggle span:nth-child(3) {display:none}
+  #layout[data-nav="top"] #nav.icons-only .nav-button {width:32px}
+}
+@media(max-width:620px){
+  #layout>.topbar #metrics-toggle span:nth-child(2) {display:none}
+}
+
+#page-projects .bulk{flex-wrap:wrap;row-gap:4px}

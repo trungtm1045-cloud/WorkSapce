@@ -6134,7 +6134,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base64 0.22.1",
  "httparse",
@@ -6169,8 +6169,9 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tempfile",
- "tokio",
  "tungstenite",
+ "webview2-com",
+ "windows 0.62.2",
  "windows-sys 0.59.0",
  "winreg 0.10.1",
  "zip",

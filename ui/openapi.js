@@ -43,7 +43,7 @@ window.openApiTools=(()=>{
       const group=ref(doc,item);
       for(const [verb,op] of Object.entries(group)){
         if(!methods.has(verb)||!op||typeof op!=="object")continue;
-        rows.push({path,method:verb.toUpperCase(),tag:String(list(op.tags)[0]||"Khác"),title:String(op.summary||op.operationId||""),op,group});
+        rows.push({path,method:verb.toUpperCase(),tag:String(list(op.tags)[0]||wsT("Khác")),title:String(op.summary||op.operationId||""),op,group});
       }
     }
     return rows.sort((a,b)=>a.tag.localeCompare(b.tag)||a.path.localeCompare(b.path));

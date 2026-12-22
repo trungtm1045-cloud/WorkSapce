@@ -518,7 +518,7 @@ pub(crate) async fn phone_action(
             let owner = s.clone();
             return tauri::async_runtime::spawn_blocking(move || {
                 let paths = rfd::FileDialog::new()
-                    .set_title("Chọn file để gửi sang điện thoại")
+                    .set_title(crate::locale::text("Chọn file để gửi sang điện thoại", "Choose files to send to phone"))
                     .set_directory(&root)
                     .pick_files()
                     .unwrap_or_default();
@@ -874,7 +874,7 @@ fn serve(
     }
     if method=="GET"&&matches!(path,"/events"|"/screen/avc"){return event_stream(r,s,&h,path=="/screen/avc");}
     if (method, path) == ("GET", "/") {
-        return respond(r.get_mut(), 200, include_str!("phone.html"));
+        return respond(r.get_mut(), 200, &crate::locale::share_page());
     }
     if method != "POST" {
         return respond(r.get_mut(), 405, "{}");

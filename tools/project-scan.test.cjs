@@ -31,6 +31,12 @@ async function run(){
     fold.click();await Promise.resolve();
     ok(table.offsetHeight>available,"collapse from maximized");
     fold.click();await Promise.resolve();
+    find("#check-all").click();await wait();
+    ok(!find("#restart-group").disabled&&find("#restart-group").offsetWidth,"restart group button");
+    find("#restart-group").click();await wait();
+    ok(find("#dialog").open&&find("#dialog-title").textContent.includes("Khởi động lại nhóm"),"restart confirm");
+    find('[data-choice="cancel"]').click();await wait();
+    find("#clear-selection").click();await wait();
     find('[data-tab="build"]').click();await wait();
     const build=find('[data-build="0"]'),clean=find('[data-build="2"]');
     ok(!build.disabled&&find("#inspect-build").offsetHeight>0&&!find(".build-result"),"manual build only");
@@ -176,167 +182,11 @@ async function run(){
     find(".scan-controls label:nth-child(2) input").click();
     ok(apply().disabled,"unselect all existing");
     find("#dialog").close();await wait();
-    find('[data-page="aihub"]').click();await wait();
-    const hub=find("#page-aihub");
-    ok(!hub.hidden&&hub.textContent.includes("Windows"),"hub navigation");
-    // UI fixture only. The Rust integration test independently exercises App Server.
-    const d={accounts:["A","B"].map(id=>({id,auth:"keyring",alias:"Codex "+id,enabled:true})),
-      bots:[{account:"A",id:"bot",name:"<img src=x>"},{account:"B",id:"bot2",name:"B"}],rooms:[{project:"p",id:"r",name:"Room"}],scopes:[],backups:[]};
-    const calls=[],errors=[];
-    const chats=[],turns=[];
-    let latest={revision:0,body:""},desk={revision:"",body:{}};
-    const instance=AIHub.init({projects:new Map([["p",{name:"One",id:"p"}],["q",{name:"Two",id:"q"}]]),
-      esc:s=>String(s).replaceAll("<","&lt;"),act:fn=>(...args)=>Promise.resolve(fn(...args)).catch(e=>errors.push(e.message)),
-      ask:async(title,form,choices)=>{
-        if(title==="Tách nhánh và bàn giao"){
-          const to=form.querySelector("[name=bot]");to.value="bot2";to.onchange();
-          for(const el of form.querySelectorAll("textarea"))el.value="Trial";
-          return "preview";
-        }
-        if(title==="Duyệt bàn giao")return "accept";
-        return choices.some(([key])=>key==="yes")?"yes":"ok"
-      },toast:(msg,bad)=>{if(bad)errors.push(msg)},
-      call:async(cmd,{input:x})=>{
-        ok(cmd==="ai_hub","command");calls.push(x.op);
-        switch(x.op){
-          case "state":break;
-          case "read":return latest;
-          case "desk_load":return structuredClone(desk);
-          case "desk_save":desk={revision:"ok",body:structuredClone(x.body)};return desk;
-          case "desk_files":return {installed:true,files:["demo.rs"]};
-          case "desk_graph":return {files:x.files,nodes:[["demo.rs","L1","main()"],["demo.rs","L2","demo()"]],edges:[[0,1,"calls","EXTRACTED"]],version:"test",hash:"0123456789"};
-          case "desk_find":return [["demo.rs",1,"fn main() {}"]];
-          case "desk_search":return [{name:"example/demo",checked:1,description:"<img src=x>",license:"MIT",stars:10}];
-          case "probe":
-            await wait();Object.assign(d.accounts.find(a=>a.id===x.account),{checked:1,health:{models:["test"],windows:[{used:98}],allowed:true}});break;
-          case "memo":latest={revision:1,body:x.body,created:1};break;
-          case "grant":d.scopes.push(x);break;
-          case "chat_list":return chats;
-          case "chat_side_slots":return x.slots||2;
-          case "chat_side_preview":return {seq:1,digest:"fork",bytes:64,package:{goal:x.goal}};
-          case "chat_side_accept":
-            ok(x.chat==="c"&&x.account==="B"&&x.digest==="fork","fork target");
-            chats.push({...x,id:"d",mode:"private"});return {target:"d"};
-          case "chat_create":{const id=chats.length?"seed":"c";chats.push({...x,id});return id}
-          case "chat_history":return structuredClone(turns.filter(t=>t.chat===x.chat));
-          case "chat_tail":return structuredClone(turns.filter(t=>t.chat===x.chat).slice(-1));
-          case "chat_preview":return {input:x.prompt,digest:"preview",bytes:10};
-          case "chat_send":
-            ok(x.digest==="preview"&&x.room==="r","preview binding");
-            const turn={...x,id:x.request,seq:1,status:"running",answer:"Đăng"};
-            turns.push(turn);
-            for(let i=0;i<5;i++)await wait();
-            Object.assign(turn,{seq:3,status:"completed",answer:x.chat==="c"?"Đăng nhập <img src=x>":"B answer"});return {status:"completed"};
-          case "disable":d.accounts.find(a=>a.id===x.account).enabled=false;break;
-          default:throw Error(x.op)
-        }
-        return structuredClone(d);
-      }});
-    await instance.show("p");
-    const edit=find("#page-aihub textarea");
-    edit.focus();edit.value="draft";edit.dispatchEvent(new Event("input",{bubbles:true}));
-    await wait();await wait();await wait();
-    ok(find("#page-aihub textarea").value==="draft"&&!hub.querySelector("img")&&hub.querySelectorAll("progress.high").length===2,"draft while probing");
-    ok(hub.scrollWidth<=hub.clientWidth+1,"hub overflow");
-    const select=async id=>{const el=hub.querySelector("[data-project]");el.value=id;el.dispatchEvent(new Event("change",{bubbles:true}));await wait()};
-    await select("q");ok(!hub.querySelector("textarea"),"project isolation");await select("p");
-    hub.querySelector('[data-op="memo"]').click();await wait();
-    ok(latest.body==="draft","save draft");
-    hub.querySelector("[data-scope]").click();await wait();
-    ok(d.scopes[0].room==="r"&&d.scopes[0].project==="p","scope binding");
-    hub.querySelector('[data-op="desk"]').click();await wait();
-    const board=find("#ai-desk");
-    const step=async(a,k)=>{board.querySelector('[data-action="'+a+'"]'+(k?'[data-key="'+k+'"]':'')).click();await wait()};
-    ok(board.open&&board.scrollWidth<=board.clientWidth+1,"desk layout");
-    find("#ad-title").value="One";find("#ad-scope").value="Test";find("#ad-owner").value="bot";
-    await step("create");await step("move","ready");await step("move","sent");
-    ok(desk.body.tasks[0].status==="sent","task transition");
-    await step("tab","learn");await step("learning");ok(desk.body.learn,"learning opt in");
-    await step("tab","repos");await step("scan");
-    ok(desk.body.repos.some(r=>r.name==="example/demo")&&!board.querySelector("img"),"safe repo");
-    await step("tab","graph");await step("files");await step("all");
-    await step("build");
-    ok(board.querySelectorAll("[data-focus]").length===2,"graph nodes");
-    board.querySelector('[data-focus="1"]').dispatchEvent(new MouseEvent("click",{bubbles:true}));await wait();
-    ok(board.textContent.includes("calls")&&board.querySelector("[data-focus]").dataset.focus==="1","graph traversal");
-    await step("tab","desk");find("#ad-title").value="Plan";find("#ad-scope").value="test";await step("plan");
-    ok(desk.body.tasks.length===4&&desk.body.tasks[3].deps[0]===desk.body.tasks[2].id,"chained drafts");
-    await step("tab","graph");
-    find("#ad-term").value="main";find("#ad-term").dispatchEvent(new Event("input",{bubbles:true}));
-    await step("text");await step("memo");
-    ok(hub.querySelector("textarea").value.includes("demo.rs")&&latest.body==="draft","source draft only");
-    hub.querySelector('[data-op="chat"]').click();await wait();
-    const chat=k=>find("#ai-chat [data-chat="+k+"]");
-    ok(chat("mode").options.length===3,"chat permission");
-    chat("create").click();await wait();
-    chat("prompt").value="test";chat("prompt").dispatchEvent(new Event("input"));
-    chat("send").click();
-    for(let i=0;i<4;i++)await wait();
-    ok(!chat("stop").hidden&&chat("messages").textContent.includes("Đăng"),"stream partial");
-    for(let i=0;i<3;i++)await wait();
-    ok(calls.includes("chat_tail")&&chat("stop").hidden,"stream end");
-    ok(chat("messages").textContent.includes("Đăng nhập")&&!chat("messages").querySelector("img"),"safe answer "+errors);
-    chat("search").value="dang nhap";chat("search").dispatchEvent(new Event("input"));
-    ok(chat("messages").textContent.includes("Đăng nhập"),"accent search");
-    chat("fork").click();await wait();
-    const tab=id=>chat("tabs").querySelector('[data-id="'+id+'"]');
-    ok(tab("c")&&tab("d")&&!chat("messages").textContent.includes("Đăng nhập"),"clean fork "+errors);
-    const type=s=>{chat("prompt").value=s;chat("prompt").dispatchEvent(new Event("input"))};
-    type("Draft B");tab("c").click();await wait();
-    type("A only");chat("send").click();await wait();tab("d").click();await wait();
-    ok(chat("prompt").value==="Draft B"&&!chat("send").disabled,"separate draft");
-    chat("send").click();await wait();
-    ok(chat("count").textContent.includes("2 / 2"),"parallel");
-    tab("c").click();await wait();tab("d").click();
-    for(let i=0;i<6;i++)await wait();
-    ok(chat("messages").textContent.includes("B answer")&&!chat("messages").textContent.includes("A only"),"parallel routing "+errors);
-    ok(find("#ai-chat").scrollWidth<=find("#ai-chat").clientWidth+1,"chat overflow");
-    chat("close").click();await wait();
-    hub.querySelector('[data-op="chat"]').click();await wait();
-    ok(tab("c")&&tab("d")&&chat("messages").textContent.includes("B answer"),"restore tabs");
-    chat("close").click();await wait();
-    const beforeSend=calls.filter(c=>c==="chat_send").length;
-    hub.querySelector('[data-op="repos"]').click();await wait();
-    find('#ai-desk [data-action="evaluate"]').click();await wait();
-    ok(chat("mode").value==="private","analysis private preview");
-    chat("create").click();await wait();
-    ok(chat("prompt").value.includes("example/demo")&&!chat("prompt").value.includes("demo.rs"),"public metadata only");
-    ok(chat("graph").parentElement.hidden,"private graph isolation");
-    ok(calls.filter(c=>c==="chat_send").length===beforeSend,"no auto send");
-    chat("close").click();await wait();
-    hub.querySelector('[data-op="disable"]').click();await wait();
-    ok(!d.accounts[0].enabled&&d.accounts[1].enabled&&!errors.length,errors.join(",")||"detach only A");
-    ok(hub.textContent.includes("API tính phí đang tắt"),"Claude off");
-    let secrets;
-    const credential=await AIConnect.credential(async(title,form)=>{
-      const fields=form.querySelectorAll("input");
-      secrets=fields[1];ok(secrets.type==="password"&&!fields[3].checked&&!fields[2].value,"consent default");
-      secrets.value="demo";fields[2].value="0.25";fields[3].checked=true;
-      return "connect";
-    });
-    ok(credential.consent&&credential.cents===25&&!secrets.value,"Claude form");
-    let opened=0;
-    await AIConnect.channels({call:async()=>opened++,toast:()=>{},act:f=>f,ask:async(title,form)=>{
-      ok(form.querySelectorAll("[data-link]").length===4,"linked assistants");
-      ok(form.textContent.includes("Muse")&&!opened,"no automatic open");
-    }});
-    const ops=[];
-    await AIConnect.pair({ctx:{project:"p",room:"r",title:"Room"},h:{id:"trial",package:{goal:"test"}},esc:String,toast:()=>{},call:async(cmd,{input})=>{
-      ops.push(input.op);
-      ok(input.package==="trial"&&input.room==="r","MCP scope");
-      if(input.op==="mcp_approve")ok(input.code==="012345"&&input.session==="local","approval binding");
-      return {state:ops.length===1?{session:"local",paired:true,until:1}:null,logs:[],exe:"WorkSpace.exe"}
-    },ask:async(title,form)=>{
-      ok(JSON.parse(form.querySelector("textarea").value).mcpServers["workspace-hub"].args[0]==="--ai-mcp","stdio");
-      if(ops.length===1){form.querySelector("input").value="012345";return "approve"}
-      return "cancel"
-    }});
-    ok(ops.join(",")==="mcp_status,mcp_approve,mcp_status","MCP approval");
-    document.body.textContent="PASS projects, inspector and AI Hub A–E "+innerWidth+"x"+innerHeight;
+    document.body.textContent="PASS projects and inspector "+innerWidth+"x"+innerHeight;
   }catch(e){document.body.textContent="FAIL "+e.message}
 }
 const ui=path.resolve(__dirname,"../ui");
-async function check(width,height){
+async function check(width,height,scenario=run,language){
   const tmp=require("node:os").tmpdir();
   const dir=fs.mkdtempSync(path.join(tmp,"workspace-scan-"));
   const child=spawn(process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -365,9 +215,13 @@ async function check(width,height){
   try{
     const {targetId}=await send("Target.createTarget",{url:"about:blank"});
     const {sessionId}=await send("Target.attachToTarget",{targetId,flatten:true});
+    if(language){
+      await send("Page.enable",{},sessionId);
+      await send("Page.addScriptToEvaluateOnNewDocument",{source:"localStorage.setItem('workspace.language',"+JSON.stringify(language)+")"},sessionId);
+    }
     await send("Page.navigate",{url:pathToFileURL(path.join(ui,"index.html")).href},sessionId);
     const {result,exceptionDetails}=await send("Runtime.evaluate",{
-      expression:"(async()=>{if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));await ("+run.toString()+")();return document.body.textContent})()",
+      expression:"(async()=>{if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));await ("+scenario.toString()+")();return document.body.textContent})()",
       awaitPromise:true,returnByValue:true
     },sessionId);
     if(!result.value?.startsWith("PASS"))throw Error(exceptionDetails?.text||result.value?.slice(0,180)||"Missing result");
@@ -379,4 +233,5 @@ async function check(width,height){
       fs.rmSync(dir,{recursive:true,force:true,maxRetries:3});
   }
 }
-check(1000,720).then(()=>check(1680,1050)).catch(e=>{console.error(e);process.exitCode=1});
+module.exports={check};
+if(require.main===module)check(1000,720,run,"vi").then(()=>check(1680,1050,run,"vi")).catch(e=>{console.error(e);process.exitCode=1});

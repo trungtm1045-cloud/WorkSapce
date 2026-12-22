@@ -25,9 +25,11 @@ mod git_tools;
 mod project_build;
 mod project_tools;
 mod tray;
+mod locale;
+mod studio_probe;
+mod studio_web;
 mod quick_share;
 mod phonelink;
-mod ai_hub;
 mod api;
 
 // ============================== Kiểu dữ liệu ==============================
@@ -858,7 +860,7 @@ fn scan_depth(dir:&Path,depth:u32,limit:u32,out:&mut Vec<ProjectInfo>,repos:&mut
 #[tauri::command]
 fn pick_folder() -> Option<String> {
     rfd::FileDialog::new()
-        .set_title("Chọn thư mục gốc chứa project")
+        .set_title(crate::locale::text("Chọn thư mục gốc chứa project", "Select project root folder"))
         .pick_folder()
         .map(|p| p.to_string_lossy().to_string())
 }
@@ -1948,6 +1950,49 @@ fn check_tool_version(cmd: &str, args: &[&str]) -> Option<String> {
     }
 }
 
+fn studio_service(app:&tauri::AppHandle)->Result<std::sync::Arc<studio_probe::sessions::Studio>, String>{
+    use std::sync::Arc;
+    use studio_probe::sessions::Studio;
+    static STUDIO: Mutex<Option<Arc<Studio>>> = Mutex::new(None);
+    let mut state=STUDIO.lock().map_err(|_|"storage")?;
+    if state.is_none(){
+        let dir=app.path().app_local_data_dir().map_err(|_|"storage")?.join("studio-v2");
+        *state=Some(Studio::open(dir)?);
+    }
+    state.clone().ok_or_else(||"storage".to_string())
+}
+#[tauri::command]
+async fn studio_task(payload: serde_json::Value, app: tauri::AppHandle,window:tauri::WebviewWindow) -> Result<serde_json::Value,String>{
+    if window.label()!="main"{return Err("denied".into())}
+    tauri::async_runtime::spawn_blocking(move||{
+        if payload["op"]=="profileInfo" {
+            return studio_probe::profile_info(payload["profile"].as_str().unwrap_or("")).map_err(String::from);
+        }
+        if payload["op"]=="loginEmpty" {
+            return studio_probe::login_empty(payload["profile"].as_str().unwrap_or("")).map_err(String::from);
+        }
+        if payload["op"]=="pickText" {
+            use std::io::Read;
+            let Some(path)=rfd::FileDialog::new().pick_file() else {return Ok(serde_json::Value::Null)};
+            if !path.is_file(){return Err("invalid".into())}
+            let mut text=String::new();
+            std::fs::File::open(&path).map_err(|_|"open")?.take(2_000_001).read_to_string(&mut text).map_err(|_|"UTF-8")?;
+            if text.len()>2_000_000 || text.contains(char::from(0)){return Err("size/format".into())}
+            return Ok(serde_json::json!({"name":path.file_name().and_then(|n|n.to_str()),"folder":path.parent(),"text":text}))
+        }
+        studio_service(&app)?.handle(payload)
+    }).await.map_err(|_|"studio".to_string())?
+}
+
+#[tauri::command(async)]
+fn studio_check(agent: String, app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    static CHECK: Mutex<()> = Mutex::new(());
+    let _guard = CHECK.try_lock().map_err(|_| "AI Studio busy".to_string())?;
+    let dir = app.path().app_local_data_dir().map_err(|_| "AI Studio directory")?.join("studio-check");
+    fs::create_dir_all(&dir).map_err(|_| "AI Studio directory")?;
+    Ok(studio_probe::probe(&agent, &dir))
+}
+
 #[tauri::command(async)]
 fn doctor() -> Vec<ToolInfo> {
     TOOLS
@@ -2346,9 +2391,9 @@ fn note_window(window: tauri::WebviewWindow, app: AppHandle, id: String, open: b
         &app, &label, tauri::WebviewUrl::App("index.html".into()),
     )
     .initialization_script(format!("window.workspaceNoteId = '{id}';"))
-    .title("Ghi chú · WorkSpace")
+    .title(crate::locale::text("Ghi chú · WorkSpace", "Notes · WorkSpace"))
     .inner_size(370.0, 430.0)
-    .min_inner_size(340.0, 260.0)
+    .min_inner_size(280.0, 240.0)
     .always_on_top(true)
     .build()
     .map_err(|e| e.to_string())?;
@@ -2358,6 +2403,39 @@ fn note_window(window: tauri::WebviewWindow, app: AppHandle, id: String, open: b
         }
     });
     Ok(())
+}
+
+#[tauri::command]
+fn note_opacity(window: tauri::WebviewWindow, percent: u8) -> Result<(), String> {
+    if !window.label().starts_with("note-") || !(30..=100).contains(&percent) {
+        return Err("Độ hiển thị ghi chú không hợp lệ.".into());
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongW, SetLayeredWindowAttributes, SetWindowLongW,
+            GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
+        };
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
+        let alpha = ((percent as u16 * 255 + 50) / 100) as u8;
+        // Only change the calling note's top-level HWND, preserving other styles.
+        unsafe {
+            let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            let layered = WS_EX_LAYERED as i32;
+            if style & layered == 0 {
+                if percent == 100 { return Ok(()); }
+                SetWindowLongW(hwnd, GWL_EXSTYLE, style | layered);
+            }
+            if SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA) == 0 {
+                let err = std::io::Error::last_os_error();
+                if style & layered == 0 { SetWindowLongW(hwnd, GWL_EXSTYLE, style); }
+                return Err(err.to_string());
+            }
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    Err("Độ hiển thị cửa sổ chỉ hỗ trợ Windows.".into())
 }
 
 mod database;
@@ -2378,13 +2456,14 @@ fn window_command_allowed(label: &str, command: &str) -> bool {
     match command {
         "screen_frame" => label.starts_with("screen-"),
         "note_window" => label == "main" || label.starts_with("note-"),
+        "note_opacity" => label.starts_with("note-"),
         _ => label == "main",
     }
 }
 
 #[test]
 fn secondary_windows_are_scoped() {
-    for action in ["term_write","db_action","install_update","phone","open_external"] {
+    for action in ["term_write","db_action","install_update","phone","open_external","studio_check"] {
         assert!(window_command_allowed("main",action));
         for label in ["note-1","screen-1","unknown"] {
             assert!(!window_command_allowed(label, action));
@@ -2396,10 +2475,6 @@ fn secondary_windows_are_scoped() {
 }
 
 fn main() {
-    if std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--ai-mcp")){
-        ai_hub::bridge::stdio();
-        return;
-    }
     tray::wait_for_update();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| quick_share::startup(app,args)))
@@ -2426,10 +2501,11 @@ fn main() {
             phonelink::screen_frame,
             quick_share::quick_share,
             tray::background_mode,
+            tray::startup_mode,
+            locale::set_language,
             tray::hide_to_tray,
             tray::quit_workspace,
             tray::restore_workspace,
-            ai_hub::ai_hub,
             api::api_client,
             updates::check_update,
             menu::save_text,
@@ -2438,6 +2514,7 @@ fn main() {
             database::db_action,
             database::db_binding,
             note_window,
+            note_opacity,
             pick_folder,
             scan_root,
             repair_dotnet,
@@ -2463,6 +2540,9 @@ fn main() {
             git_tools::git_tools,
             git_action,
             doctor,
+            studio_check,
+            studio_task,
+            studio_web::studio_web,
             install_tool,
             term_open,
             term_write,

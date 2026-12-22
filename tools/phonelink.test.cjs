@@ -5,7 +5,7 @@ fs.mkdirSync(target,{recursive:true});
 const dir=fs.mkdtempSync(path.join(target,'phonelink-test-'));
 function checkPage(html,name,width){
  const file=path.join(dir,name+'.html');fs.writeFileSync(file,html);
- const child=spawnSync(process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless','--no-first-run','--disable-background-networking','--disable-gpu','--user-data-dir='+path.join(dir,name),'--window-size='+width+',720','--virtual-time-budget=54000','--dump-dom',pathToFileURL(file).href+(name==='phone'?'#test-local-qr':'')],{windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:4000000});
+ const child=spawnSync(process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless','--no-first-run','--disable-background-networking','--disable-gpu','--user-data-dir='+path.join(dir,name),'--window-size='+width+',720','--virtual-time-budget=54000','--dump-dom',pathToFileURL(file).href+(name.startsWith('phone')?'#test-local-qr':'')],{windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:4000000});
  const result=child.stdout?.match(/<body[^>]*>([\s\S]{0,1300})/i)?.[1];
  if(!result?.startsWith('PASS')) throw Error(name+': '+(result||child.error||child.stderr?.slice(-300)));
  console.log(name,result.split('<')[0]);
@@ -277,9 +277,11 @@ function stub(){
  window.__TAURI__=saved;window.quick=api.quick;return api};
 }
 async function mobile(){
+ const en=document.documentElement.lang==='en';
  const $=id=>document.getElementById(id),tick=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  try{
  await tick(100);
+ if(en&&($('send').textContent!=='Send text'||$('text').placeholder!=='Type or paste text'))throw Error('English Quick Share');
  if(location.hash||window.joinToken!=='test-local-qr')throw Error('QR history');
  if($('code').textContent!=='123456'||!document.querySelector('main').hidden)throw Error('pending');
  await tick(2600);
@@ -291,7 +293,7 @@ async function mobile(){
  const dt=new DataTransfer();dt.items.add(new File(['123'],'abc.txt'));$('file').files=dt.files;
  window.dropAck=true;
  $('upload').click();await tick(30);
- if(!window.retryKey||!$('result').textContent.includes('Kiểm tra'))throw Error('lost upload response');
+ if(!window.retryKey||!$('result').textContent.includes(en?'Check':'Kiểm tra'))throw Error('lost upload response');
  $('upload').click();await tick(50);
  if(window.retryKey!==window.lastKey)throw Error('unstable upload key');
  if(window.uploaded!=='abc.txt')throw Error('upload');
@@ -299,7 +301,7 @@ async function mobile(){
  for(const name of ['one.txt','two.txt','three.txt'])batch.items.add(new File(['abc'],name));
  $('file').files=batch.files;$('file').dispatchEvent(new Event('change'));
  window.filesSent=[];$('upload').click();$('batch').click();await tick(50);
- if(window.filesSent.join()!=='one.txt'||$('upload').textContent!=='Gửi tiếp')throw Error('pause after file');
+ if(window.filesSent.join()!=='one.txt'||$('upload').textContent!==(en?'Resume sending':'Gửi tiếp'))throw Error('pause after file');
  $('upload').click();await tick(50);
  if(window.filesSent.join()!=='one.txt,two.txt,three.txt'||$('progress').value!==2)throw Error('batch order');
  $('download').click();await tick(50);$('shareFile').click();await tick(50);
@@ -392,3 +394,4 @@ checkPage(desktopHTML.replace(desktop.toString(),()=>developer.toString()),'deve
 checkPage(desktopHTML,'desktop',1280);
 checkPage(desktopHTML,'compact',960);
 checkPage(mobileHTML,'phone',420);
+checkPage(mobileHTML.replace('lang="vi"','lang="en"'),'phone-en',420);

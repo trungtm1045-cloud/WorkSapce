@@ -4,14 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (1.1.0)</title>
+  <title>WorkSpace (1.1.1)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
-  <link rel="stylesheet" href="ai-hub.css">
-  <link rel="stylesheet" href="ai-chat.css">
   <link rel="stylesheet" href="explorer.css">
   <link rel="stylesheet" href="api.css">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="locales/vi.js"></script>
+  <script defer src="locales/en.js"></script>
+  <script defer src="locales/zh.js"></script>
+  <script defer src="locales/ja.js"></script>
+  <script defer src="i18n.js"></script>
   <script defer src="vendor/xterm.js"></script>
   <script defer src="vendor/sql-editor.js"></script>
   <script defer src="context-menu.js"></script>
@@ -31,15 +35,13 @@
   <script defer src="project-tools.js"></script>
   <script defer src="compare.js"></script>
   <script defer src="support.js"></script>
-  <script defer src="ai-connect.js"></script>
-  <script defer src="ai-desk.js"></script>
-  <link rel="stylesheet" href="ai-desk.css">
-  <script defer src="ai-side.js"></script>
-  <script defer src="ai-chat.js"></script>
-  <script defer src="ai-hub.js"></script>
   <script defer src="git-tools.js"></script>
+  <script defer src="studio-desk.js"></script>
+  <script defer src="studio-chat.js"></script>
+  <script defer src="studio-web.js"></script>
   <script defer src="app.js"></script>
   <script defer src="notes.js"></script>
+  <script defer src="note-spelling.js"></script>
 </head>
 <body>
   <div id="layout">
@@ -62,7 +64,14 @@
     <main>
       <header class="topbar">
         <div class="crumb"><span>Máy cục bộ</span><span>/</span><strong id="crumb">Projects</strong></div>
-        <div class="stats">
+        <div id="metrics-menu">
+          <button id="metrics-toggle" aria-expanded="false" aria-controls="metrics-detail" aria-label="Thống kê dự án">
+            <span><i data-icon="pulse"></i><b id="nav-running"></b></span>
+            <span><i data-icon="cpu"></i><b id="nav-cpu"></b></span>
+            <span><i data-icon="ram"></i><b id="nav-ram"></b></span>
+            <span id="nav-alert" hidden><i data-icon="warn"></i><b id="nav-attention"></b></span>
+          </button>
+        <div class="stats" id="metrics-detail">
           <div class="stat">
             <div class="stat-label"><span data-icon="pulse"></span>Đang chạy</div>
             <strong id="running-total">0 / 0</strong><small>project được quản lý</small>
@@ -82,7 +91,8 @@
             <strong id="attention-total">0</strong><small id="attention-note">Crash hoặc thiếu công cụ</small>
           </button>
         </div>
-        <div class="actions"><button id="note-corner" title="Ghi chú nhanh">Ghi chú</button></div>
+        </div>
+        <div class="actions"><button id="note-corner" title="Ghi chú nhanh" aria-label="Ghi chú nhanh"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2zM14 21v-6h6M8 8h8M8 12h5"/></svg><span>Ghi chú</span></button></div>
       </header>
       <div id="update-banner" class="banner inline" hidden role="status">
         <strong id="update-title"></strong>
@@ -114,7 +124,7 @@
                 <kbd>/</kbd>
               </label>
               <select id="group-filter" aria-label="Lọc nhóm"></select>
-              <button id="dependency-map" title="Sơ đồ phụ thuộc" aria-label="Sơ đồ phụ thuộc"><span data-icon="git"></span></button><button id="manage-groups">Nhóm</button>
+              <button id="dependency-map" title="Sơ đồ phụ thuộc" aria-label="Sơ đồ phụ thuộc"><span data-icon="git"></span></button><button id="manage-groups">Nhóm</button><button id="restart-filter" title="Khởi động lại nhóm" aria-label="Khởi động lại nhóm" hidden><span data-icon="restart"></span></button>
               <select id="project-filter" aria-label="Lọc trạng thái">
                 <option value="all">Mọi trạng thái</option>
                 <option value="running">Running</option>
@@ -129,7 +139,7 @@
             <b id="selected-count"></b>
             <button id="assign-group">Gán nhóm</button>
             <button id="run-group"><span data-icon="play"></span>Run nhóm</button>
-            <button id="smart-run">Run theo thứ tự</button><button id="stop-group"><span data-icon="stop"></span>Stop nhóm</button>
+            <button id="smart-run">Run theo thứ tự</button><button id="restart-group"><span data-icon="restart"></span>Khởi động lại nhóm</button><button id="stop-group"><span data-icon="stop"></span>Stop nhóm</button>
             <button id="remove-selected" class="danger-text"><span data-icon="trash"></span>Gỡ đã chọn</button>
             <button id="clear-selection">Bỏ chọn</button>
           </div>
@@ -155,7 +165,6 @@
             <div class="actions">
               <button id="inspect-restart"><span data-icon="restart"></span>Restart</button>
               <button id="quick-open" hidden></button>
-              <button id="inspect-ai" title="Mở phòng AI Hub của project">AI Hub</button>
               <button id="inspect-api" title="Mở API Client cho project này">API</button>
               <button id="expand" aria-label="Phóng to Inspector" title="Phóng to Inspector">⤢</button>
               <button id="inspect-fold" aria-label="Thu gọn Inspector" title="Thu gọn Inspector" aria-expanded="true">
@@ -589,7 +598,6 @@
           </div>
         </div>
       </section>
-      <section id="page-aihub" class="page" hidden></section>
       <section id="page-support" class="page" hidden>
         <header class="page-head"><h1>Hỗ trợ</h1><div class="actions">
           <button data-helper="cron" aria-pressed="true"><span data-icon="cron"></span>Cron Expression</button>
@@ -687,6 +695,10 @@
             <button id="ut-check">Kiểm tra</button><select id="ut-project" aria-label="Project đổi cổng"></select><button id="ut-assign">Lưu cổng</button></div></div>
         </section>
       </section>
+      <section id="page-studio" class="page" hidden>
+        <div id="ai-desk"></div>
+      </section>
+
       <section id="page-doctor" class="page" hidden>
         <header class="page-head"><div><div class="eyebrow accent">ENVIRONMENT / 03</div><h1>Environment Doctor</h1>
           <p>Kiểm tra công cụ trước khi chạy. Không tự cài nếu chưa được phép.</p></div>
@@ -701,12 +713,34 @@
       <section id="page-settings" class="page" hidden>
         <header class="page-head"><div><div class="eyebrow accent">PREFERENCES / 04</div><h1>Settings</h1>
           <p>Tùy chọn lưu trên máy này. Đổi theme không khởi động lại terminal.</p></div></header>
+        <div class="setting panel" id="language-setting">
+          <div><h3><label for="ui-language">Ngôn ngữ giao diện</label></h3><small>Ngôn ngữ chỉ thay đổi giao diện, không đổi nội dung ghi chú.</small></div>
+          <select id="ui-language" translate="no"><option value="vi" lang="vi">Tiếng Việt</option><option value="en" lang="en">English</option><option value="zh" lang="zh">简体中文</option><option value="ja" lang="ja">日本語</option></select>
+        </div>
+        <div class="setting panel">
+          <div><h3><label for="nav-style">Kiểu menu</label></h3><small>Menu ngang tự ẩn tên khi thiếu chỗ. Rê chuột lên biểu tượng để xem tên.</small></div>
+          <select id="nav-style">
+            <option value="classic">Bên trái · Tiêu chuẩn</option>
+            <option value="rail">Bên trái · Thu gọn</option>
+            <option value="top">Phía trên · Tự co giãn</option>
+          </select>
+        </div>
         <div class="setting panel pad" id="updates" hidden>
           <div><h3>Cập nhật WorkSpace</h3><small id="update-status" aria-live="polite"></small></div>
           <div class="actions"><button id="show-license">Giấy phép MIT</button><button id="check-update">Kiểm tra cập nhật</button>
           <button id="install-update" class="primary" hidden>Cập nhật và mở lại</button></div>
         </div>
         <section class="panel"><div class="panel-head"><h2>Giao diện</h2></div><div id="themes"></div></section>
+        <div class="setting panel">
+          <div><h3><label for="studio-auto-models">Tự cập nhật model AI Studio</label></h3>
+          <small>Kiểm tra danh sách model khi mở WorkSpace. Có thể tải lại thủ công trong bộ chọn model.</small></div>
+          <input type="checkbox" role="switch" id="studio-auto-models">
+        </div>
+        <div id="startup-setting" class="setting panel" hidden>
+          <div><h3><label for="startup-enabled">Khởi động cùng Windows</label></h3>
+            <small id="startup-info">Tự động mở WorkSpace khi bạn đăng nhập Windows.</small></div>
+          <input type="checkbox" role="switch" id="startup-enabled" aria-describedby="startup-info" disabled>
+        </div>
         <div id="tray-setting" class="setting panel" hidden>
           <div><h3>Chạy nền khi đóng cửa sổ</h3><small>Nhấn × để giữ phiên trong khay hệ thống và tạm dừng quét Git, CPU/RAM. Nhấp biểu tượng để mở lại hoặc chuột phải để thoát.</small></div>
           <input type="checkbox" id="tray-enabled" aria-label="Chạy nền khi đóng cửa sổ">
@@ -725,23 +759,56 @@
       <footer class="statusbar"><span><i class="dot good"></i> <span id="session-label">Phiên cục bộ</span></span><span id="sample-label"></span></footer>
     </main>
   </div>
-  <aside id="notes" hidden aria-label="Ghi chú nhanh">
+  <aside id="notes" hidden aria-label="Ghi chú nhanh" spellcheck="false">
     <div class="actions">
       <select id="note-list" aria-label="Chọn ghi chú"></select>
-      <button id="note-new" title="Ghi chú mới">+</button><button id="note-pin" title="Ghim trên màn hình" aria-label="Ghim trên màn hình"><svg class="icon" viewBox="0 0 24 24"><path d="m14 3 7 7-3 1-4 4-1 5-9-9 5-1 4-4zM9 15l-6 6"/></svg></button>
-      <button id="note-help" title="Phím tắt">?</button><button id="note-close" aria-label="Đóng">×</button>
+      <button id="note-new" title="Ghi chú mới" aria-label="Ghi chú mới"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button><button id="note-pin" title="Ghim trên màn hình" aria-label="Ghim trên màn hình"><svg class="icon" viewBox="0 0 24 24"><path d="m14 3 7 7-3 1-4 4-1 5-9-9 5-1 4-4zM9 15l-6 6"/></svg></button>
+      <button id="note-help" title="Phím tắt" aria-label="Phím tắt"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 8a5 5 0 1 1 8 4c-2 1-3 2-3 4M12 20v.1"/></svg></button><button id="note-close" title="Đóng (Esc)" aria-label="Đóng"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
     </div>
     <input id="note-title" placeholder="Tiêu đề" aria-label="Tiêu đề ghi chú">
     <div class="actions" id="note-tools">
-      <button data-format="bold" title="In đậm (Ctrl+B)"><b>B</b></button>
-      <button data-format="italic" title="In nghiêng (Ctrl+I)"><i>I</i></button>
-      <button data-format="bullet" title="Danh sách (Ctrl+Shift+L)">• Danh sách</button>
-      <button data-format="task" title="Việc cần làm (Ctrl+Shift+Enter)">☐ Việc</button>
+      <button data-format="bold" aria-label="In đậm" title="In đậm (Ctrl+B)"><svg class="icon" viewBox="0 0 24 24"><path stroke-width="3" d="M6 12V4h7a4 4 0 0 1 0 8H6v8h8a4 4 0 0 0 0-8z"/></svg></button>
+      <button data-format="italic" aria-label="In nghiêng" title="In nghiêng (Ctrl+I)"><svg class="icon" viewBox="0 0 24 24"><path stroke-width="2.5" d="M10 4h10M4 20h10M15 4 9 20"/></svg></button>
+      <button data-format="bullet" aria-label="Danh sách" title="Danh sách (Ctrl+Shift+L)"><svg class="icon" viewBox="0 0 24 24"><path stroke-width="3" d="M3 5h.1M3 12h.1M3 19h.1M9 5h12M9 12h12M9 19h12"/></svg></button>
+      <button data-format="task" aria-label="Việc cần làm" title="Việc cần làm (Ctrl+Shift+Enter)"><svg class="icon" viewBox="0 0 24 24"><path stroke-width="2.2" d="M2 3h4v4H2zM2 10h4v4H2zM2 17h4v4H2zM11 5h11M11 12h11M11 19h11"/></svg></button>
+      <button id="spell-control" aria-label="Cài đặt ghi chú" aria-expanded="false" aria-controls="note-settings">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.7 2.6 2 .9 2.4-1.2 2.1 3.5-1.9 2 .2 2.2 1.9 2-2 3.6-2.6-.7-2 1.2L14 22h-4l-.8-3.9-2-1.2-2.6.7-2-3.6 1.9-2 .2-2.2-1.9-2 2.1-3.5 2.4 1.2 2-.9z"/><circle cx="12" cy="11.5" r="3.4"/></svg>
+      </button>
+      <button id="note-delete" title="Xóa ghi chú" aria-label="Xóa ghi chú" aria-expanded="false" aria-controls="note-confirm"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>
     </div>
-    <div class="inline"><label for="note-date">Ngày ghi chú</label><input id="note-date" type="date" aria-label="Ngày ghi chú" title="Ngày ghi chú"></div>
+    <div id="note-confirm" hidden role="group" aria-label="Xác nhận xóa">
+      <span>Xóa ghi chú này?</span><button id="note-cancel">Hủy</button><button id="note-remove">Xóa</button>
+    </div>
+    <div id="note-settings" class="note-pop" hidden>
+      <label for="note-spelling">Kiểm tra chính tả</label>
+      <select id="note-spelling" aria-label="Kiểm tra chính tả">
+            <option value="off">Tắt</option><option value="vi">Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option><option value="both">Song ngữ</option>
+            <option value="auto">Tự động</option>
+          </select>
+      <small id="spell-state" role="status"></small>
+      <label for="note-hide-done">Ẩn việc đã hoàn thành</label>
+      <input type="checkbox" role="switch" id="note-hide-done">
+      <label for="note-font">Cỡ chữ nội dung</label>
+      <select id="note-font"></select>
+      <label for="note-opacity">Độ hiển thị khi ghim</label>
+      <div class="note-alpha"><input id="note-opacity" type="range" min="30" max="100" value="100"><output for="note-opacity" id="note-percent">100%</output></div>
+      <label for="note-hover">Hiện rõ khi rê chuột</label>
+      <input id="note-hover" role="switch" type="checkbox">
+    </div>
+    <input id="note-date" type="hidden">
+    <button id="note-calendar" aria-expanded="false" aria-controls="note-picker">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1"/></svg>Ngày ghi chú<span id="note-date-text"></span><svg class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="note-picker" class="note-pop" hidden>
+      <div class="inline"><button id="month-prev" aria-label="Tháng trước">‹</button>
+        <strong id="month-title" aria-live="polite"></strong><button id="month-next" aria-label="Tháng sau">›</button></div>
+      <div id="note-days"></div>
+      <div class="inline"><button id="note-clear">Bỏ ngày</button><button id="note-today">Hôm nay</button></div>
+    </div>
     <div id="note-shortcuts" hidden>Ctrl+B / I · Đậm / Nghiêng<br>Ctrl+Shift+L · Danh sách<br>Ctrl+Shift+Enter · Checkbox<br>Ctrl+Z / Y · Hoàn tác / Làm lại<br>Ctrl+S · Lưu ngay<br>Ctrl+Alt+N · Mở / đóng ghi chú<br>Esc · Đóng</div>
     <div id="note-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Nội dung"></div>
-    <div class="inline"><small id="note-saved"></small><button id="note-delete">Xóa</button></div>
+    <div class="inline"><small id="note-saved"></small><small id="spell-error" role="status"></small></div>
   </aside>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><div class="eyebrow accent">WORKSPACE</div><h2 id="dialog-title"></h2></div>

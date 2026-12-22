@@ -100,7 +100,7 @@ fn open_screen(app: tauri::AppHandle, s: Arc<Session>, studio: bool) -> Result<V
     .title(if studio {
         "PhoneLink · Camera & Mic"
     } else {
-        "PhoneLink · Màn hình điện thoại"
+        crate::locale::text("PhoneLink · Màn hình điện thoại", "PhoneLink · Phone screen")
     })
     .inner_size(
         if studio { 820. } else { 414. },

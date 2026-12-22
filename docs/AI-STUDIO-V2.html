@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><title>AI Studio · Design v2</title>
+<style>
+:root{color-scheme:dark;--bg:#101317;--side:#161a20;--box:#1c2129;--line:#2b313a;--fg:#edf0f6;--dim:#a0abba;--a:#ffb481;--g:#77dec1;--b:#98b9ff;--r:#ff939a;--p:#c6acff}
+*{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:#3b424f transparent}
+body{margin:0;font:14px/1.55 "Segoe UI",Arial,sans-serif;color:var(--fg);background:var(--bg)}
+button,input,select,textarea{color:inherit;font:inherit;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 10px}
+button,select{cursor:pointer;font-size:13px}button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover,select:hover,.on{background:#292f39}button:disabled{opacity:.45;cursor:default}
+input:not([type=checkbox]),textarea,select,.outline{border-color:#363e4b;background:#14181e}
+select{padding:6px 8px}input[type=checkbox]{accent-color:var(--a)}textarea{resize:vertical;width:100%;display:block}
+:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}h1{font-size:24px;letter-spacing:-.65px}h2{font-size:18px;letter-spacing:-.35px}h3{font-size:15px}p{margin:9px 0}small,.muted,time{font-size:12px;color:var(--dim)}
+code,pre,.num{font:13px/1.65 Consolas,monospace}code{color:#bbcaf1}pre{white-space:pre-wrap;background:#101419;border-radius:8px;padding:12px}
+pre,p,.wraptext,dialog{overflow-wrap:anywhere}hr{border:0;border-top:1px solid var(--line);margin:15px 0}
+.row,header,nav,.tools,.head,.tabs{display:flex;align-items:center;gap:9px}.wrap,.tools{flex-wrap:wrap}.gap{flex:1}.stack{display:flex;flex-direction:column;gap:12px}
+header{height:58px;padding:0 18px;background:var(--side);border-bottom:1px solid var(--line);gap:14px}
+.brand{font-size:17px;font-weight:650;letter-spacing:-.5px;white-space:nowrap}.brand svg{color:var(--a);width:26px;height:26px}
+nav{height:100%;gap:3px;margin-left:20px}nav button,.tabs button{height:100%;border-radius:0;color:var(--dim);white-space:nowrap;padding:0 13px;font-weight:500}
+nav button.on,.tabs button.on{background:linear-gradient(transparent,#ffb4810c);box-shadow:inset 0 -2px var(--a);color:var(--a)}
+.primary{background:var(--a);color:#2a1c14;font-weight:600}.primary:hover{background:#ffd0b1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;font-size:11px;line-height:1.6;border-radius:6px;background:color-mix(in srgb,currentColor 9%,transparent);white-space:nowrap}
+.tint{color:var(--a)}.green{color:var(--g)}.blue{color:var(--b)}.red{color:var(--r)}.violet{color:var(--p)}.dim{color:var(--dim)}
+.dot{display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;flex:none}
+#screen{height:calc(100dvh - 58px);display:flex;overflow:hidden}
+aside,section,article{display:flex;flex-direction:column;min-height:0}
+aside{width:clamp(223px,18vw,292px);background:var(--side);border-right:1px solid var(--line);padding:14px 12px;gap:10px}section{flex:1}
+article{width:clamp(340px,27vw,470px);background:var(--side);border-left:1px solid var(--line)}
+.scroll{overflow:auto;flex:1;min-height:0}.pad{padding:18px}.head,.tabs{padding:0 16px;border-bottom:1px solid var(--line);height:55px;flex:none}.tabs{padding:0 9px;gap:1px;overflow-x:auto}.tabs button{padding:0 9px}
+.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cap{color:var(--dim);font-size:11px;letter-spacing:1.15px;font-weight:600;text-transform:uppercase}
+#sessions .cap{margin:18px 8px 6px}#sessions button,.widebtn{display:flex;width:100%;justify-content:flex-start;text-align:left}#sessions button{padding:9px;margin:2px 0;gap:10px}#sessions .on{background:#332a25;color:#ffccaa}
+aside .bottom{border-top:1px solid var(--line);padding-top:8px}
+.ava{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:9px;background:color-mix(in srgb,currentColor 12%,transparent);font-weight:700}
+.box{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:15px}
+#chat{padding:26px clamp(16px,3vw,56px) 12px}
+#chat>div{max-width:780px;margin:0 auto 22px}
+#chat .user{width:fit-content;max-width:88%;background:#252c36;padding:12px 17px;border-radius:15px 15px 3px 15px;margin-right:0;white-space:pre-wrap;overflow-wrap:anywhere}
+details{margin:13px 0}summary{color:var(--dim);font-size:13px;cursor:pointer}details code{display:block;margin:5px 0;overflow-wrap:anywhere}
+.composer{margin:0 clamp(12px,2vw,32px) 14px;padding:9px 11px;background:#1b2027;border:1px solid #3b434e;border-radius:15px}
+.composer:focus-within{border-color:#b48a70}.composer textarea{background:none;border:none;padding:8px;min-height:56px;max-height:22vh;outline:0}.composer button,.composer select{font-size:12px;padding:5px 8px}.composer .tools{gap:5px}
+.step{padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start}.step b{font-weight:500}
+.bar{height:5px;background:#343a45;overflow:hidden;border-radius:4px;margin:7px 0}.bar i{display:block;height:100%;background:currentColor}
+.page{width:100%;overflow:auto;padding:clamp(14px,2.5vw,42px)}.inner{max-width:1500px;margin:auto}
+.page .tools{margin:20px 0}.grid{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}.board{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lane{background:#15191f;border:1px solid #252b34;border-radius:13px;padding:12px;min-height:290px}
+.lane .box{margin-top:12px;text-align:left;display:block;width:100%}.lane .box:hover{border-color:var(--dim)}.lane h3{margin:8px 0}
+.large{font-size:23px;letter-spacing:-.6px}.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-size:12px}
+dialog{width:min(520px,95vw);border:1px solid #3b4350;border-radius:16px;padding:21px;background:var(--side);color:inherit;max-height:90dvh}
+dialog::backdrop{background:#040609b8}dialog .stack{margin-top:12px}dialog .widebtn{padding:12px}
+label{display:flex;gap:8px;align-items:center}#hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:15;padding:11px 18px;background:#323b47;border:1px solid #505966;border-radius:10px;max-width:90vw;pointer-events:none}
+[hidden],#showLeft,.dismiss{display:none!important}
+@media(max-width:1180px){article{display:none}.detail article{display:flex;position:fixed;top:58px;bottom:0;right:0;width:min(405px,96vw);z-index:3;box-shadow:-20px 0 48px #0009}.dismiss{display:flex!important}nav{margin:0}nav button{padding:0 8px}.board{grid-template-columns:repeat(2,minmax(0,1fr))}.optional{display:none}}
+@media(min-width:1181px){.closed article{display:none}}
+@media(max-width:960px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:0 12px}nav button span,.desktop{display:none}header{gap:6px;padding:0 10px}aside{width:208px}}
+@media(max-width:790px){aside{display:none}#showLeft{display:flex!important}.drawer aside{display:flex;position:fixed;top:58px;bottom:0;left:0;width:250px;z-index:4;box-shadow:18px 0 40px #0008}.page .grid{grid-template-columns:1fr}.lane{min-height:95px}.head{padding:0 8px}.brand{font-size:15px}nav button{padding:0 9px}.page .tools select{max-width:100%}}
+@media(max-width:550px){.brand span,header>.chip{display:none}header{justify-content:space-between}nav{flex:1;justify-content:space-around}.head button{padding:6px}.tools{gap:5px}.pad{padding:12px}.tabs button{padding:0 6px;font-size:12px}.tabs{padding:0 4px}.composer{margin-bottom:8px}.row{gap:6px}}
+@media(min-width:961px){#memoList{grid-column:span 2}} #memJob{max-width:100%} .box{overflow-wrap:anywhere}</style></head>
+<body><header id="header"></header><main id="screen"></main>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="row"><h2 id="modalTitle"></h2><span class="gap"></span><button data-a="close" aria-label="Đóng">✕</button></div><div id="body" class="stack"></div></dialog>
+<div id="hint" hidden role="status"></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const paths={logo:'M12 2 Q13 11 22 12 Q13 13 12 22 Q11 13 2 12 Q11 11 12 2Z M19 2v5 M16.5 4.5h5',chat:'M3 4h18v13H9l-6 4z M7 9h10M7 13h6',board:'M3 4h18v16H3zM9 4v16M15 4v16',compare:'M3 4h7v16H3z M14 4h7v16h-7z',plug:'M14 5l5 5-7 7-5-5z M16 7l4-4 M18 9l4-4 M9 15l-6 6',memory:'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',panel:'M3 4h18v16H3z M14 4v16',plus:'M5 12h14 M12 5v14',branch:'M6 3v17 M6 16Q18 16 18 6 M15 6h6V2h-6z',file:'M6 3h8l5 5v13H6z M14 3v6h5',send:'M12 20V4 M5 11l7-7 7 7',clock:'M12 3a9 9 0 1 0 .1 0M12 7v5l3 2',undo:'M5 5v6h6M5 11a8 8 0 1 1 1 8',check:'M4 12l5 5L20 6',arrow:'M4 12h16M14 6l6 6-6 6',menu:'M3 6h18M3 12h18M3 18h18',queue:'M4 5h16M4 11h12M4 17h8',x:'M5 5l14 14M5 19L19 5'};
+const ico=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>',gap='<span class="gap"></span>',dot=c=>'<i class="dot '+c+'"></i>';
+const btn=(a,t,c='',title='')=>'<button data-a="'+a+'" class="'+c+'" '+(title?'title="'+title+'" aria-label="'+title+'"':'')+'>'+t+'</button>';
+const chip=(s,c='dim')=>'<span class="chip '+c+'">'+s+'</span>';
+const sel=(id,labels,i,label)=>'<select id="'+id+'" aria-label="'+label+'">'+labels.map((s,n)=>'<option value="'+n+'" '+(n===i?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select>';
+const bar=(n,c='green')=>'<div class="bar '+c+'"><i style="width:'+n+'%"></i></div>';
+const tabs=['Workspace','Overview','Compare','Connections','Memory'],icons=['chat','board','compare','plug','memory'];
+const agents=['Codex','Claude Code','Antigravity'],models=['GPT · Codex','Claude Sonnet','Gemini Pro'],colors=['green','tint','blue'],marks=['◎','✳','✦'];
+const profiles=[{i:0,id:'A',quota:68,on:true},{i:1,id:'A',quota:42,on:true},{i:2,id:'A',quota:90,on:true},{i:0,id:'B',quota:16,on:true}];
+const ava=i=>'<span class="ava '+colors[i]+'">'+marks[i]+'</span>',name=p=>agents[profiles[p].i]+' · '+profiles[p].id;
+const states=['Đang chạy','Chờ duyệt','Chờ review','Hoàn tất','Đã tạm dừng','Bị từ chối','Đã hủy','Bản nháp'],sc=['blue','tint','violet','green','dim','red','red','dim'];
+const modes=['Hỏi đáp','Lập kế hoạch','Viết code','Review'];
+const projects=['WorkSpace','Shop API','Portal'],memo=[
+['Giữ nguyên phiên bản. Không push khi chưa được duyệt.','Tận dụng số liệu có sẵn trong Project Manager.','Thiết kế hỗ trợ bốn ngôn ngữ.'],
+['Phân trang API bắt đầu từ 1.','Dùng dữ liệu giả trong kiểm thử.'],
+['Kiểm tra bố cục ở 390 px và 1440 px.']];
+const files=['ui/app.css','src/orders.ts','src/layout.css'];
+const task=(p,t,who,s,branch,goal)=>({p,t,who,s,branch,goal,mode:s===1?1:2,draft:'',log:[],queue:[],side:[],tab:0,history:[],use:[true,true,false],notes:memo[p].slice(0,2),result:s===3?'Đạt · dữ liệu mẫu':'',variant:null});
+const jobs=[
+ task(0,'Tối ưu menu ngang',0,1,'ui/header','Gộp menu và thống kê thành một hàng. Đưa ghi chú sang góc phải, chỉ hiện chi tiết khi cần.'),
+ task(0,'Rà soát bản dịch',1,2,'ui/locales','Đối chiếu các nhãn trên bốn ngôn ngữ.'),
+ task(0,'Giảm tải lúc khởi động',2,0,'perf/startup','Giới hạn số lượt Git fetch chạy đồng thời.'),
+ task(1,'Sửa lỗi phân trang',3,0,'fix/orders','Kiểm tra trang đầu bị thiếu dữ liệu.'),
+ task(1,'Kiểm thử API đơn hàng',1,3,'test/orders','Kiểm tra giới hạn kích thước trang.'),
+ task(2,'Kiểm tra responsive',2,1,'ui/mobile','Điều chỉnh khoảng cách của danh sách trên màn hình nhỏ.')];
+let x=jobs[0],page=0,board=true,projectFilter=0,stateFilter=0,compareMode=0,mem=0,api=false,timeout,chosen=0,search='';
+const file=()=>x===jobs[1]?'ui/locales/ja.js':x===jobs[2]?'src/git.rs':files[x.p];
+const plan=()=>x===jobs[0]?['Đối chiếu hai bố cục hiện tại','Gộp menu và thống kê, giữ nút ghi chú','Kiểm tra menu trái và cửa sổ hẹp']:['Đọc yêu cầu và kiểm tra '+file(),'Đề xuất thay đổi trên nhánh riêng','Chạy kiểm thử hồi quy'];
+const noteList=()=>x.notes.filter(n=>memo[x.p].includes(n));
+const scope=()=>[x.use[0]?x.goal:'',x.use[1]?file()+' · bản trích mẫu':'',x.use[2]?'Lịch sử ('+x.log.length+' mục)':'',...noteList()].filter(Boolean);
+function hint(s){clearTimeout(timeout);$('hint').textContent=s;$('hint').hidden=false;timeout=setTimeout(()=>$('hint').hidden=true,2700)}
+function modal(title,body){$('modalTitle').textContent=title;$('body').innerHTML=body;$('modal').showModal()}
+function nav(n){page=n;document.body.classList.remove('drawer','detail');render()}
+function render(){
+ $('header').innerHTML='<div class="brand row">'+ico('logo')+'<span>AI Studio</span></div><nav>'+tabs.map((t,i)=>btn('nav:'+i,ico(icons[i])+'<span>'+t+'</span>',page===i?'on':'',t)).join('')+'</nav>'+gap+chip('V2 · MÔ PHỎNG','tint')+btn('help','?','outline','Hướng dẫn & đặt lại');
+ $('screen').innerHTML=[workspace,overview,compare,connections,memory][page]();
+ if(!page){$('search').value=search;sessions();$('chat').scrollTop=$('chat').scrollHeight}
+}
+function sessions(){
+ $('sessions').innerHTML=projects.map((p,i)=>{
+ const rows=jobs.map((j,z)=>j.p===i&&j.t.toLowerCase().includes(search.toLowerCase())?btn('job:'+z,dot(sc[j.s])+'<span class="cut">'+esc(j.t)+'</span>'+gap+'<small>'+marks[profiles[j.who].i]+'</small>',j===x?'on':'',esc(j.t)+' · '+states[j.s]):'').join('');
+ return rows?'<div class="cap">'+ico('branch')+' '+p+'</div>'+rows:''}).join('')||'<small>Không có phiên phù hợp</small>'
+}
+function workspace(){
+ const i=profiles[x.who].i;
+ return '<aside>'+btn('new',ico('plus')+'Phiên mới'+gap+'<small>Ctrl K</small>','outline tint')+'<input id="search" type="search" placeholder="Tìm phiên…" aria-label="Tìm phiên">'+btn('inbox',ico('queue')+'Chờ duyệt'+gap+chip(jobs.filter(j=>j.s===1).length,'tint'),'widebtn')+'<div id="sessions" class="scroll"></div><div class="bottom">'+btn('nav:3',ava(i)+'<span>'+name(x.who)+'</span>'+gap+'<small>'+quota(x.who)+'</small>','widebtn')+btn('mem',ico('memory')+'Bộ nhớ dự án'+gap+noteList().length,'widebtn dim')+'</div></aside>'+
+ '<section><div class="head"><button id="showLeft" data-a="left" aria-label="Danh sách phiên">'+ico('menu')+'</button><b class="cut">'+esc(x.t)+'</b>'+chip(states[x.s],sc[x.s])+gap+btn('side',ico('chat')+'<span class="optional">Hỏi phụ</span>','','Hỏi phụ')+btn('nav:2',ico('compare'),'','So sánh')+btn('right',ico('panel'),'','Bảng chi tiết')+'</div>'+
+ '<div class="scroll" id="chat">'+thread()+'</div>'+
+ '<div class="composer"><div class="row">'+btn('tab:4',ico('memory')+scope().length+' mục ngữ cảnh','dim')+gap+'<small class="cut">'+ico('branch')+' '+x.branch+'</small></div>'+
+ '<textarea id="prompt" rows="2" placeholder="Giao việc hoặc bổ sung yêu cầu…" aria-label="Yêu cầu">'+esc(x.draft)+'</textarea><div class="tools">'+btn('models',ava(i)+models[i]+' · '+profiles[x.who].id+' ⌄','outline')+sel('mode',modes,x.mode,'Chế độ')+gap+btn('queue',ico('queue')+' '+x.queue.length,'','Hàng đợi')+btn('send',ico('send'),'primary','Gửi thử · Ctrl+Enter')+'</div></div></section>'+
+ '<article><div class="tabs">'+['Kế hoạch','Diff','Kiểm thử','Log','Bộ nhớ'].map((t,j)=>btn('tab:'+j,t,x.tab===j?'on':'')).join('')+gap+btn('right','×','dismiss','Đóng chi tiết')+'</div><div class="scroll pad">'+detail()+'</div></article>'
+}
+function thread(){
+ const original=x.origin??x.who;
+ const intro=x.goal?'<div class="user">'+esc(x.goal)+'</div><div><div class="row">'+ava(profiles[original].i)+'<b>'+name(original)+'</b><small>· Phản hồi mẫu</small></div><p>'+(x===jobs[0]?'Có thể dùng lại dữ liệu CPU và RAM đang có. Em sẽ gom chúng vào một nút, giữ chi tiết trong bảng mở khi rê chuột hoặc bấm.':'Đã xác định phạm vi cần kiểm tra trong '+file()+'.')+'</p><details><summary>2 thao tác · Đọc tệp và kiểm tra nhánh</summary><code>'+file()+'<br>git status · '+x.branch+'</code></details></div>':'<div><h2>Phiên mới · '+projects[x.p]+'</h2><p class="dim">Nhập yêu cầu để tạo kế hoạch mẫu. Không gửi dữ liệu ra ngoài.</p></div>';
+ return intro+x.log.map(m=>'<div class="'+(m.user?'user':'muted wraptext')+'">'+esc(m.text)+'</div>').join('')+
+ (x.s===7?'':'<div class="box"><div class="row '+sc[x.s]+'">'+ico(x.s===3?'check':'file')+'<b>'+states[x.s]+'</b>'+gap+'<small>01 / 01</small></div><p>'+esc(statusText())+'</p><div class="tools">'+actions()+'</div></div>')+
+ (x.goal?'<div class="row wrap">'+btn('models','Bàn giao cho model khác '+ico('arrow'),'dim')+btn('nav:2','So sánh phương án','dim')+'</div>':'')
+}
+function statusText(){return ['Đang xử lý mẫu trên '+x.branch,'Xin phép tạo bản sửa thử trên nhánh riêng · '+file(),'Bản sửa đang chờ kiểm tra · '+file(),x.result,'Tác vụ đã dừng ở bước hiện tại.','Chưa tạo bản sửa. Có thể mở lại kế hoạch.','Đã dừng tác vụ này.','Chưa gửi'][x.s]}
+function actions(){
+ return [btn('pause','Tạm dừng','outline')+btn('finish','Giả lập hoàn tất','primary')+btn('cancel','Hủy'),btn('approve','Duyệt bản sửa thử','primary')+btn('reject','Từ chối','outline'),btn('tab:1','Xem diff','outline')+btn('test','Kiểm thử mẫu','primary'),btn('tab:2','Xem bằng chứng','outline')+btn('undo','Hoàn tác'),btn('resume','Tiếp tục','primary')+btn('cancel','Hủy'),btn('retry','Mở lại kế hoạch','outline'),btn('retry','Làm lại','outline'),''][x.s]
+}
+function patch(i){
+ const pair=x===jobs[0]?['height: 92px;', ['height: 54px;','min-height: 54px;','height: clamp(48px, 5vw, 56px);'][i]]:x===jobs[1]?['Settings: インストール','Settings: 設定']:x===jobs[2]?['jobs = all;','jobs = limited(2);']:x.p===1?['offset = page * size','offset = (page - 1) * size']:['gap: 16px;','gap: 8px;'];
+ return '<code>'+file()+'</code><pre><span class="red">− '+pair[0]+'</span>\n<span class="green">+ '+pair[1]+'</span></pre>'
+}
+function detail(){
+ const ready=[2,3].includes(x.s),i=x.variant??profiles[x.who].i;
+ let h='<div class="cap">'+projects[x.p]+' / '+x.branch+'</div>';
+ if(x.tab===0){
+ const n=[1,1,2,3,1,0,0,0][x.s];
+ return h+'<h2 style="margin:14px 0">'+(x===jobs[0]?'Thu gọn header':esc(x.t))+'</h2><div class="row"><small>Tiến độ mẫu</small>'+gap+'<small>'+n+' / 3 bước</small></div>'+bar(n*100/3)+plan().map((s,j)=>'<div class="step row"><span class="'+(j<n?'green':j===n?'tint':'dim')+'">'+(j<n?ico('check'):'0'+(j+1))+'</span><b>'+s+'</b></div>').join('')+'<br><div class="cap">Phạm vi đề xuất</div><p>'+ico('file')+' <code>'+file()+'</code></p><small>Chỉ tạo diff mẫu. Không đọc hoặc sửa tệp thật, không tự commit.</small><hr>'+btn('tab:4',ico('memory')+'Ngữ cảnh đã chọn'+gap+scope().length+' ›','widebtn outline')
+ }
+ if(x.tab===1)return h+'<h3>Bản sửa '+(ready?'· '+agents[i]:'')+'</h3>'+(ready?patch(i)+'<label>Nhận xét cho dòng thay đổi</label><textarea id="comment" placeholder="Yêu cầu sửa dòng này…"></textarea><p>'+btn('comment','Gửi phản hồi','outline')+' '+btn('undo','Bỏ bản sửa')+'</p>':'<p>Chưa có bản sửa trong phiên này.</p>')+'<hr><div class="cap">Mốc thay đổi</div>'+x.history.map(s=>'<p class="muted">'+esc(s)+'</p>').join('')
+ if(x.tab===2)return h+'<h3>Kiểm thử & bằng chứng</h3>'+(x.result?'<p class="green">'+x.result+'</p><pre>✓ '+(x.p===1?'Trang đầu và trang cuối':'Bố cục rộng và hẹp')+'\n✓ Không có lỗi mới trong mẫu</pre>':'<p>Chưa kiểm tra.</p>')+(ready?btn('test','Chạy thử','primary'):'')+'<p><small>Không có lệnh thật được thực thi.</small></p>';
+ if(x.tab===3)return h+'<h3>Nhật ký phiên</h3><pre>$ git status\nbranch '+x.branch+'\n'+esc(x.history.join('\n')||'Chưa thay đổi')+'</pre><small>Log mô phỏng · Chỉ đọc</small>';
+ return h+'<h3>Ngữ cảnh lượt tiếp theo</h3><p class="muted">Bỏ tích để loại khỏi lần bàn giao tiếp theo.</p>'+['Mục tiêu','Trích đoạn '+file(),'Lịch sử phiên'].map((s,j)=>'<label class="step"><input type="checkbox" data-use="'+j+'" '+(x.use[j]?'checked':'')+'>'+s+'</label>').join('')+'<p class="cap">Bộ nhớ dự án</p>'+checks()+'<p>'+btn('mem','Quản lý bộ nhớ →','outline')+'</p>'
+}
+function checks(){return memo[x.p].map((n,i)=>'<label class="step wraptext"><input type="checkbox" data-note="'+i+'" '+(x.notes.includes(n)?'checked':'')+'>'+esc(n)+'</label>').join('')||'<small>Chưa có ghi nhớ.</small>'}
+function heading(title,description,action=''){return '<div class="row wrap"><div><h1>'+title+'</h1><span class="dim">'+description+'</span></div>'+gap+action+'</div>'}
+const full=s=>'<div class="page"><div class="inner">'+s+'</div></div>';
+function overview(){
+ const rows=jobs.map((j,z)=>({j,z})).filter(({j})=>(!projectFilter||j.p===projectFilter-1)&&(!stateFilter||j.s===stateFilter-1));
+ const lanes=states.map((_,s)=>s).filter(s=>stateFilter?s===stateFilter-1:s<4||rows.some(o=>o.j.s===s));
+ return full(heading('Điều phối','Theo dõi công việc trên mọi dự án',btn('new',ico('plus')+'Phiên mới','primary'))+
+ '<div class="tools">'+sel('projectFilter',['Mọi dự án',...projects],projectFilter,'Dự án')+sel('stateFilter',['Mọi trạng thái',...states],stateFilter,'Trạng thái')+gap+btn('board',ico('board')+'Bảng',board?'on':'')+btn('table',ico('queue')+'Danh sách',!board?'on':'')+'</div>'+
+ (board?'<div class="grid board">'+lanes.map(s=>{
+ const set=rows.filter(o=>o.j.s===s);return '<div class="lane"><div class="row">'+dot(sc[s])+'<b>'+states[s]+'</b>'+gap+chip(set.length)+'</div>'+set.map(({j,z})=>btn('job:'+z,'<small>'+projects[j.p]+'</small><h3 class="wraptext">'+esc(j.t)+'</h3><div class="row">'+ava(profiles[j.who].i)+name(j.who)+'</div><hr><small>'+ico('branch')+' '+j.branch+'</small>','box')).join('')+(!set.length?'<p class="muted">Chưa có công việc</p>':'')+'</div>'}).join('')+'</div>':
+ '<div class="box table"><table><thead><tr><th>Phiên</th><th>Dự án</th><th>Tài khoản</th><th>Trạng thái</th></tr></thead><tbody>'+rows.map(({j,z})=>'<tr><td>'+btn('job:'+z,esc(j.t),'tint')+'</td><td>'+projects[j.p]+'</td><td>'+name(j.who)+'</td><td>'+chip(states[j.s],sc[j.s])+'</td></tr>').join('')+'</tbody></table>'+(!rows.length?'Không có kết quả':'')+'</div>'))
+}
+function compare(){
+ const answers=x===jobs[0]?['Dùng bố cục lưới hai cột. Đưa thống kê ra khỏi vùng cuộn, giữ nguyên menu bên trái.','Chuyển nhãn thành tooltip theo chiều rộng thực. Kiểm tra thêm thao tác bằng bàn phím.','Dùng kích thước co giãn. Kiểm tra ở ba mức zoom và chụp lại từng bố cục.']:['Ưu tiên bản sửa giới hạn trong một tệp.','Viết kiểm thử cho trường hợp biên trước khi sửa.','So sánh kết quả trước và sau trên cùng bộ dữ liệu.'];
+ return full(heading('So sánh phương án','Cùng yêu cầu · Ba kết quả minh họa · Không tiêu hao hạn mức',btn('nav:0','Quay lại phiên','outline'))+
+ '<div class="tools">'+sel('compareJob',jobs.map(j=>j.t),jobs.indexOf(x),'Phiên so sánh')+gap+btn('answers','Câu trả lời',!compareMode?'on':'')+btn('code','Bản triển khai',compareMode?'on':'')+'</div>'+
+ '<div class="box"><div class="row">'+chip(projects[x.p],'blue')+'<small>'+x.branch+'</small></div><p>'+esc(x.goal||x.draft||'Nhập yêu cầu trong phiên để bắt đầu.')+'</p></div><br>'+
+ '<div class="grid">'+agents.map((a,i)=>'<div class="box stack"><div class="row">'+ava(i)+'<h3>'+a+'</h3>'+gap+chip(['02:34','03:12','02:08'][i])+'</div><small>'+models[i]+'</small><div class="gap">'+answers[i]+'</div>'+(compareMode?'<div><small>worktree / alt-'+(i+1)+'</small><p>'+patch(i)+'</p><div class="row">'+chip(i===2?'1 lỗi':'Build đạt',i===2?'red':'green')+gap+'<small>'+(i===2?'11':'12')+'/12 tests</small></div></div>':'')+
+ btn((compareMode?'adopt:':'pick:')+i,compareMode?'Xem và chọn diff':'Chọn model →','outline')+'</div>').join('')+'</div><p class="muted">Bản chọn phải được duyệt riêng. Không tự merge. Kết quả mẫu không xếp hạng chất lượng các hãng.</p>')
+}
+function quota(j){return profiles[j].on?profiles[j].quota==null?'Chưa rõ':profiles[j].quota+'%':'Đã ngắt'}
+function connections(){
+ return full(heading('Tài khoản & kết nối','Hồ sơ và hạn mức mẫu. Không nhập thông tin đăng nhập thật.',btn('doctor',ico('check')+'Kiểm tra runtime','outline'))+
+ '<br><div class="grid">'+agents.map((a,i)=>'<div class="box stack"><div class="row">'+ava(i)+'<h2>'+a+'</h2></div><small>'+['OpenAI · app-server','Anthropic · Runtime chính thức','Google · agy acp'][i]+'</small>'+profiles.map((p,j)=>p.i!==i?'':'<div><hr><div class="row">'+dot(p.on?'green':'dim')+'Hồ sơ '+p.id+gap+chip(quota(j),p.on?'green':'dim')+'</div>'+(p.on&&p.quota!=null?bar(p.quota,colors[i]):'')+'<div class="row"><small>Hạn mức còn lại</small>'+gap+btn('toggle:'+j,p.on?'Ngắt':'Kết nối','dim')+'</div></div>').join('')+'<div class="gap"></div>'+btn('add:'+i,ico('plus')+'Thêm hồ sơ mẫu','outline')+'</div>').join('')+'</div><br>'+
+ '<div class="box row wrap"><div><h3>API tính phí</h3><small>Không tự chuyển sang API khi hết hạn mức thuê bao.</small></div>'+gap+chip(api?'Bật thử · Trần $1 / phiên':'Đang tắt',api?'tint':'dim')+btn('api',api?'Tắt':'Xem tùy chọn','outline')+'</div><p class="muted">Mở rộng dự kiến qua ACP, API và Ollama. Mỗi kết nối cần được kiểm tra riêng.</p>')
+}
+function memory(){
+ return full(heading('Bộ nhớ dự án','Chọn thông tin đi theo từng phiên. Quyền ghi và khóa đăng nhập không được chuyển.',btn('addnote',ico('plus')+'Thêm ghi nhớ','primary'))+
+ '<div class="tools">'+sel('memProject',projects,mem,'Bộ nhớ dự án')+gap+chip(memo[mem].length+' ghi nhớ')+'</div>'+
+ '<div class="grid"><div class="box stack" id="memoList"><h3>Quy tắc và quyết định</h3>'+memo[mem].map((n,i)=>'<div class="row step"><span class="wraptext">'+esc(n)+'</span>'+gap+btn('edit:'+i,'Sửa','outline')+btn('delete:'+i,'Xóa','red')+'</div>').join('')+'<small>Ghi nhớ mới không tự động được gửi cho model. Sửa nội dung sẽ bỏ chọn ở các phiên cũ.</small></div>'+
+ '<div class="box"><h3>Ngữ cảnh phiên</h3><p>'+sel('memJob',jobs.filter(j=>j.p===mem).map(j=>j.t),Math.max(0,jobs.filter(j=>j.p===mem).indexOf(x)),'Phiên')+'</p>'+checks()+'<p>'+btn('preview','Xem gói bàn giao','outline')+'</p></div></div>'+
+ '<br><div class="box row wrap">'+ico('memory')+'<div><b>Graphify</b><small> · Chỉ lập chỉ mục khi có yêu cầu</small></div>'+gap+chip('Dự kiến')+'</div>')
+}
+function log(text){x.log.push({text});x.history.push(text)}
+function transition(s,t,tab=0){x.s=s;x.tab=tab;log(t);render()}
+function panel(i){x.tab=i;document.body.classList.remove('closed','drawer');document.body.classList.add('detail');render()}
+function packet(to){
+ chosen=to;
+ modal(to===-1?'Gói bàn giao thử':'Xác nhận bàn giao',
+ '<div class="row wrap">'+chip(projects[x.p],'blue')+chip(x.branch)+(to<0?'':chip(name(to),'green'))+'</div>'+
+ '<div class="box"><b>Phạm vi mẫu · '+scope().length+' mục</b>'+scope().map(n=>'<p>✓ '+esc(n)+'</p>').join('')+(x.use[2]?x.log.map(m=>'<p class="muted">'+esc(m.text)+'</p>').join(''):'')+(x.use[1]&&[2,3].includes(x.s)?patch(x.variant??profiles[x.who].i):'')+'</div>'+
+ '<small>Không cấp quyền ghi. Chỉ thay người thực hiện lượt sau. Nhánh và lịch sử gốc được giữ trong WorkSpace.</small>'+
+ (to===-1?btn('nav:0','Về phiên','outline'):btn('confirm','Xác nhận chuyển thử','primary')+btn('scope','Sửa phạm vi','outline')))
+}
+function send(text){
+ if(!text.trim())return hint('Hãy nhập yêu cầu.');
+ if(!profiles[x.who].on)return hint('Hồ sơ đã ngắt. Chọn hồ sơ khác.');
+ x.draft='';
+ if([0,4].includes(x.s)){x.queue.push(text);render();return hint('Đã thêm vào hàng đợi mẫu.')}
+ x.log.push({user:true,text});if(!x.goal){x.goal=text;x.t=text.slice(0,45);x.log.pop();x.origin=x.who}
+ if([1,2].includes(x.mode))transition(1,'Đã lập kế hoạch mẫu. Chờ duyệt trước khi sửa.');
+ else {log(name(x.who)+' · Đã nhận yêu cầu '+modes[x.mode].toLowerCase()+' trong bản thử.');if(x.s===7)x.s=3;render()}
+}
+function queue(){modal('Hàng đợi',x.queue.map((m,i)=>'<div class="box"><p>'+esc(m)+'</p>'+btn('load:'+i,'Đưa về ô nhập','outline')+btn('remove:'+i,'Bỏ')+'</div>').join('')+'<small>Khi phiên đang chạy hoặc tạm dừng, yêu cầu mới được xếp hàng. Bản thử không tự gửi.</small>')}
+const close=()=>$('modal').close();
+document.addEventListener('input',e=>{
+ if(e.target.id==='prompt')x.draft=e.target.value;
+ if(e.target.id==='search'){search=e.target.value;sessions()}
+});
+document.addEventListener('change',e=>{
+ const el=e.target,n=+el.value;
+ if(el.id==='mode'){x.mode=n;return}
+ else if(el.id==='projectFilter')projectFilter=n;
+ else if(el.id==='stateFilter')stateFilter=n;
+ else if(el.id==='compareJob')x=jobs[n];
+ else if(el.id==='memProject'){mem=n;x=jobs.find(j=>j.p===n)}
+ else if(el.id==='memJob')x=jobs.filter(j=>j.p===mem)[n];
+ else if(el.hasAttribute('data-use'))x.use[+el.dataset.use]=el.checked;
+ else if(el.hasAttribute('data-note')){const v=memo[x.p][el.dataset.note];x.notes=el.checked?[...x.notes,v]:x.notes.filter(k=>k!==v)}
+ else return;
+ render()
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const [a,val]=b.dataset.a.split(':'),n=Number(val);
+ if(a==='create'){const j=task(+$('proj').value,'Phiên mới',+$('who').value,7,'local/sample','');j.mode=0;j.use[1]=false;j.notes=[];jobs.push(j);x=j;search='';close();nav(0);$('prompt').focus();return}
+ if(a==='savenote'){
+ const text=$('memoText').value.trim();if(!text||memo[mem].includes(text))return $('memoText').focus();
+ if(n>=0){const old=memo[mem][n];jobs.filter(j=>j.p===mem).forEach(j=>j.notes=j.notes.filter(k=>k!==old));memo[mem][n]=text}else memo[mem].push(text);
+ close();render();return}
+ if(a==='sideSend'){const s=$('sideText').value.trim();if(!s)return;x.side.push(s)}
+ close();
+ switch(a){
+ case 'nav':if(n===4)mem=x.p;nav(n);break;
+ case 'job':x=jobs[n];search='';nav(0);break;
+ case 'left':document.body.classList.toggle('drawer');document.body.classList.remove('detail');break;
+ case 'right':document.body.classList.toggle(innerWidth<=1180?'detail':'closed');document.body.classList.remove('drawer');break;
+ case 'tab':panel(n);break;
+ case 'mem':mem=x.p;nav(4);break;
+ case 'new':modal('Tạo phiên',sel('proj',projects,x.p,'Dự án')+sel('who',profiles.map((p,j)=>name(j)+(p.on?'':' · Đã ngắt')),x.who,'Tài khoản')+'<small>Phiên mới mặc định ở chế độ Hỏi đáp. Chưa chọn tệp hoặc ghi nhớ.</small>'+btn('create','Tạo phiên thử','primary'));break;
+ case 'inbox':projectFilter=0;stateFilter=2;nav(1);break;
+ case 'board':case 'table':board=a==='board';render();break;
+ case 'models':modal('Model & tài khoản',profiles.map((p,j)=>btn('pick:'+j,ava(p.i)+'<span>'+models[p.i]+'<br><small>'+name(j)+' · '+quota(j)+'</small></span>'+gap+(j===x.who?'✓':'→'),'widebtn outline')).join('')+btn('nav:3','Quản lý kết nối'));break;
+ case 'pick':if(!profiles[n].on)return hint('Hồ sơ đã ngắt. Kiểm tra Connections.');if(x.who===n)return nav(0);if([0,4].includes(x.s))return hint('Hãy kết thúc hoặc hủy tác vụ trước khi bàn giao.');packet(n);break;
+ case 'preview':packet(-1);break;
+ case 'scope':nav(0);panel(4);break;
+ case 'confirm':x.origin??=x.who;x.who=chosen;x.mode=0;log('Đã bàn giao thử '+scope().length+' mục cho '+name(chosen)+' · Chỉ hỏi đáp');nav(0);break;
+ case 'answers':case 'code':compareMode=Number(a==='code');render();break;
+ case 'adopt':if([0,4].includes(x.s))return hint('Dừng tác vụ hiện tại trước khi chọn diff.');modal('Chọn phương án '+agents[n],patch(n)+'<small>Thay bản sửa mẫu đang xem. Không tự merge hoặc sửa tệp thật.</small>'+btn('select:'+n,'Đưa vào review','primary'));break;
+ case 'select':x.variant=n;x.result='';x.s=2;log('Đã chọn diff mẫu từ '+agents[n]);nav(0);panel(1);break;
+ case 'send':send(x.draft);break;
+ case 'approve':if(!profiles[x.who].on)return hint('Hồ sơ đã ngắt');x.variant=profiles[x.who].i;x.result='';transition(2,'Đã duyệt phạm vi và tạo bản sửa mẫu',1);panel(1);break;
+ case 'reject':transition(5,'Đã từ chối quyền sửa.');break;
+ case 'retry':transition(1,'Đã mở lại kế hoạch.');break;
+ case 'pause':transition(4,'Tạm dừng theo yêu cầu.');break;
+ case 'resume':if(!profiles[x.who].on)return hint('Hồ sơ đã ngắt');transition(0,'Tiếp tục công việc.');break;
+ case 'finish':transition(2,'Kết thúc bước viết code mẫu.',1);break;
+ case 'cancel':transition(6,'Đã hủy tác vụ.');break;
+ case 'test':x.result='Kiểm thử đạt · minh họa';transition(3,x.result,2);panel(2);break;
+ case 'undo':modal('Bỏ bản sửa mẫu?','Chỉ cập nhật trạng thái trong bản thử.'+btn('rollback','Xác nhận bỏ','primary'));break;
+ case 'rollback':x.variant=null;x.result='';transition(1,'Đã bỏ diff và quay về kế hoạch.');break;
+ case 'comment':if($('comment').value.trim()){log('Nhận xét · '+file()+' · '+$('comment').value);render();hint('Đã ghi vào phiên mẫu.')}break;
+ case 'queue':queue();break;
+ case 'remove':x.queue.splice(n,1);queue();render();break;
+ case 'load':x.draft=[x.draft,x.queue.splice(n,1)[0]].filter(Boolean).join('\n');render();break;
+ case 'side':case 'sideSend':modal('Hỏi phụ',x.side.map((t,j)=>'<div class="box"><p>'+esc(t)+'</p>'+btn('promote:'+j,'Đưa câu hỏi vào ô nhập','outline')+'</div>').join('')+'<textarea id="sideText" placeholder="Ghi câu hỏi phụ…"></textarea><small>Tách khỏi lịch sử chính. Bản thử lưu câu hỏi, không gọi AI.</small>'+btn('sideSend','Lưu câu hỏi','primary'));break;
+ case 'promote':x.draft=[x.draft,x.side[n]].filter(Boolean).join('\n');render();break;
+ case 'doctor':modal('Environment Doctor',agents.map((v,j)=>'<div class="box row">'+ava(j)+v+gap+chip('Sẵn sàng · mẫu','green')+'</div>').join('')+'<small>Không quét máy hoặc cài phần mềm trong bản thử.</small>');break;
+ case 'toggle':if(profiles[n].on&&jobs.some(j=>j.who===n&&[0,4].includes(j.s)))return hint('Có phiên đang chạy hoặc tạm dừng. Hãy kết thúc trước.');profiles[n].on=!profiles[n].on;render();break;
+ case 'add':profiles.push({i:n,id:String(profiles.filter(p=>p.i===n).length+1),quota:null,on:true});render();hint('Đã thêm hồ sơ mô phỏng');break;
+ case 'api':if(api){api=false;render()}else modal('Ngân sách API thử','Trần mẫu 1 USD mỗi phiên. Không nhập khóa, không có yêu cầu thanh toán.'+btn('enable','Bật mô phỏng','primary'));break;
+ case 'enable':api=true;render();break;
+ case 'addnote':case 'edit':modal('Ghi nhớ · '+projects[mem],'<textarea id="memoText" maxlength="800" rows="4" placeholder="Nhập quy tắc mẫu…">'+(a==='edit'?esc(memo[mem][n]):'')+'</textarea><small>Dùng nội dung mẫu. Thay đổi chỉ tồn tại đến khi tải lại.</small>'+btn('savenote:'+(a==='edit'?n:-1),'Lưu','primary'));break;
+ case 'delete':modal('Xóa ghi nhớ?',esc(memo[mem][n])+btn('erase:'+n,'Xóa khỏi dự án mẫu','primary'));break;
+ case 'erase':{const old=memo[mem].splice(n,1)[0];jobs.filter(j=>j.p===mem).forEach(j=>j.notes=j.notes.filter(k=>k!==old));render();break}
+ case 'help':modal('AI Studio · Bản thử v2','<p>Chọn một phiên → duyệt kế hoạch → xem diff → kiểm thử. Dùng Compare để thử phương án khác. Chọn model trong ô nhập để xem gói bàn giao.</p><small>Ctrl K · Phiên mới<br>Ctrl Enter · Gửi thử<br>Esc · Đóng bảng phụ</small><p>Toàn bộ tài khoản, quota và kết quả là mẫu. Không kết nối mạng. Tải lại để xóa trạng thái phiên thử.</p>'+btn('reset','Đặt lại dữ liệu mẫu','outline'));break;
+ case 'reset':location.reload();break
+ }
+});
+document.addEventListener('keydown',e=>{
+ if($('modal').open)return;
+ if(e.key==='Escape')document.body.classList.remove('drawer','detail');
+ if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();if(page!==0)nav(0);document.querySelector('[data-a="new"]').click()}
+ if(e.ctrlKey&&e.key==='Enter'&&e.target.id==='prompt')send(x.draft)
+});
+render();
+</script></body></html>

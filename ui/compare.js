@@ -23,7 +23,7 @@ window.CompareEditor=(()=>{
 
   function format(value){
     return JSON.stringify(JSON.parse(value,(_,v)=>{
-      if(typeof v==="number"&&Number.isInteger(v)&&!Number.isSafeInteger(v))throw Error("Số lớn, hãy bỏ chuẩn hóa JSON");
+      if(typeof v==="number"&&Number.isInteger(v)&&!Number.isSafeInteger(v))throw Error(wsT("Số lớn, hãy bỏ chuẩn hóa JSON"));
       return v&&typeof v==="object"&&!Array.isArray(v)
         ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v;
     }),null,2);
@@ -40,7 +40,7 @@ window.CompareEditor=(()=>{
     }
     function reset(){
       rows=[];groups=[];cursor=-1;active=false;
-      view.replaceChildren();$("total").textContent="Chưa so sánh";buttons();
+      view.replaceChildren();$("total").textContent=wsT("Chưa so sánh");buttons();
     }
     function edited(){
       undo=[];redo=[];reset();
@@ -49,7 +49,7 @@ window.CompareEditor=(()=>{
       const field=fields[index];
       const read=async file=>{
         if(!file)return;
-        if(file.size>1000000)throw Error("Tối đa 1 MB mỗi file");
+        if(file.size>1000000)throw Error(wsT("Tối đa 1 MB mỗi file"));
         field.value=await file.text();edited();
       };
       const file=document.getElementById("file-"+side);
@@ -69,7 +69,7 @@ window.CompareEditor=(()=>{
     fields.forEach(f=>resize.observe(f));
 
     function status(){
-      $("total").textContent=(cursor<0?groups.length+" khối":"Khối "+(cursor+1)+"/"+groups.length)+" · "+rows.filter(r=>r[2]).length+" dòng khác";
+      $("total").textContent=(cursor<0?groups.length+wsT(" khối"):wsT("Khối ")+(cursor+1)+"/"+groups.length)+" · "+rows.filter(r=>r[2]).length+wsT(" dòng khác");
       buttons();
     }
     function select(index,jump){
@@ -92,8 +92,8 @@ window.CompareEditor=(()=>{
         const b=document.createElement("button");
         b.textContent=source?"←":"→";
         b.title=scope==="line"&&rows[i][source]===undefined
-          ?(source?"Xóa dòng bên trái":"Xóa dòng bên phải")
-          :(scope==="block"?"Ghép khối":"Ghép dòng")+(source?" từ phải sang trái":" từ trái sang phải");
+          ?(source?wsT("Xóa dòng bên trái"):wsT("Xóa dòng bên phải"))
+          :(scope==="block"?wsT("Ghép khối"):wsT("Ghép dòng"))+(source?wsT(" từ phải sang trái"):wsT(" từ trái sang phải"));
         b.setAttribute("aria-label",b.title);
         b.dataset.source=source;b.dataset.scope=scope;b.dataset.index=i;
         bar.append(b);
@@ -109,7 +109,7 @@ window.CompareEditor=(()=>{
       active=true;
       groups.forEach(({start,end},k)=>{
         const first=view.children[start],bar=arrows("block",k);
-        bar.prepend("Khối "+(k+1)+" · "+(end-start)+" dòng ");
+        bar.prepend(wsT("Khối ")+(k+1)+" · "+(end-start)+wsT(" dòng "));
         first.prepend(bar);
         for(let i=start;i<end;i++){
           const row=view.children[i];
@@ -128,7 +128,7 @@ window.CompareEditor=(()=>{
       catch(e){
         if(!$("json").checked)throw e;
         $("json").checked=false;$("note").hidden=true;
-        render(anchor);toast("Đã chuyển sang văn bản để tiếp tục ghép. Kiểm tra lại cú pháp JSON.");
+        render(anchor);toast(wsT("Đã chuyển sang văn bản để tiếp tục ghép. Kiểm tra lại cú pháp JSON."));
       }
     }
     function merge(source,range){
@@ -172,7 +172,7 @@ window.CompareEditor=(()=>{
     $("expand").onclick=()=>{
       const big=root.classList.toggle("expanded");
       $("expand").setAttribute("aria-pressed",big);
-      $("expand").textContent=big?"⛶ Thu nhỏ":"⛶ Phóng to";
+      $("expand").textContent=big?wsT("⛶ Thu nhỏ"):wsT("⛶ Phóng to");
       if(big)view.focus();
     };
     $("help").onclick=()=>{
@@ -186,11 +186,17 @@ window.CompareEditor=(()=>{
       ["Ctrl+Z","Hoàn tác ghép","undo"],["Ctrl+Y","Làm lại","redo"],["Alt+Z","Tự xuống dòng","wrap"],
       ["F9","Phóng to / thu nhỏ","expand"],["Escape","Thoát phóng to"],["F1","Phím tắt","help"]
     ];
-    for(const [key,label,id] of shortcuts){
-      const item=document.createElement("span"),kbd=document.createElement("kbd");
-      kbd.textContent=key;item.append(kbd," "+label);$("help-text").append(item);
-      if(typeof id==="string")$(id).title=label+" · "+key;
+    function renderShortcuts(){
+      $("help-text").replaceChildren();
+      for(const [key,source,id] of shortcuts){
+        const label=wsT(source);
+        const item=document.createElement("span"),kbd=document.createElement("kbd");
+        kbd.textContent=key;item.append(kbd," "+label);$("help-text").append(item);
+        if(typeof id==="string")$(id).title=label+" · "+key;
+      }
     }
+    renderShortcuts();
+    window.addEventListener("workspace-language",renderShortcuts);
     document.addEventListener("keydown",e=>{
       if(root.hidden||document.getElementById("page-support").hidden||document.querySelector("dialog[open]")||e.isComposing||e.metaKey)return;
       const key=(e.ctrlKey?"Ctrl+":"")+(e.altKey?"Alt+":"")+(e.shiftKey?"Shift+":"")+

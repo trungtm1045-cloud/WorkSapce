@@ -1,5 +1,7 @@
 // This separate test target doesn't touch saved WorkSpace profiles or listen on LAN.
 #![allow(dead_code)]
+#[path = "../src/locale_share.rs"]
+mod locale;
 mod database {
     use std::ptr::null_mut;
     include!("../src/secure_store.rs");

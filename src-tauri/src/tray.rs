@@ -8,6 +8,52 @@ use tauri::{
 static HIDE_ON_CLOSE: AtomicBool = AtomicBool::new(true);
 static READY: AtomicBool = AtomicBool::new(false);
 
+#[tauri::command]
+pub fn startup_mode(enabled: Option<bool>) -> Result<bool, String> {
+    #[cfg(windows)]
+    return startup_registration(enabled).map_err(|e| format!("Không thể cập nhật cấu hình khởi động Windows: {e}"));
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        Ok(false)
+    }
+}
+
+#[cfg(windows)]
+fn startup_registration(enabled: Option<bool>) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+    use winreg::{enums::*, RegKey};
+    const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const NAME: &str = "WorkSpace (com.modozu.workspace)";
+    let user = RegKey::predef(HKEY_CURRENT_USER);
+    // Reading Settings must never create a key or require write access.
+    if enabled == Some(true) {
+        let path = std::env::current_exe()?;
+        let path = path.to_str().ok_or(ErrorKind::InvalidData)?;
+        let command = format!("\"{path}\"");
+        if command.encode_utf16().count() >= 260 {
+            return Err(std::io::Error::new(ErrorKind::InvalidInput, "Đường dẫn WorkSpace quá dài."));
+        }
+        user.create_subkey(RUN)?.0.set_value(NAME, &command)?;
+        return Ok(true);
+    }
+    let access = if enabled.is_some() { KEY_SET_VALUE } else { KEY_QUERY_VALUE };
+    let key = match user.open_subkey_with_flags(RUN, access) {
+        Ok(key) => key,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    let result = if enabled == Some(false) {
+        key.delete_value(NAME).map(|_| false)
+    } else {
+        key.get_value::<String, _>(NAME).map(|value| !value.is_empty())
+    };
+    match result {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        other => other,
+    }
+}
+
 pub fn restore(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let hidden = !win.is_visible().unwrap_or(false);
@@ -20,25 +66,37 @@ pub fn restore(app: &AppHandle) {
     }
 }
 
-pub fn setup(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "show-main", "Mở WorkSpace", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit-workspace", "Thoát WorkSpace", true, None::<&str>)?;
-    let qr = MenuItem::with_id(app, "quick-qr", "Quick Share · Mã QR", true, None::<&str>)?;
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "show-main", crate::locale::text("Mở WorkSpace", "Open WorkSpace"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit-workspace", crate::locale::text("Thoát WorkSpace", "Quit WorkSpace"), true, None::<&str>)?;
+    let qr = MenuItem::with_id(app, "quick-qr", crate::locale::text("Quick Share · Mã QR", "Quick Share · QR code"), true, None::<&str>)?;
     let files = MenuItem::with_id(
         app,
         "quick-files",
-        "PhoneLink · Gửi tệp…",
+        crate::locale::text("PhoneLink · Gửi tệp…", "PhoneLink · Send files…"),
         true,
         None::<&str>,
     )?;
     let dir = MenuItem::with_id(
         app,
         "quick-folder",
-        "PhoneLink · Gửi thư mục…",
+        crate::locale::text("PhoneLink · Gửi thư mục…", "PhoneLink · Send folder…"),
         true,
         None::<&str>,
     )?;
-    let menu = Menu::with_items(app, &[&open, &qr, &files, &dir, &quit])?;
+    Menu::with_items(app, &[&open, &qr, &files, &dir, &quit])
+}
+
+pub fn refresh_language(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(tray) = app.tray_by_id("workspace") {
+        tray.set_menu(Some(menu(app)?))?;
+        tray.set_tooltip(Some(crate::locale::text("WorkSpace · Nhấp để mở, chuột phải để chia sẻ hoặc thoát", "WorkSpace · Click to open, right-click to share or quit")))?;
+    }
+    Ok(())
+}
+
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    let menu = menu(app.handle())?;
     let Some(icon) = app.default_window_icon() else {
         return Ok(());
     };

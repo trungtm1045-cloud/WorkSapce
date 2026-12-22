@@ -8,7 +8,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
   function output(which="body"){
     out=which;
     for(const name of ["body","headers","raw"])el("output-"+name).setAttribute("aria-pressed",String(which===name));
-    text("result",response?.[which]??"Gửi request để xem phản hồi.");
+    text("result",response?.[which]??wsT("Gửi request để xem phản hồi."));
     el("result").scrollTop=0;el("copy").disabled=!response;
   }
   function resetResponse(){
@@ -24,7 +24,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     const row=document.createElement("div");
     row.className="api-line";row.dataset.kind=p.kind||"query";
     const fixed=p.kind==="path";
-    row.innerHTML='<small>'+row.dataset.kind+(p.required?" *":"")+'</small><input aria-label="Tên tham số" placeholder="Tên"><input aria-label="Giá trị" placeholder="Giá trị"><button aria-label="Xóa tham số">×</button>';
+    row.innerHTML='<small>'+row.dataset.kind+(p.required?" *":"")+`</small><input aria-label="${wsT("Tên tham số")}" placeholder="${wsT("Tên")}"><input aria-label="${wsT("Giá trị")}" placeholder="${wsT("Giá trị")}"><button aria-label="${wsT("Xóa tham số")}">×</button>`;
     const [k,v]=row.querySelectorAll("input");
     k.value=p.key||"";k.readOnly=fixed;v.value=p.value??"";v.required=!!p.required;
     if(p.description)v.placeholder=String(p.description);
@@ -39,8 +39,8 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     if(prefix&&val("base").replace(/\/+$/,"").endsWith(prefix))prefix="";
     put("path",row?prefix+row.path:"/");
     put("body",d.body);put("headers",d.headers);
-    text("schema",row?JSON.stringify(row.op,null,2):"Chọn endpoint trong Swagger Explorer.");
-    const add=document.createElement("button");add.textContent="+ Tham số query";add.onclick=()=>addParam();
+    text("schema",row?JSON.stringify(row.op,null,2):wsT("Chọn endpoint trong Swagger Explorer."));
+    const add=document.createElement("button");add.textContent=wsT("+ Tham số query");add.onclick=()=>addParam();
     el("params").replaceChildren(add);
     for(const p of d.params)addParam(p);
     if(!d.params.length)addParam();
@@ -55,48 +55,48 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
       const heading=tag!==r.tag?"<h3>"+esc(r.tag)+"</h3>":"";
       tag=r.tag;
       return heading+'<button data-op="'+i+'" aria-pressed="'+(r===selected)+'"><b class="verb-'+r.method+'">'+r.method+'</b><span>'+esc(r.path)+'<small>'+esc(r.title)+'</small></span></button>';
-    }).join("")||'<p class="pad">'+(doc?"Không có endpoint phù hợp.":"Có thể gửi request trực tiếp mà chưa cần OpenAPI.")+'</p>';
+    }).join("")||'<p class="pad">'+(doc?wsT("Không có endpoint phù hợp."):wsT("Có thể gửi request trực tiếp mà chưa cần OpenAPI."))+'</p>';
   }
   function clearSpec(){
-    doc=null;rows=[];selected=null;put("filter","");render();text("info","Tải OpenAPI hoặc mở file JSON / YAML.");
+    doc=null;rows=[];selected=null;put("filter","");render();text("info",wsT("Tải OpenAPI hoặc mở file JSON / YAML."));
   }
   function base(){
     const url=new URL(val("base").trim());
-    if(!["http:","https:"].includes(url.protocol)||url.username||url.password||url.search||url.hash)throw Error("Kiểm tra Base URL. Không nhập query, mật khẩu hoặc fragment.");
+    if(!["http:","https:"].includes(url.protocol)||url.username||url.password||url.search||url.hash)throw Error(wsT("Kiểm tra Base URL. Không nhập query, mật khẩu hoặc fragment."));
     return url.href.replace(/\/+$/,"");
   }
   function expand(value){
     return value.replace(/\{\{\s*([\w.-]+)\s*\}\}/g,(_,k)=>{
-      if(!Object.hasOwn(vars,k))throw Error("Thiếu biến môi trường "+k);
+      if(!Object.hasOwn(vars,k))throw Error(wsT("Thiếu biến môi trường ")+k);
       return String(vars[k]);
     });
   }
   function target(path){
     const root=base();
-    if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\")||path.includes("#"))throw Error("Nhập đường dẫn bắt đầu bằng / và không chứa fragment.");
+    if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\")||path.includes("#"))throw Error(wsT("Nhập đường dẫn bắt đầu bằng / và không chứa fragment."));
     const url=new URL(root+path);
-    if(url.origin!==new URL(root).origin)throw Error("Đường dẫn nằm ngoài môi trường.");
+    if(url.origin!==new URL(root).origin)throw Error(wsT("Đường dẫn nằm ngoài môi trường."));
     return url;
   }
   const auth=()=>val("token").trim()?[["Authorization","Bearer "+val("token").trim()]]:[];
   async function load(file){
     const stamp=++version;
-    text("info","Đang đọc OpenAPI…");
+    text("info",wsT("Đang đọc OpenAPI…"));
     try{
-      if(file?.size>5242880)throw Error("File vượt 5 MiB.");
+      if(file?.size>5242880)throw Error(wsT("File vượt 5 MiB."));
       let result;
       if(file)result=await invoke("parse",{body:await file.text()});
       else{
         const path=val("doc").trim();
         const url=/^https?:\/\//i.test(path)?new URL(path):target(path);
-        if(url.origin!==new URL(base()).origin)throw Error("Địa chỉ tài liệu phải cùng máy chủ với Base URL.");
+        if(url.origin!==new URL(base()).origin)throw Error(wsT("Địa chỉ tài liệu phải cùng máy chủ với Base URL."));
         result=await invoke("spec",{url:url.href,headers:auth()});
       }
       if(stamp!==version)return;
       const ops=spec.operations(result);
       doc=result;rows=ops;selected=null;put("filter","");render();
       text("info",(doc.info?.title||file?.name||"OpenAPI")+" · "+rows.length+" endpoint");
-      text("schema","Chọn endpoint để xem mô tả.");
+      text("schema",wsT("Chọn endpoint để xem mô tả."));
     }catch(e){if(stamp===version){clearSpec();text("info",e.message)}}
   }
   async function setup(reset=false){
@@ -116,25 +116,25 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
   }
   async function show(id,active){
     const next=id??(key?val("project"):active);
-    el("project").innerHTML='<option value="">Request tự do</option>'+[...projects.values()].map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("");
+    el("project").innerHTML=`<option value="">${wsT("Request tự do")}</option>`+[...projects.values()].map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("");
     put("project",projects.has(next)?next:"");
     if(id&&key!==session())put("env","Local");
     if(key!==session())await setup();
   }
   async function save(){
     const b=base(),path=val("doc").trim();
-    if(path.includes("?")||path.includes("#")||(/^[a-z]+:/i.test(path)&&new URL(path).origin!==new URL(b).origin))throw Error("Cấu hình chỉ lưu đường dẫn tài liệu cùng máy chủ, không kèm query.");
-    if(/^https?:/i.test(path)&&(new URL(path).username||new URL(path).password))throw Error("Không lưu thông tin đăng nhập trong URL.");
+    if(path.includes("?")||path.includes("#")||(/^[a-z]+:/i.test(path)&&new URL(path).origin!==new URL(b).origin))throw Error(wsT("Cấu hình chỉ lưu đường dẫn tài liệu cùng máy chủ, không kèm query."));
+    if(/^https?:/i.test(path)&&(new URL(path).username||new URL(path).password))throw Error(wsT("Không lưu thông tin đăng nhập trong URL."));
     await invoke("save",{key,body:JSON.stringify({base:b,spec:path,vars})});
-    toast("Đã lưu môi trường "+val("env")+" trên máy.");
+    toast(wsT("Đã lưu môi trường ")+val("env")+wsT(" trên máy."));
   }
   async function settings(){
     const box=document.createElement("div");
-    box.innerHTML='<p>Biến dạng JSON dùng trong đường dẫn, Params, Headers và Body. Ví dụ {{tenant}}. Chọn Lưu cấu hình để lưu trên máy bằng Windows DPAPI.</p><textarea class="api-vars" spellcheck="false" aria-label="Biến môi trường"></textarea>';
+    box.innerHTML=`<p>${wsT("Biến dạng JSON dùng trong đường dẫn, Params, Headers và Body. Ví dụ {{tenant}}. Chọn Lưu cấu hình để lưu trên máy bằng Windows DPAPI.")}</p><textarea class="api-vars" spellcheck="false" aria-label="${wsT("Biến môi trường")}"></textarea>`;
     const field=box.querySelector("textarea");field.value=JSON.stringify(vars,null,2);
-    if(await ask("Biến môi trường · "+val("env"),box,[["cancel","Hủy"],["ok","Áp dụng",true]])!=="ok")return;
+    if(await ask(wsT("Biến môi trường · ")+val("env"),box,[["cancel",wsT("Hủy")],["ok",wsT("Áp dụng"),true]])!=="ok")return;
     const value=JSON.parse(field.value);
-    if(!value||typeof value!=="object"||Array.isArray(value)||Object.entries(value).some(([k,v])=>!/^[\w.-]+$/.test(k)||!["string","number","boolean"].includes(typeof v)))throw Error("Dùng object JSON với giá trị chuỗi, số hoặc boolean.");
+    if(!value||typeof value!=="object"||Array.isArray(value)||Object.entries(value).some(([k,v])=>!/^[\w.-]+$/.test(k)||!["string","number","boolean"].includes(typeof v)))throw Error(wsT("Dùng object JSON với giá trị chuỗi, số hoặc boolean."));
     vars=value;resetResponse();
   }
   function requestUrl(){
@@ -143,12 +143,12 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     for(const row of el("params").querySelectorAll(".api-line")){
       const [k,v]=row.querySelectorAll("input");
       const name=k.value.trim(),value=expand(v.value);
-      if(v.required&&!value){tab("params");v.focus();throw Error("Thiếu giá trị cho "+name)}
+      if(v.required&&!value){tab("params");v.focus();throw Error(wsT("Thiếu giá trị cho ")+name)}
       if(!name)continue;
       if(row.dataset.kind==="path")path=path.replaceAll("{"+name+"}",()=>encodeURIComponent(value));
       else if(value!=="")query.push([name,value]);
     }
-    if(/[{}]/.test(path))throw Error("Cần điền đủ tham số trên đường dẫn.");
+    if(/[{}]/.test(path))throw Error(wsT("Cần điền đủ tham số trên đường dẫn."));
     const url=target(path);
     for(const pair of query)url.searchParams.append(...pair);
     return url;
@@ -157,7 +157,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     read:()=>({method:val("method"),url:requestUrl().href,headers:[...auth().map(h=>h.join(": ")),expand(val("headers"))].filter(Boolean).join("\n"),body:expand(val("body"))}),
     apply:r=>{
       const url=new URL(r.url);
-      if(url.pathname.startsWith("//"))throw Error("Kiểm tra đường dẫn");
+      if(url.pathname.startsWith("//"))throw Error(wsT("Kiểm tra đường dẫn"));
       ++version;clearSpec();choose(null);put("token","");put("base",url.origin);
       put("path",url.pathname+url.search);put("method",r.method);put("headers",r.headers);put("body",r.body);
       tab(r.body?"body":"headers");
@@ -170,25 +170,25 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     for(const line of val("headers").split(/\r?\n/)){
       if(!line.trim())continue;
       const i=line.indexOf(":");
-      if(i<=0)throw Error("Mỗi header cần tên và giá trị cách nhau bằng dấu hai chấm.");
+      if(i<=0)throw Error(wsT("Mỗi header cần tên và giá trị cách nhau bằng dấu hai chấm."));
       const name=line.slice(0,i).trim(),value=expand(line.slice(i+1).trim());
       if(!value)continue;
-      if(headers.some(([k])=>k.toLowerCase()===name.toLowerCase()))throw Error("Header bị trùng "+name);
+      if(headers.some(([k])=>k.toLowerCase()===name.toLowerCase()))throw Error(wsT("Header bị trùng ")+name);
       headers.push([name,value]);
     }
     const body=expand(val("body"));
-    if(body&&["GET","HEAD"].includes(method))throw Error("Hãy xóa Body khi dùng GET hoặc HEAD.");
+    if(body&&["GET","HEAD"].includes(method))throw Error(wsT("Hãy xóa Body khi dùng GET hoặc HEAD."));
     if(body&&headers.some(([k,v])=>k.toLowerCase()==="content-type"&&v.includes("json")))JSON.parse(body);
     sending=true;el("send").disabled=true;
     try{
       if((val("env")==="Production"||!["GET","HEAD","OPTIONS"].includes(method))&&
-        !await confirmMenu("Gửi "+method+" · "+val("env")+"?",url.origin+url.pathname+"\nKiểm tra đúng môi trường và dữ liệu trước khi gửi."))return;
+        !await confirmMenu(wsT("Gửi ")+method+" · "+val("env")+"?",url.origin+url.pathname+wsT("\nKiểm tra đúng môi trường và dữ liệu trước khi gửi.")))return;
       if(stamp!==version)return;
-      resetResponse();text("status","Đang gửi…");
+      resetResponse();text("status",wsT("Đang gửi…"));
       const scope=book.scope(),summary={method,url:url.href,headers:"",body:""};
       let res;
       try{res=await invoke("send",{method,url:url.href,headers,body})}
-      catch(e){void book.record(scope,summary,"Lỗi");throw e}
+      catch(e){void book.record(scope,summary,wsT("Lỗi"));throw e}
       void book.record(scope,summary,res.status+" · "+res.ms+"ms");
       if(stamp!==version)return;
       res.raw=res.body;
@@ -197,7 +197,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
           const parsed=JSON.parse(res.raw,(_,v,context)=>{
             if(typeof v!=="number")return v;
             if(context?.source&&JSON.rawJSON)return JSON.rawJSON(context.source);
-            if(!Number.isSafeInteger(v))throw Error("Giữ nguyên số gốc.");
+            if(!Number.isSafeInteger(v))throw Error(wsT("Giữ nguyên số gốc."));
             return v;
           });
           res.body=JSON.stringify(parsed,null,2);
@@ -206,7 +206,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
       response=res;output();
       text("status",res.status+" "+(res.reason||"")+" · "+res.ms+" ms · "+res.bytes+" B");
       el("status").className=res.status>=400?"danger-text":res.status>=300?"amber":"good";
-    }catch(e){if(stamp===version){text("status","Lỗi");text("result",e.message)}}
+    }catch(e){if(stamp===version){text("status",wsT("Lỗi"));text("result",e.message)}}
     finally{sending=false;el("send").disabled=false}
   }
   el("project").onchange=act(()=>{put("env","Local");return setup()});
@@ -224,23 +224,23 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
   el("send").onclick=act(send);
   el("phone").onclick=act(async()=>{
     const result=response?.[out],kind=out;
-    const choices=[["cancel","Hủy"],["url","URL · mở bằng GET"]];
-    if(result)choices.push(["response","Phản hồi · "+kind,true]);
-    const action=await ask("PhoneLink · API","Chọn URL (bỏ header và body) hoặc dữ liệu của tab đang xem.",choices);
+    const choices=[["cancel",wsT("Hủy")],["url",wsT("URL · mở bằng GET")]];
+    if(result)choices.push(["response",wsT("Phản hồi · ")+kind,true]);
+    const action=await ask("PhoneLink · API",wsT("Chọn URL (bỏ header và body) hoặc dữ liệu của tab đang xem."),choices);
     if(action==="url")return window.devShare.send("API · URL",requestUrl().href,true);
     if(action==="response")return window.devShare.send("API · "+kind,result);
   });
   $("page-api").addEventListener("keydown",e=>{if(e.ctrlKey&&e.key==="Enter"){e.preventDefault();act(send)()}});
   for(const type of ["body","headers","raw"])el("output-"+type).onclick=()=>output(type);
-  el("copy").onclick=act(async()=>{await CM.copy(response[out]);toast("Đã sao chép phản hồi.")});
-  CM.bind(el("result"),()=>["Phản hồi",[
-    ["phone","Gửi phản hồi qua PhoneLink",()=>window.devShare.send("API · "+out,response[out]),!response],
-    ["copy","Sao chép",()=>CM.copy(window.getSelection().toString()||response[out]),!response],
-    ["down","Lưu nội dung",()=>CM.save(out==="body"&&/^\s*[\[{]/.test(response.body)?"json":"log",response[out]),!response]
+  el("copy").onclick=act(async()=>{await CM.copy(response[out]);toast(wsT("Đã sao chép phản hồi."))});
+  CM.bind(el("result"),()=>[wsT("Phản hồi"),[
+    ["phone",wsT("Gửi phản hồi qua PhoneLink"),()=>window.devShare.send("API · "+out,response[out]),!response],
+    ["copy",wsT("Sao chép"),()=>CM.copy(window.getSelection().toString()||response[out]),!response],
+    ["down",wsT("Lưu nội dung"),()=>CM.save(out==="body"&&/^\s*[\[{]/.test(response.body)?"json":"log",response[out]),!response]
   ]]);
   CM.bind(el("ops"),e=>{
     const row=rows[e.target.closest("[data-op]")?.dataset.op];
-    if(row)return [row.method+" "+row.path,[["api","Soạn request",()=>{++version;choose(row)}],["copy","Sao chép đường dẫn",()=>CM.copy(row.path)],["copy","Sao chép mô tả",()=>CM.copy(JSON.stringify(row.op,null,2))]]];
+    if(row)return [row.method+" "+row.path,[["api",wsT("Soạn request"),()=>{++version;choose(row)}],["copy",wsT("Sao chép đường dẫn"),()=>CM.copy(row.path)],["copy",wsT("Sao chép mô tả"),()=>CM.copy(JSON.stringify(row.op,null,2))]]];
   });
   return {show};
 };

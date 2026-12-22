@@ -587,7 +587,7 @@ fn execute(
 ) -> Result<Value, String> {
     if action=="cancel" {return drivers::explorer::cancel(input);}
     if action=="pgpass_file"{
-        return Ok(json!(rfd::FileDialog::new().set_title("Chọn pgpass.conf hoặc .pgpass").pick_file()))
+        return Ok(json!(rfd::FileDialog::new().set_title(crate::locale::text("Chọn pgpass.conf hoặc .pgpass", "Select pgpass.conf or .pgpass")).pick_file()))
     }
     if action == "drafts" {
         return sql_drafts(dir, input);

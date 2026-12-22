@@ -1,6 +1,19 @@
-# WorkSpace 1.1.0 · Đang phát triển
+# WorkSpace 1.1.1
 
-[AI Hub 1.1.0 · Hướng dẫn bản mới](docs/AI-HUB-1.1.0-HUB.md) · [AI Hub · Kế hoạch](docs/AI-HUB-PLAN.md) · [Thử hai tài khoản Codex](docs/AI-HUB-SPIKE-0.md) · [A1 · Tài khoản và phòng](docs/AI-HUB-A1.md) · [A2 · Chat Codex](docs/AI-HUB-A2.md) · [A3 · Chat song song và bàn giao](docs/AI-HUB-A3.md) · [B · Claude API và MCP](docs/AI-HUB-B.md) · [C, D, R, E · Source, điều phối, kho repo và gợi ý](docs/AI-HUB-C-D-R-E.md). WorkSpace 1.1.0 hỗ trợ hai hồ sơ Codex song song. Claude API là lựa chọn tính phí riêng, mặc định tắt. MCP chỉ cho phép thao tác trên gói đã duyệt.
+[Tải bản Windows và PhoneLink](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.1.1) · [Ghi chú phát hành](docs/RELEASE-1.1.1.md)
+
+[AI Studio · Chat, tài khoản, project và tab Web](docs/AI-STUDIO-DESK.md)
+
+### Khởi động lại project
+
+- Chọn tên nhóm trong bộ lọc rồi nhấn biểu tượng khởi động lại cạnh **Nhóm** để xử lý cả nhóm, kể cả các dòng bị ẩn bởi tìm kiếm hoặc lọc trạng thái. Có thể dùng menu chuột phải của nhóm.
+- Nếu chỉ muốn xử lý một số project, tích các dòng rồi nhấn **Khởi động lại nhóm** trên thanh chọn. Project đang dừng sẽ được khởi động. WorkSpace xử lý tối đa hai project cùng lúc, không chờ dịch vụ sẵn sàng theo thứ tự phụ thuộc.
+- Với một project, chọn **Khởi động lại** trong menu chuột phải hoặc **Restart** trong Project Inspector. Với phiên ngoài, kiểm tra tên, PID, cổng và lệnh chạy trước khi xác nhận. Dừng cưỡng bức có thể làm mất thao tác đang xử lý. WorkSpace khởi chạy bằng cấu hình đã lưu, không khôi phục debugger hoặc biến môi trường riêng của IDE. IDE hay trình theo dõi có thể tự mở lại dịch vụ.
+- Nếu tiến trình thay đổi, dừng lỗi, đang build hoặc thiếu công cụ, WorkSpace bỏ qua project đó. Lỗi ở một project không hủy các project còn lại.
+
+
+Trong **Cài đặt → Ngôn ngữ giao diện** (Settings → Interface language), chọn **Tiếng Việt** hoặc **English**. Xem [phạm vi bản dịch và cách kiểm thử](docs/I18N.md).
+
 [Tải bản 1.0.7](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.0.7) · [Lịch sử thay đổi](CHANGELOG.md) · [Bàn giao, SHA-256 và kiểm thử](docs/RELEASE-1.0.7.md) · [Yêu cầu](docs/SRS.md) · [Giao tiếp Tauri](docs/CONTRACT.md)
 
 **Nếu cập nhật báo thiếu `release.json`**, mở **Settings → Kiểm tra cập nhật** để nhận lại thông tin gói đã sửa rồi chọn **Cập nhật ngay**. [Cách chẩn đoán và khôi phục](docs/UPDATES.md).

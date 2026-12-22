@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Studio · WorkSpace — Bản xem trước</title>
+<style>
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#323235 transparent}
+:root{color-scheme:dark;--line:#262627;--sub:#99999f;--muted:#b8b8bb;--active:#242426;--gold:#efc359;--green:#67dba3;--blue:#93bdff;--side:clamp(232px,17vw,305px);--right:34vw}
+body{margin:0;background:#09090a;color:#ececee;font:14px/1.55 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit;border:0;background:none;min-width:0}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;padding:7px 10px;cursor:pointer;white-space:nowrap;transition:background .12s;text-align:left}
+button:hover,button.sel{background:var(--active);color:white}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--blue)}
+input,textarea{outline:none}svg{width:17px;height:17px;flex:none;vertical-align:middle}button.i{width:32px;height:32px;flex:none;padding:0;color:#bdbdc1}
+button.i:hover{color:white}button.i svg{width:16px;height:16px}
+[hidden]{display:none!important}.row,.bar{display:flex;align-items:center;gap:6px;min-width:0}.grow{flex:1;min-width:0}.cut{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.muted,small{color:var(--sub)}small{font-size:12px}
+#shell{display:flex;height:100dvh;width:100%}aside,main,#pane{display:flex;flex-direction:column;min-width:0;min-height:0}aside{width:var(--side);background:#101011;border-right:1px solid var(--line);padding:0 10px;flex:none}main{flex:1;position:relative}
+.bar{height:53px;padding:0 15px;border-bottom:1px solid var(--line);flex:none}
+aside>.bar{padding:0 5px;border:none;gap:4px}.brand{display:flex;gap:9px;align-items:center;font-weight:650;font-size:17px;letter-spacing:-.5px}
+.logo{display:grid;place-items:center;background:#eeeef0;color:#131315;border-radius:8px;width:26px;height:26px}
+.logo svg{width:19px;height:19px;stroke-width:2}
+#new{justify-content:flex-start;width:100%;font-size:15px;padding:9px 10px;margin:9px 0 6px;background:#1c1c1e;border:1px solid #2b2b2d}
+#new:hover{background:#29292c}kbd{font:12px "Segoe UI";color:var(--sub)}
+#nav{overflow:auto;flex:1;padding:0 0 20px}.cap{color:var(--sub);font-weight:600;font-size:13px;margin:20px 0 5px;padding:0 5px 0 10px;min-height:28px}
+.project{display:flex;align-items:center;border-radius:8px}.project:hover{background:#1b1b1d}.project>button:first-child,.chatLink{justify-content:flex-start;flex:1;min-width:0;gap:10px;padding:8px 9px;font-weight:500}
+.project>button:first-child:hover{background:none}.project .ico{color:var(--gold)}.project .i{opacity:.6}.project:hover .i{opacity:1}
+.chatLink{display:flex;width:100%;color:#bbbcc2;font-size:13.5px;font-weight:400}.chatLink.sub{padding-left:35px}
+.chatLink time{font-size:11px;color:#838389}.chatLink.sel{background:#272729}.chatLink.sel time{color:#b5b5bb}
+#search{border:1px solid #343435;display:block;width:100%;padding:7px;border-radius:8px;margin:5px 0}
+#user{border-top:1px solid var(--line);padding:11px 0 12px}
+#account{width:100%;gap:8px;padding:6px;white-space:normal}
+.avatar{flex:none;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;color:#fff;background:#2269cc;font-weight:600;font-size:13px}
+.ring{background:conic-gradient(var(--c) calc(1% * var(--n)),#36363a 0);width:32px;height:32px;padding:3px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ring b{background:#141416;border-radius:50%;display:grid;place-items:center;width:100%;height:100%;font:600 10px "Segoe UI"}
+.ringCol{display:grid;justify-items:center;font-size:10px;color:var(--muted);gap:2px}
+#who{display:grid;gap:1px;line-height:1.4}#who b{font-weight:600}
+#summary{font-size:12px;color:#bcbcc2;font-variant-numeric:tabular-nums;gap:10px}
+#summary span+span{padding-left:10px;border-left:1px solid #353537}
+#topic{font-weight:600;overflow:hidden;max-width:100%;justify-content:flex-start;padding:5px}.head{gap:10px}
+#thread{flex:1;overflow:auto;scroll-behavior:smooth}.inner{max-width:830px;margin:auto;padding:20px clamp(16px,3vw,48px) 10px}
+.msg{margin:10px 0 24px;min-width:0;overflow-wrap:anywhere;font-size:15px;line-height:1.7}
+.me{display:flex;align-items:flex-end;flex-direction:column}
+.bubble{padding:12px 18px;white-space:pre-wrap;border-radius:20px 20px 5px 20px;background:#1b1b1e;max-width:88%}
+.by{gap:9px;font-size:13px;font-weight:600;margin-bottom:8px;color:#d8d8db}
+.by svg{color:var(--green);height:19px;width:19px}
+.meta{gap:9px;font-size:12px;color:#929298;margin-top:5px;font-variant-numeric:tabular-nums}.meta .i{height:25px;width:25px}.meta .i svg{width:14px;height:14px}
+.msg p{margin:9px 0}.msg h3{font-size:16px;font-weight:630;margin:17px 0 6px}.checks{display:grid;gap:5px;margin:8px 0 16px}
+.checks .row{align-items:baseline;gap:10px}.checks svg{color:var(--green);position:relative;top:3px}
+code,.mono{font: .91em/1.6 Consolas,monospace;color:#e3e3e5;background:#202024;border-radius:5px;padding:2px 5px}
+.fileCard{display:flex;align-items:center;gap:11px;width:100%;border:1px solid #2d2d30;background:#101012;padding:13px 14px;white-space:normal;margin-top:15px;border-radius:14px;font-size:14px}
+.fileCard .badge{padding:10px;background:#202022;border-radius:9px;color:#c0bcff}
+.fileCard small{display:block}.good{color:var(--green)}.bad{color:#f38889}
+#compose{padding:6px clamp(12px,2vw,28px) 12px;max-width:850px;align-self:center;width:100%}
+.box{background:#1b1b1d;border:1px solid #303033;border-radius:21px;box-shadow:0 5px 18px #0003;padding:13px 12px 10px}
+.box:focus-within{border-color:#49494d}#prompt{display:block;width:100%;resize:none;line-height:1.6;max-height:185px;padding:0 5px 8px;font-size:15px}
+#tools{gap:2px;flex-wrap:wrap}#tools button:not(.i){padding:6px 7px;gap:5px;font-size:13px}#tools button:not(.i) svg:last-child{width:13px}
+#tools #access{background:#29292b;color:#ceced2;border-radius:18px;padding-inline:10px}#access svg:first-child{color:#b4b7fa}
+#tools #send{border-radius:50%;background:#efeff0;color:#090909;width:34px;height:34px;margin-left:5px}#send svg{width:19px;height:19px}
+#foot{font-size:12px;color:var(--sub);padding:8px 5px 0;gap:8px}#foot svg{width:14px}#foot .dot{background:#e4b963;width:6px;height:6px;border-radius:50%}
+#attach{flex-wrap:wrap}.chip{padding:4px 8px;background:#2c2c30;font-size:12px;margin-bottom:8px}
+#split{width:5px;border-left:1px solid var(--line);cursor:col-resize;touch-action:none}#split:hover,#split.drag{background:#8081de}
+#pane{width:var(--right);background:#0c0c0d;flex:none}#pane>.bar{padding:0 9px 0 4px;gap:3px}
+#tabs{overflow:auto;scrollbar-width:none;gap:3px}.tab{border-radius:9px;flex:none;max-width:205px;gap:0}.tab.sel{background:#202023}.tab button{font-size:13px;color:#c1c1c6}.tab.sel button{color:white}.tab .i{width:26px}.tab .i svg{width:13px}
+#pathbar{padding:9px 12px;gap:4px;border-bottom:1px solid var(--line);font-size:12px;color:#bdbdc1}
+#pathbar input{flex:1;border:1px solid #333338;border-radius:16px;padding:5px 11px;background:#19191c}
+#view{overflow:auto;flex:1;overflow-wrap:anywhere}.doc{max-width:810px;margin:auto;padding:22px clamp(17px,2vw,35px) 45px;font-size:15px;line-height:1.7}
+.doc h1{font-size:26px;line-height:1.3;letter-spacing:-.7px;margin:12px 0 16px}.doc h2{font-size:19px;margin:24px 0 8px}.doc p{margin:8px 0}.doc ul{padding-left:22px}.doc li{margin:6px 0}.doc hr{border:0;border-top:1px solid #303033;margin:23px 0}
+.doc .tag{font-size:11px;background:#143528;color:#7dddaf;border-radius:6px;padding:4px 8px;font-weight:600}
+.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc td,.doc th{padding:10px 8px;text-align:left;border-bottom:1px solid #2a2a2c}
+.doc th{color:var(--sub)}.doc td:last-child{color:var(--green)}
+pre{margin:0;padding:18px;white-space:pre-wrap;font:13px/1.8 Consolas,monospace;user-select:text}.line{color:#767682;display:inline-block;width:33px;user-select:none}
+#menu,dialog{background:#1b1b1e;border:1px solid #37373b;color:#eeeef0;border-radius:16px;box-shadow:0 14px 65px #000a;padding:6px}
+#menu{position:fixed;z-index:8;max-height:75vh;overflow:auto;max-width:calc(100vw - 16px);min-width:210px}
+#menu button{width:100%;justify-content:flex-start;white-space:normal;padding:9px;gap:10px}
+#menu button:hover{background:#303034}#menu small{display:block;line-height:1.4;margin-top:2px}
+#menu .cap{margin:2px 0;padding:5px 10px}#menu .chosen{color:#a6c7ff}#menu .warn{color:#ffac73}
+dialog{width:min(470px,94vw);padding:20px}dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+dialog h2{font-size:18px;margin:0}dialog p{color:var(--muted)}dialog input,dialog select{width:100%;padding:10px;border-radius:9px;background:#101013;border:1px solid #3a3a40;margin:6px 0 14px}
+.primary{background:white;color:black;font-weight:600;padding:8px 14px}.primary:hover{background:#ddd;color:#111}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);border-radius:15px;background:#f4f4f5;color:#111;padding:9px 16px;z-index:12}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:25px;text-align:center}
+.center h1{font-size:26px;letter-spacing:-.6px;margin:15px 0 6px}.suggest{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}.suggest button{border:1px solid var(--line);color:#c0c0c6}
+#shell.wide main,#shell.wide aside,#shell.wide #split{display:none}#shell.wide #pane{width:100%}
+.web{background:#f5f7fb;color:#171d30;min-height:100%;padding:24px}.web article{background:white;border:1px solid #dfe3ef;padding:20px;border-radius:15px;margin:20px 0}.web button{background:#274ddc;color:white}
+@media(max-width:1150px){:root{--side:212px;--right:31vw}.inner{padding-inline:20px}.head{flex-wrap:wrap;height:auto;padding:9px 12px;gap:5px}#summary{order:3;width:100%;padding-left:6px}.bar{padding-inline:8px}#tools .grow{flex-basis:0}#who small{font-size:11px}.ring{width:28px;height:28px}.doc h1{font-size:21px}}
+@media(max-width:930px){#pane{position:absolute;right:0;top:0;bottom:0;z-index:3;width:min(94vw,510px);box-shadow:-18px 0 90px #0009}#split{display:none}aside{width:225px}}
+@media(max-width:650px){aside{position:absolute;inset:0 auto 0 0;z-index:4;box-shadow:15px 0 65px #000a;width:min(85vw,280px)}.msg{font-size:14px}#tools .grow{display:none}#tools #send{margin-left:auto}#tools button:not(.i){font-size:12px}#foot{font-size:11px}}
+</style>
+<div id="shell">
+<aside id="sidebar">
+<div class="bar"><div class="brand grow"><span class="logo" data-icon="logo"></span>AI Studio</div><button class="i" id="find" title="Tìm hội thoại · Ctrl K" data-icon="search"></button><button class="i" id="hide" title="Thu gọn" data-icon="side"></button></div>
+<button id="new"><span data-icon="edit"></span><span class="grow">New chat</span><kbd>Ctrl Alt N</kbd></button>
+<input id="search" placeholder="Tìm dự án, hội thoại…" hidden>
+<div id="nav"></div><div id="user"><button id="account"></button></div>
+</aside>
+<main>
+<div class="bar head"><button class="i" id="expand" title="Hiện danh sách" data-icon="side" hidden></button><div class="grow"><button id="topic"></button></div><div class="row" id="summary"></div><button class="i" id="right" title="Bật / tắt khung bên phải · Ctrl Alt B" data-icon="panel"></button></div>
+<div id="thread"></div>
+<div id="compose"><div class="box"><div id="attach" class="row"></div><textarea id="prompt" rows="2" placeholder="Nhập yêu cầu hoặc hỏi về dự án…"></textarea>
+<div class="row" id="tools"><button class="i" id="plus" data-icon="plus" title="Đính kèm"></button><button id="access"></button><div class="grow"></div><button id="model"></button><button id="effort" class="muted"></button><button class="i" id="send" title="Gửi · Enter" data-icon="up"></button></div></div>
+<div id="foot" class="row"><span data-icon="folder"></span><span id="scope" class="grow cut"></span><span class="dot"></span>Bản mẫu · Không gọi AI</div></div>
+</main>
+<div id="split"></div><section id="pane"><div class="bar"><div id="tabs" class="row grow"></div><button class="i" id="addTab" title="Mở tab mới" data-icon="plus"></button><button class="i" id="wide" title="Phóng to / thu nhỏ" data-icon="wide"></button><button class="i" id="close" title="Ẩn khung" data-icon="panel"></button></div><div class="row" id="pathbar"></div><div id="view"></div></section>
+</div>
+<div id="menu" hidden></div><dialog id="modal"></dialog><div id="toast" hidden></div><input type="file" id="local" hidden accept=".txt,.md,.js,.ts,.css,.html,.json,.rs,.cs,.py,.sql,.log">
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const icons={
+logo:"M4 6l6 6-6 6m9 0h7M14 6h6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",side:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M9 3v18",panel:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M15 3v18",
+edit:"M13 5H6q-3 0-3 3v10q0 3 3 3h10q3 0 3-3v-6M10 11l8-8q1-1 3 1t0 3L13 15l-4 1z",plus:"M5 12h14M12 5v14",up:"M12 20V4m-7 7 7-7 7 7",down:"M6 9l6 6 6-6",arrow:"M9 6l6 6-6 6",folder:"M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18",open:"M2 17V6q0-2 2-2h5l3 3h7q2 0 2 2M2 19l3-8h17l-3 9H3z",file:"M6 2h8l5 5v15H5V2zM13 2v6h6",copy:"M8 8h12v13H8zM15 5V2H3v13h2",check:"M4 12l5 5L20 6",x:"M6 6l12 12M18 6 6 18",wide:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",globe:"M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",shield:"M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6",spark:"M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9M19 2v6m-3-3h6",code:"M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18",external:"M13 4h7v7m0-7L9 15m1-9H4v14h14v-6",rotate:"M20 9A8 8 0 1 0 20 16M20 3v6h-6",clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",user:"M12 12a5 5 0 1 0 0-10 5 5 0 1 0 0 10M3 22a9 7 0 0 1 18 0"};
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
+document.querySelectorAll("[data-icon]").forEach(b=>{b.innerHTML=icon(b.dataset.icon);if(b.title)b.setAttribute("aria-label",b.title)});
+function btn(parent,html,click,cls="",title=""){const b=document.createElement("button");b.className=cls;b.innerHTML=html;b.onclick=click;b.title=title;if(title)b.setAttribute("aria-label",title);parent.append(b);return b}
+function line(parent,cls="row"){const d=document.createElement("div");d.className=cls;parent.append(d);return d}
+let hideTimer;
+function notify(text){clearTimeout(hideTimer);$("toast").textContent=text;$("toast").hidden=false;hideTimer=setTimeout(()=>$("toast").hidden=true,2300)}
+async function copy(text){try{await navigator.clipboard.writeText(text)}catch{const t=document.createElement("textarea");document.body.append(t);t.value=text;t.select();const ok=document.execCommand("copy");t.remove();if(!ok)return notify("Trình duyệt không cho phép sao chép")}notify("Đã sao chép")}
+const menu=$("menu"),modal=$("modal");
+function popup(anchor,label,items,width=295){
+ if(menu.anchor===anchor&&!menu.hidden){menu.hidden=true;return}
+ menu.anchor=anchor;menu.innerHTML='<div class="cap">'+esc(label)+'</div>';menu.style.width=width+"px";
+ for(const [name,desc,fn,chosen,sym,warning] of items)btn(menu,(sym?icon(sym):"")+'<span class="grow">'+esc(name)+(desc?'<small>'+esc(desc)+'</small>':'')+'</span>'+(chosen?icon("check"):""),()=>{menu.hidden=true;fn()},warning?"warn":chosen?"chosen":"");
+ menu.hidden=false;const r=anchor.getBoundingClientRect(),m=menu.getBoundingClientRect();
+ menu.style.left=Math.max(8,Math.min(innerWidth-m.width-8,r.left))+"px";
+ menu.style.top=(r.bottom+7+m.height<innerHeight?r.bottom+7:Math.max(8,r.top-m.height-7))+"px";
+}
+document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target)&&!menu.anchor?.contains(e.target))menu.hidden=true});
+function form(title,hint,fields,ok,fn){
+ modal.innerHTML='<form><div class="row"><h2 class="grow">'+esc(title)+'</h2><button type="button" class="i" title="Đóng">'+icon("x")+'</button></div><p>'+esc(hint)+'</p>'+fields+'<div class="row"><span class="grow"></span><button class="primary">'+esc(ok)+'</button></div></form>';
+ modal.querySelector(".i").onclick=()=>modal.close();modal.querySelector("form").onsubmit=e=>{e.preventDefault();if(fn(Object.fromEntries(new FormData(e.target)))!==false)modal.close()};modal.showModal()
+}
+
+const models={"GPT-5.4":["Light","Medium","High","Extra high"],"GPT-5.3 Codex":["Medium","High","Extra high"],"Claude Sonnet":["Low","Medium","High"],"Claude Opus":["Medium","High","Max"],"Gemini Pro":["Low","High"],"Gemini Flash":["Minimal","Low","Medium","High"]};
+const profiles=[["Trung","Codex",82,64],["Cá nhân","Codex",25,47],["Thiết kế","Claude",72,90],["Google","Gemini",94,78]];
+const projects=["WorkSpace","sh.app.bff","SuperApp","SH.KPI","Portal"].map((name,i)=>({name,path:"D:\\Projects\\"+name,open:i===0}));
+const doc="AI-STUDIO-PHASE-5.md",modes=["Cần duyệt","Auto approve","Full action"],chats=[];
+function chat(name,p=null,msg=[]){
+ const c={name,p,msg,acc:0,model:"GPT-5.4",level:"Medium",mode:0,draft:"",files:[],tabs:[],tab:null};
+ chats.unshift(c);return c
+}
+chat("Tối ưu truy vấn SQL");chat("Giải thích cron expression");chat("Rà soát API",projects[1]);chat("Tối ưu thời gian build",projects[0]);chat("Thiết kế menu điều hướng",projects[0]);
+let current=chat("Đọc tài liệu và source dự án",projects[0],[
+ ["Đọc tài liệu đợt 5 và tổng hợp giúp anh những phần cần kiểm thử trước khi bàn giao.",84,true],
+ ["Em đã đối chiếu kế hoạch với các thay đổi trong WorkSpace. Có ba luồng chính cần kiểm tra.\n\nKết quả kiểm thử\n✓ Chuyển tài khoản vẫn giữ đúng lịch sử từng phiên.\n✓ Hai hội thoại trong cùng dự án dùng chung thư mục gốc.\n✓ Mở tài liệu và xem trước web ở hai tab riêng.\n\nEm đã ghi các bước kiểm tra vào tài liệu bên phải.",1432,false,"GPT-5.4",true],
+ ["Còn điểm nào cần lưu ý khi đổi tài khoản không?",32,true],
+ ["Có. Hãy kiểm tra hạn mức của tài khoản mới trước khi gửi. Tin nhắn cũ vẫn giữ tên model và chi phí tại thời điểm trả lời.",372,false,"GPT-5.4"]
+]);
+const account=()=>profiles[current.acc],available=()=>Object.keys(models).filter(x=>x.startsWith({Codex:"GPT",Claude:"Claude",Gemini:"Gemini"}[account()[1]]));
+function side(show){$("sidebar").hidden=!show;$("expand").hidden=show}
+function select(c){
+ current=c;$("prompt").value=c.draft;render();pane(!!c.tab&&innerWidth>930);if(innerWidth<=650)side(false);$("prompt").focus()
+}
+function fresh(p=null){$("search").value="";if(p)p.open=true;select(chat(p?"Chat mới":"Chat ẩn danh",p))}
+function nav(){
+ const n=$("nav"),q=$("search").value.toLowerCase().trim();n.replaceChildren();
+ const h=line(n,"cap row");h.innerHTML='<span class="grow">Projects</span>';
+ btn(h,icon("plus"),()=>form("Thêm project","Nhập đường dẫn mẫu để nhóm hội thoại. Bản xem trước không đọc thư mục.",'<input required name="path" placeholder="D:\\Projects\\MyApp">',"Thêm",({path})=>{
+ const name=path.trim().split(/[\\/]/).filter(Boolean).pop();if(!name)return false;
+ const p={name,path,open:true};projects.unshift(p);fresh(p)
+ }),"i","Thêm thư mục");
+ function item(c){btn(n,'<span class="cut grow">'+esc(c.name)+'</span>'+(c.msg.length?'<time>'+c.msg.length+'</time>':''),()=>select(c),"chatLink "+(c.p?"sub ":"")+(c===current?"sel":""),c.name)}
+ for(const p of projects){
+ const match=p.name.toLowerCase().includes(q),list=chats.filter(c=>c.p===p&&(match||c.name.toLowerCase().includes(q)));if(!match&&!list.length)continue;
+ const r=line(n,"project");btn(r,'<span class="ico">'+icon(p.open?"open":"folder")+'</span><span class="cut">'+esc(p.name)+'</span>',()=>{p.open=!p.open;nav()},"",p.path);
+ btn(r,icon("plus"),()=>fresh(p),"i","Chat mới trong "+p.name);
+ if(p.open||q)list.forEach(item)
+ }
+ line(n,"cap").textContent="Gần đây";chats.filter(c=>!c.p&&c.name.toLowerCase().includes(q)).forEach(item)
+}
+function controls(){
+ const [name,v,a,b]=account();
+ $("account").innerHTML='<span class="avatar">'+esc(name[0])+'</span><span class="grow cut" id="who"><b>'+esc(name)+'</b><small>'+v+' '+icon("down")+'</small></span>'+[a,b].map((n,i)=>'<span class="ringCol" title="Còn '+n+'% trong '+(i?'1 tuần':'5 giờ')+'"><span class="ring" style="--c:'+(i?'#a897ff':'#56dbb3')+';--n:'+n+'"><b>'+(i?'7d':'5h')+'</b></span>'+n+'%</span>').join("");
+ $("access").innerHTML=icon("shield")+modes[current.mode];$("access").style.color=current.mode===2?"#ff9869":"";
+ $("model").textContent=current.model;$("effort").innerHTML=current.level+icon("down");
+ $("attach").replaceChildren();current.files.forEach((f,i)=>btn($("attach"),icon("file")+esc(f)+icon("x"),()=>{current.files.splice(i,1);controls()},"chip","Bỏ "+f))
+}
+function switchTo(i){current.acc=i;current.model=available()[0];current.level=models[current.model][1];controls()}
+$("account").onclick=e=>popup(e.currentTarget,"Tài khoản · Hạn mức còn lại",[
+ ...profiles.map(([n,v,a,b],i)=>[n+" · "+v,"5 giờ "+a+"%   ·   1 tuần "+b+"%",()=>switchTo(i),current.acc===i,"user"]),
+ ["Kết nối tài khoản","Mô phỏng đăng nhập",()=>form("Kết nối tài khoản","Chỉ tạo hồ sơ mẫu trong tab này. Không nhập mật khẩu.",'<select name="vendor"><option>Codex</option><option>Claude</option><option>Gemini</option></select><input required name="alias" placeholder="Tên hiển thị">',"Kết nối",d=>{if(!d.alias.trim())return false;switchTo(profiles.push([d.alias,d.vendor,100,100])-1)}),false,"plus"]]);
+$("access").onclick=e=>popup(e.currentTarget,"Quyền thực hiện · Mô phỏng",modes.map((m,i)=>[m,["Hỏi trước khi sửa file hoặc chạy lệnh","Tự duyệt tác vụ an toàn, hỏi khi có rủi ro","Toàn quyền thao tác với file và mạng"][i],()=>{current.mode=i;controls()},current.mode===i,"shield",i===2]),340);
+$("model").onclick=e=>popup(e.currentTarget,"Model · "+account()[1],available().map(m=>[m,"",()=>{current.model=m;if(!models[m].includes(current.level))current.level=models[m][0];controls()},current.model===m,"spark"]));
+$("effort").onclick=e=>popup(e.currentTarget,"Mức suy luận",models[current.model].map(l=>[l,"",()=>{current.level=l;controls()},current.level===l]),190);
+const fmt=n=>n.toLocaleString("en-US"),cost=m=>m[1]*(m[2]?2:10)/1e6;
+function render(){
+ nav();controls();$("topic").innerHTML='<span class="cut">'+esc(current.name)+'</span>'+icon("down");
+ $("scope").textContent=current.p?.path||"Ẩn danh · Không gắn project";
+ const t=$("thread");t.replaceChildren();const body=line(t,"inner");let sum=0,usd=0;
+ if(!current.msg.length){
+ const d=line(body,"center");d.innerHTML=icon("spark")+"<h2>"+esc(current.p?.name||"Bạn muốn bắt đầu từ đâu?")+"</h2><p>"+(current.p?"Chat trong dự án":"Phiên này không gắn với thư mục nào")+"</p>";
+ for(const s of ["Lên kế hoạch triển khai","Giải thích một đoạn code"])btn(d,s,()=>{$("prompt").value=current.draft=s;$("prompt").focus()},"suggest")
+ }
+ for(const m of current.msg){
+ const [text,n,me,model,card]=m;sum+=n;usd+=cost(m);
+ const d=line(body,me?"msg me":"msg");
+ if(me)line(d,"bubble").textContent=text;
+ else{
+ line(d,"by row").innerHTML=icon("spark")+esc(model);
+ for(const block of text.split("\n\n")){const [title,...items]=block.split("\n✓ ");if(items.length){const l=line(d,"checks");l.innerHTML="<h3>"+esc(title)+"</h3>";for(const a of items)line(l).innerHTML='<span class="good">'+icon("check")+'</span>'+esc(a)}
+ else d.append(Object.assign(document.createElement("p"),{textContent:block}))}
+ if(card)btn(d,'<span class="badge">'+icon("file")+'</span><span class="grow">'+doc+'<br><small class="good">+44</small> <small class="bad">−0</small></span> Mở '+icon("arrow"),()=>openTab(doc),"fileCard")
+ }
+ const meta=line(d,"meta row");btn(meta,icon("copy"),()=>copy(text),"i","Sao chép");meta.append(fmt(n)+" token  ·  ~$"+cost(m).toFixed(5))
+ }
+ $("summary").textContent=fmt(sum)+" token  ·  ~$"+usd.toFixed(5);$("summary").title="Giá mẫu trên 1 triệu token vào / ra là $2 / $10. Không phải phí thuê bao.";
+ t.scrollTop=t.scrollHeight
+}
+$("topic").onclick=e=>popup(e.currentTarget,current.p?.name||"Ẩn danh",[["Đổi tên","",()=>form("Tên phiên","",'<input name="name" required value="'+esc(current.name)+'">',"Lưu",d=>{current.name=d.name;render()}),false,"edit"],["Tạo chat cùng phạm vi","",()=>fresh(current.p),false,"plus"]]);
+$("prompt").oninput=e=>current.draft=e.target.value;
+$("send").onclick=()=>{
+ const q=[$("prompt").value.trim(),...current.files.map(f=>"📎 "+f)].filter(Boolean).join("\n");if(!q)return;
+ if(!current.msg.length)current.name=q.slice(0,42);
+ current.msg.push([q,Math.ceil(q.length/3),true],["Đây là phản hồi mẫu cho "+(current.p?.name||"phiên ẩn danh")+". Bạn đang dùng "+account()[0]+" với mức "+current.level+" và quyền "+modes[current.mode]+".",48,false,current.model]);current.files=[];$("prompt").value=current.draft="";render()
+};
+$("prompt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("send").click()}};
+$("new").onclick=()=>fresh();$("hide").onclick=()=>side(false);$("expand").onclick=()=>side(true);
+$("find").onclick=()=>{side(true);const s=$("search");s.hidden=!s.hidden;s.value="";nav();s.focus()};$("search").oninput=nav;
+
+const files={[doc]:"", "README.md":"# WorkSpace\n\nDesktop · Tauri + Rust\n\nChạy kiểm thử giao diện bằng Node.js.", "studio.ts":"export const studio = {\n  version: '1.1.1',\n  providers: ['Codex', 'Claude', 'Gemini'],\n  approval: 'ask'\n};"};
+const article='<span class="tag">WORKSPACE &nbsp; / &nbsp; V1.1.1</span><h1>AI Studio · Đợt 5</h1><p>Tài liệu bàn giao và hướng dẫn kiểm thử phiên bản desktop trên Windows.</p><hr><h2>Phạm vi kiểm thử</h2><ul><li>Quản lý nhiều tài khoản và hạn mức.</li><li>Hội thoại theo thư mục dự án.</li><li>Xem file và web ngay cạnh cuộc trò chuyện.</li></ul><h2>Kết quả theo nền tảng</h2><table><tr><th>Nền tảng</th><th>Phiên</th><th>Trạng thái</th></tr><tr><td>Codex</td><td>02</td><td class="good">Đã kết nối</td></tr><tr><td>Gemini</td><td>01</td><td class="good">Đã kết nối</td></tr><tr><td>Claude</td><td>01</td><td class="good">Đã kết nối</td></tr></table><h2>Chuyển tài khoản</h2><p>Nhấn vào tên tài khoản ở góc dưới bên trái. Hai vòng tròn hiển thị phần hạn mức còn lại trong 5 giờ và 7 ngày.</p><p>Chọn một hồ sơ khác để xem danh sách model và mức suy luận tương ứng.</p><h2>Ghi chú</h2><p>Số liệu và kết quả trong tài liệu này chỉ dùng để minh họa giao diện.</p>';
+function pane(show){$("split").hidden=$("pane").hidden=!show;if(!show)$("shell").classList.remove("wide");else draw()}
+function openTab(name,type="file",data=files[name]){
+ let tab=current.tabs.find(t=>t.name===name&&t.type===type&&t.data===data);
+ if(!tab){tab={name,type,data};current.tabs.push(tab)}
+ current.tab=tab;pane(true)
+}
+function folder(){openTab(current.p?.name||"Tệp mẫu","folder")}
+function web(){openTab("Web","web","http://localhost:5173/")}
+function draw(){
+ const tabs=$("tabs"),bar=$("pathbar"),v=$("view"),t=current.tab;
+ for(const el of [tabs,bar,v])el.replaceChildren();
+ for(const a of current.tabs){
+ const r=line(tabs,"tab row"+(a===t?" sel":""));
+ btn(r,icon(a.type==="web"?"globe":a.type==="folder"?"folder":"file")+'<span class="cut">'+esc(a.name)+'</span>',()=>{current.tab=a;draw()},"grow",a.name);
+ btn(r,icon("x"),()=>{current.tabs.splice(current.tabs.indexOf(a),1);if(a===t)current.tab=current.tabs.at(-1);if(current.tab)draw();else pane(false)},"i","Đóng tab")
+ }
+ tabs.querySelector(".sel")?.scrollIntoView({block:"nearest",inline:"nearest"});
+ v.scrollTop=0;
+ if(t.type==="web"){
+ const url=document.createElement("input");url.value=t.data;url.style.minWidth="0";bar.append(url);
+ function parse(){try{const u=new URL(url.value);if(/^https?:$/.test(u.protocol)&&!u.username&&!u.password)return u}catch{}notify("Nhập địa chỉ HTTP hoặc HTTPS hợp lệ")}
+ function go(){const u=parse();if(u){t.data=u.href;t.name=u.hostname;draw()}}
+ url.onkeydown=e=>{if(e.key==="Enter")go()};
+ btn(bar,icon("rotate"),go,"i","Xem mẫu");btn(bar,icon("external"),()=>{const u=parse();if(u)window.open(u.href,"_blank","noopener,noreferrer")},"i","Mở URL thật ngoài trình duyệt");
+ v.innerHTML='<div class="web"><article><small>WEB PREVIEW · MÔ PHỎNG</small><h1>'+esc(new URL(t.data).hostname)+'</h1><p>WorkSpace / Projects</p><h2>Ứng dụng đang chạy</h2><p>● &nbsp; Portal &nbsp; · &nbsp; :5173</p><p>● &nbsp; sh.app.bff &nbsp; · &nbsp; :7019</p><hr><p>Trang mẫu. Dùng ↗ để mở địa chỉ thật trong trình duyệt.</p></article></div>';return
+ }
+ bar.innerHTML='<span class="grow cut">'+esc(t.type==="folder"?(current.p?.path||"Thư mục mẫu"):"… / "+t.name)+'</span>';
+ if(t.type==="folder"){
+ const list=line(v,"doc");list.innerHTML="<h2>"+esc(t.name)+"</h2><p>Thư mục mô phỏng</p>";
+ for(const f of Object.keys(files))btn(list,icon("file")+esc(f),()=>openTab(f));
+ return
+ }
+ btn(bar,icon("copy"),()=>copy(v.innerText),"i","Sao chép nội dung");
+ btn(bar,icon("globe"),web,"i","Xem web");
+ if(t.type==="file")btn(bar,icon("open")+" Open in folder",folder,"","Mở thư mục mẫu");
+ if(t.type==="file"&&t.name===doc)line(v,"doc").innerHTML=article;
+ else line(v,"doc").innerHTML="<pre>"+esc(t.data)+"</pre>"
+}
+function pick(attach){const input=$("local");input.value="";input.onchange=async()=>{
+ const f=input.files[0],c=current;if(!f)return;
+ if(attach){c.files.push(f.name);controls();return}
+ if(f.size>2000000)return notify("Chọn file văn bản dưới 2 MB");
+ try{const s=await f.text();if(c===current)openTab(f.name,"local",s)}catch{notify("Không đọc được file")}
+};input.click()}
+$("plus").onclick=e=>popup(e.currentTarget,"Đính kèm mẫu",[["Chọn tệp","Chỉ đính kèm tên",()=>pick(true),false,"file"],...(current.tab?[[current.tab.name,"Tab hiện tại",()=>{current.files.push(current.tab.name);controls()},false,"plus"]]:[])]);
+$("addTab").onclick=e=>popup(e.currentTarget,"Tab mới",[["Mở file trên máy","Văn bản dưới 2 MB",()=>pick(false),false,"file"],["Thư mục mẫu","",folder,false,"folder"],["Website","Xem trước mô phỏng",web,false,"globe"]]);
+$("close").onclick=()=>pane(false);$("right").onclick=()=>{if(!$("pane").hidden)pane(false);else if(current.tab)pane(true);else folder()};
+$("wide").onclick=()=>$("shell").classList.toggle("wide");
+$("split").onpointerdown=e=>{e.preventDefault();$("split").setPointerCapture(e.pointerId)};
+$("split").onpointermove=e=>{if($("split").hasPointerCapture(e.pointerId))$("shell").style.setProperty("--right",Math.max(310,Math.min(innerWidth-e.clientX,innerWidth-$("sidebar").offsetWidth-450))+"px")};
+document.addEventListener("keydown",e=>{
+ if(modal.open)return;
+ if(e.key==="Escape"){if(!menu.hidden)menu.hidden=true;else if($("shell").classList.contains("wide"))$("wide").click();else if(innerWidth<=650)side(false);return}
+ if(e.ctrlKey){const id=e.altKey?({KeyN:"new",KeyB:"right"})[e.code]:e.code==="KeyK"?"find":null;if(id){e.preventDefault();$(id).click()}}
+});
+let last=innerWidth;
+window.onresize=()=>{menu.hidden=true;$("shell").style.removeProperty("--right");if(innerWidth<=930&&last>930)pane(false);if((innerWidth<=650)!==(last<=650))side(innerWidth>650);last=innerWidth};
+side(innerWidth>650);openTab(doc);if(innerWidth<=930)pane(false);render()
+</script>

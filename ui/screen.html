@@ -16,6 +16,9 @@ body.clean main{grid-row:1}
 <header><b>PhoneLink</b><button id="control" disabled title="Chọn ứng dụng và cấp quyền điều khiển trên Android">Chỉ xem</button><button id="speed" aria-pressed="false" title="Đọc khung hình thường xuyên hơn khi đang truyền">Độ trễ thấp</button><button hidden id="mirror">Lật ảnh</button><button hidden id="clean">Chỉ hình · Esc</button><select hidden id="sink" aria-label="Đầu ra âm thanh"><option value="">Loa mặc định</option></select><button id="sound">Bật tiếng</button><button id="stop">Dừng</button></header>
 <main><p id="guide">Mở PhoneLink trên điện thoại. Chọn Chia sẻ màn hình trên Android hoặc Chia sẻ cửa sổ ứng dụng trên iPhone.</p><canvas hidden></canvas></main>
 <footer><span id="stats" role="status">Đang chờ · Chỉ xem</span><span id="audio">Tắt tiếng</span></footer>
+<script src="locales/vi.js"></script><script src="locales/en.js"></script>
+  <script src="locales/zh.js"></script>
+  <script src="locales/ja.js"></script><script src="i18n.js"></script>
 <script>
 const $=id=>document.getElementById(id), canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
 const invoke=action=>window.__TAURI__.core.invoke("screen_frame",{action});
@@ -23,14 +26,14 @@ let ended=false,sound,next=0,frames=0,start=0,last=0;
 let epoch=0,enabled=false,drag=null,rapid=false,lastWheel=-Infinity;
 $("speed").onclick=()=>{
   rapid=!rapid;$("speed").setAttribute("aria-pressed",String(rapid));
-  $("speed").textContent=rapid?"Độ trễ thấp ✓":"Độ trễ thấp";
+  $("speed").textContent=rapid?wsT("Độ trễ thấp ✓"):wsT("Độ trễ thấp");
 };
 const control=$("control");
 if(window.phoneStudio){
   control.hidden=$("speed").hidden=true;
   $("clean").hidden=$("mirror").hidden=false;
   document.querySelector("b").textContent="Camera & mic";
-  $("guide").textContent="Trên Android, mở Camera & mic và chọn nguồn. Bật tiếng để nghe micro.";
+  $("guide").textContent=wsT("Trên Android, mở Camera & mic và chọn nguồn. Bật tiếng để nghe micro.");
   rapid=true;
   $("mirror").onclick=()=>canvas.style.transform=canvas.style.transform?"":"scaleX(-1)";
   $("clean").onclick=()=>document.body.classList.add("clean");
@@ -41,22 +44,22 @@ if(window.phoneStudio){
     navigator.mediaDevices.enumerateDevices().then(devices=>{
       let i=0;
       for(const d of devices)if(d.kind==="audiooutput"&&d.deviceId&&d.deviceId!=="default")
-        $("sink").add(new Option(d.label||"Đầu ra "+(++i),d.deviceId));
+        $("sink").add(new Option(d.label||wsT("Đầu ra ")+(++i),d.deviceId));
     }).catch(()=>{});
     $("sink").onchange=async()=>{
-      if(sound)try{await sound.setSinkId($("sink").value)}catch{mute();$("audio").textContent="Không dùng được đầu ra này"}
+      if(sound)try{await sound.setSinkId($("sink").value)}catch{mute();$("audio").textContent=wsT("Không dùng được đầu ra này")}
     };
   }
 }
 if(window.phoneIOS){
   control.hidden=$("sound").hidden=$("audio").hidden=true;
-  $("guide").textContent="Mở PhoneLink trên iPhone → Chia sẻ cửa sổ ứng dụng.";
+  $("guide").textContent=wsT("Mở PhoneLink trên iPhone → Chia sẻ cửa sổ ứng dụng.");
 }
 function mode(id,on=false){
   epoch=id;enabled=!!id&&on;drag=null;
   control.disabled=!id;
-  control.textContent=enabled?"Ngắt chuột":id?"Bật chuột":"Chỉ xem";
-  control.title=enabled?"Nhấp để chạm, kéo để vuốt. Esc để ngắt":id?"Chỉ điều khiển ứng dụng đã chọn":"Chọn Chia sẻ và điều khiển trên Android, rồi mở ứng dụng đã cấp quyền";
+  control.textContent=enabled?wsT("Ngắt chuột"):id?wsT("Bật chuột"):wsT("Chỉ xem");
+  control.title=enabled?wsT("Nhấp để chạm, kéo để vuốt. Esc để ngắt"):id?wsT("Chỉ điều khiển ứng dụng đã chọn"):wsT("Chọn Chia sẻ và điều khiển trên Android, rồi mở ứng dụng đã cấp quyền");
   canvas.style.cursor=enabled?"crosshair":"default";
 }
 function cancel(){
@@ -81,7 +84,7 @@ canvas.onwheel=e=>{
   lastWheel=performance.now();
   const y=Math.max(2000,Math.min(8000,pos[1]));
   invoke("gesture:"+JSON.stringify([epoch,pos[0],y,pos[0],y-Math.sign(e.deltaY)*1700,160]))
-    .catch(()=>{$("stats").textContent="Không gửi được cử chỉ cuộn"});
+    .catch(()=>{$("stats").textContent=wsT("Không gửi được cử chỉ cuộn")});
 };
 canvas.onpointerdown=e=>{
   if(!enabled||e.button!==0||!e.isPrimary||performance.now()-last>700)return;
@@ -95,24 +98,24 @@ canvas.onpointerup=e=>{
   if(!enabled||!prev||prev.id!==e.pointerId||prev.epoch!==epoch||performance.now()-last>700)return;
   const end=point(e);if(!end)return;
   const elapsed=Math.round(performance.now()-prev.at);
-  if(elapsed>1500){$("guide").textContent="Giữ quá 1,5 giây. Hãy thử thao tác ngắn hơn.";return;}
+  if(elapsed>1500){$("guide").textContent=wsT("Giữ quá 1,5 giây. Hãy thử thao tác ngắn hơn.");return;}
   const tap=Math.hypot(prev.pos[0]-end[0],prev.pos[1]-end[1])<80;
   invoke("gesture:"+JSON.stringify([epoch,...prev.pos,...(tap?prev.pos:end),tap?60:Math.max(100,Math.min(600,elapsed))]))
-    .catch(()=>{$("stats").textContent="Thao tác bị bỏ qua"});
+    .catch(()=>{$("stats").textContent=wsT("Thao tác bị bỏ qua")});
 };
 function mute(){
   sound?.close(); sound=null; next=0;
-  $("sound").textContent="Bật tiếng";$("audio").textContent="Tắt tiếng";
+  $("sound").textContent=wsT("Bật tiếng");$("audio").textContent=wsT("Tắt tiếng");
 }
 $("sound").onclick=()=>{
   if(sound)return mute();
   sound=new AudioContext();sound.resume();
   if(window.phoneStudio&&$("sink").value)$("sink").onchange();
-  $("sound").textContent="Tắt tiếng";$("audio").textContent="Chờ âm thanh";
+  $("sound").textContent=wsT("Tắt tiếng");$("audio").textContent=wsT("Chờ âm thanh");
 };
 function play(bytes,n){
   if(!sound)return;
-  $("audio").textContent=n?"Âm thanh ứng dụng":"Không có âm thanh";
+  $("audio").textContent=n?wsT("Âm thanh ứng dụng"):wsT("Không có âm thanh");
   if(!n)return;
   const pcm=new Int16Array(bytes,8,n/2),buffer=sound.createBuffer(1,pcm.length,16000);
   const samples=buffer.getChannelData(0);
@@ -128,8 +131,8 @@ function clearFrame(){
 function stop(){
   if(ended)return;
   ended=true;resetVideo();clearFrame();mute();invoke("stop").catch(()=>{});
-  $("guide").textContent="Đã dừng chia sẻ. Mở lại cửa sổ từ PhoneLink để bắt đầu phiên mới.";
-  $("stats").textContent="Đã kết thúc";$("sound").disabled=$("stop").disabled=true;
+  $("guide").textContent=wsT("Đã dừng chia sẻ. Mở lại cửa sổ từ PhoneLink để bắt đầu phiên mới.");
+  $("stats").textContent=wsT("Đã kết thúc");$("sound").disabled=$("stop").disabled=true;
 }
 $("stop").onclick=stop;
 addEventListener("pagehide",stop);
@@ -144,8 +147,8 @@ function resetVideo(){
 function useJPEG(){
   if(ended||fallback)return;
   fallback=true;resetVideo();clearFrame();
-  $("guide").textContent="Đang chuyển sang JPEG tương thích…";
-  $("stats").textContent="Đang chuyển chế độ";
+  $("guide").textContent=wsT("Đang chuyển sang JPEG tương thích…");
+  $("stats").textContent=wsT("Đang chuyển chế độ");
   invoke("jpeg").catch(stop);
 }
 function paint(image,tag){
@@ -162,7 +165,7 @@ function paint(image,tag){
   const label=tag.name+" · "+w+"×"+h;
   if(last-start>=1000){
     const seconds=(last-start)/1000;
-    $("stats").textContent=label+" · "+Math.round(frames/seconds)+" FPS · "+(traffic*8/seconds/1e6).toFixed(2)+" Mb/s · RTT "+tag.rtt+" ms · Giải mã và vẽ "+Math.round(last-tag.begin)+" ms"+(drops?" · Đồng bộ lại "+drops:"");
+    $("stats").textContent=label+" · "+Math.round(frames/seconds)+" FPS · "+(traffic*8/seconds/1e6).toFixed(2)+" Mb/s · RTT "+tag.rtt+wsT(" ms · Giải mã và vẽ ")+Math.round(last-tag.begin)+" ms"+(drops?wsT(" · Đồng bộ lại ")+drops:"");
     start=last;frames=0;traffic=0;
   }else if(frames===1&&$("stats").textContent.indexOf("FPS")<0)$("stats").textContent=label;
 }
@@ -240,7 +243,7 @@ async function poll(){
         }catch{
           if(enabled)cancel();
           if(!ended){
-            $("stats").textContent="Bỏ qua khung ảnh lỗi";
+            $("stats").textContent=wsT("Bỏ qua khung ảnh lỗi");
             setTimeout(poll,100);
           }
           return;
@@ -253,7 +256,7 @@ async function poll(){
       }
     }else if(last&&performance.now()-last>1500){
       if(enabled)cancel();
-      clearFrame();last=0;$("guide").textContent="Đang chờ tín hiệu…";$("stats").textContent="Gián đoạn";
+      clearFrame();last=0;$("guide").textContent=wsT("Đang chờ tín hiệu…");$("stats").textContent=wsT("Gián đoạn");
     }
     if(enabled&&performance.now()-last>700)cancel();
     if(firstVideo&&performance.now()-firstVideo>1500)useJPEG();

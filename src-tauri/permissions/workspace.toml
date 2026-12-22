@@ -1,10 +1,11 @@
 [[permission]]
 identifier = "workspace-main"
 commands.allow = [
-    "ai_hub",
     "phone",
     "quick_share",
     "background_mode",
+    "startup_mode",
+    "set_language",
     "hide_to_tray",
     "quit_workspace",
     "restore_workspace",
@@ -41,6 +42,9 @@ commands.allow = [
     "git_tools",
     "git_action",
     "doctor",
+    "studio_check",
+    "studio_task",
+    "studio_web",
     "install_tool",
     "term_open",
     "term_write",
@@ -60,4 +64,5 @@ commands.allow = [
 identifier = "floating-note"
 commands.allow = [
     "note_window",
+    "note_opacity",
 ]

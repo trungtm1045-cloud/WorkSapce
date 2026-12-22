@@ -5,10 +5,156 @@
 <main hidden><section>Từ máy tính<textarea readonly rows="3" id="received" placeholder="Chưa có văn bản"></textarea><button hidden id="shareText">Chia sẻ văn bản…</button><a id="link" hidden>Tải file</a><button id="download" hidden></button><button hidden id="shareFile">Chia sẻ tệp vừa tải…</button></section>
 <section>Gửi đến máy tính<textarea rows="4" placeholder="Nhập hoặc dán văn bản" id="text"></textarea><button id="send">Gửi văn bản</button><input type="file" id="file" multiple><p id="selection"></p><button id="upload">Gửi tệp đã chọn</button><progress id="progress" hidden></progress><button id="batch" hidden>Dừng sau tệp này</button><p>Tổng tối đa 512 MiB mỗi phiên</p><p id="result" role="status"></p></section></main>
 <script>
+const messages=({zh:{
+  "Thử kết nối lại": "重试连接",
+  "Gửi tệp đã chọn": "发送所选文件",
+  "tệp ·": "个文件 ·",
+  "Không thể chia sẻ tệp.": "无法共享文件。",
+  "Vui lòng chọn tệp.": "请选择文件。",
+  "Tối đa 50 tệp và 512 MiB mỗi phiên.": "每次会话最多 50 个文件、总计 512 MiB。",
+  "Đang gửi": "正在发送",
+  "Đã gửi": "已发送",
+  "tệp.": "个文件。",
+  "Còn": "剩余",
+  "tệp": "个文件",
+  "Gửi tiếp": "继续发送",
+  "Vượt giới hạn phiên.": "超出会话限制。",
+  "Không thực hiện được. Kiểm tra phiên trên máy tính.": "操作失败。请检查电脑上的会话。",
+  "Không thể mở bảng chia sẻ.": "无法打开共享面板。",
+  "Đã kết nối · Phiên tối đa 15 phút": "已连接 · 会话最长 15 分钟",
+  "Tải": "加载",
+  "Chưa kết nối được. Kiểm tra mạng và phiên trên PC.": "无法连接。请检查网络和电脑上的会话。",
+  "Mất kết nối · thử lại": "连接已断开 · 重试",
+  "Phiên không còn khả dụng. Hãy tạo phiên mới.": "会话已失效，请创建新会话。",
+  "Đối chiếu mã này rồi xác nhận trên máy tính.": "请核对此配对码并在电脑上确认。",
+  "QR không hợp lệ hoặc đã dùng. Hãy tạo phiên mới.": "二维码无效或已使用，请创建新会话。",
+  "Đang chuyển…": "正在传输…",
+  "Tệp đã thay đổi.": "文件已变更。",
+  "Đã lưu tệp.": "文件已保存。",
+  "Trình duyệt cần giữ cả tệp trong bộ nhớ. Tiếp tục tải?": "浏览器需将整个文件暂存于内存中，是否继续下载？",
+  "Đã chuyển xong.": "传输完成。",
+  "Kiểm tra tệp trên PC trước khi gửi tiếp.": "重新发送前请检查电脑上的文件。",
+  "Gửi": "发送",
+  "đã chọn": "已选",
+  "Dừng": "停止",
+  "Gửi văn bản": "发送文本",
+  "Chưa có văn bản": "暂无文本",
+  "văn bản": "文本",
+  "Chia sẻ": "共享",
+  "Từ máy tính": "来自电脑",
+  "Chia sẻ văn bản…": "共享文本…",
+  "Tải file": "下载文件",
+  "Chia sẻ tệp vừa tải…": "共享刚下载的文件…",
+  "Gửi đến máy tính": "发送到电脑",
+  "Nhập hoặc dán văn bản": "输入或粘贴文本",
+  "Dừng sau tệp này": "此文件后停止",
+  "Tổng tối đa 512 MiB mỗi phiên": "每次会话总计最大 512 MiB",
+  "Chưa": "尚未"
+},ja:{
+  "Thử kết nối lại": "再接続を試行",
+  "Gửi tệp đã chọn": "選択したファイルを送信",
+  "tệp ·": "ファイル ·",
+  "Không thể chia sẻ tệp.": "ファイルを共有できません。",
+  "Vui lòng chọn tệp.": "ファイルを選択してください。",
+  "Tối đa 50 tệp và 512 MiB mỗi phiên.": "1 セッションあたり最大 50 ファイル・512 MiB です。",
+  "Đang gửi": "送信中",
+  "Đã gửi": "送信済み",
+  "tệp.": "件のファイル。",
+  "Còn": "残り",
+  "tệp": "件のファイル",
+  "Gửi tiếp": "送信を再開",
+  "Vượt giới hạn phiên.": "セッションの上限を超えました。",
+  "Không thực hiện được. Kiểm tra phiên trên máy tính.": "実行できませんでした。PC のセッションを確認してください。",
+  "Không thể mở bảng chia sẻ.": "共有シートを開けませんでした。",
+  "Đã kết nối · Phiên tối đa 15 phút": "接続済み · セッション有効時間 最大 15 分",
+  "Tải": "読み込み",
+  "Chưa kết nối được. Kiểm tra mạng và phiên trên PC.": "接続できません。ネットワークと PC のセッションを確認してください。",
+  "Mất kết nối · thử lại": "切断されました · 再試行",
+  "Phiên không còn khả dụng. Hãy tạo phiên mới.": "セッションは利用できません。新しいセッションを作成してください。",
+  "Đối chiếu mã này rồi xác nhận trên máy tính.": "このコードを照合して PC で確認してください。",
+  "QR không hợp lệ hoặc đã dùng. Hãy tạo phiên mới.": "QR が無効または使用済みです。新しいセッションを作成してください。",
+  "Đang chuyển…": "転送中…",
+  "Tệp đã thay đổi.": "ファイルが変更されました。",
+  "Đã lưu tệp.": "ファイルを保存しました。",
+  "Trình duyệt cần giữ cả tệp trong bộ nhớ. Tiếp tục tải?": "ブラウザがファイル全体をメモリに保持する必要があります。ダウンロードを続行しますか？",
+  "Đã chuyển xong.": "転送が完了しました。",
+  "Kiểm tra tệp trên PC trước khi gửi tiếp.": "再送信する前に PC 上のファイルを確認してください。",
+  "Gửi": "送信",
+  "đã chọn": "選択済み",
+  "Dừng": "停止",
+  "Gửi văn bản": "テキストを送信",
+  "Chưa có văn bản": "テキストはまだありません",
+  "văn bản": "テキスト",
+  "Chia sẻ": "共有",
+  "Từ máy tính": "PC から",
+  "Chia sẻ văn bản…": "テキストを共有…",
+  "Tải file": "ファイルをダウンロード",
+  "Chia sẻ tệp vừa tải…": "ダウンロードしたファイルを共有…",
+  "Gửi đến máy tính": "PC に送信",
+  "Nhập hoặc dán văn bản": "テキストを入力または貼り付け",
+  "Dừng sau tệp này": "このファイルの後に停止",
+  "Tổng tối đa 512 MiB mỗi phiên": "1 セッションあたり合計最大 512 MiB",
+  "Chưa": "未完了"
+},en:{
+  "Thử kết nối lại": "Retry connection",
+  "Gửi tệp đã chọn": "Send selected files",
+  "tệp ·": "files ·",
+  "Không thể chia sẻ tệp.": "Cannot share file.",
+  "Vui lòng chọn tệp.": "Select a file.",
+  "Tối đa 50 tệp và 512 MiB mỗi phiên.": "Up to 50 files and 512 MiB per session.",
+  "Đang gửi": "Sending",
+  "Đã gửi": "Sent",
+  "tệp.": "files.",
+  "Còn": "Remaining",
+  "tệp": "files",
+  "Gửi tiếp": "Resume sending",
+  "Vượt giới hạn phiên.": "Session limit exceeded.",
+  "Không thực hiện được. Kiểm tra phiên trên máy tính.": "Action failed. Check session on PC.",
+  "Không thể mở bảng chia sẻ.": "Cannot open share sheet.",
+  "Đã kết nối · Phiên tối đa 15 phút": "Connected · Session lasts up to 15 minutes",
+  "Tải": "Load",
+  "Chưa kết nối được. Kiểm tra mạng và phiên trên PC.": "Cannot connect. Check network and PC session.",
+  "Mất kết nối · thử lại": "Disconnected · retry",
+  "Phiên không còn khả dụng. Hãy tạo phiên mới.": "Session unavailable. Create a new one.",
+  "Đối chiếu mã này rồi xác nhận trên máy tính.": "Match this code and confirm on PC.",
+  "QR không hợp lệ hoặc đã dùng. Hãy tạo phiên mới.": "Invalid or used QR. Create a new session.",
+  "Đang chuyển…": "Transferring…",
+  "Tệp đã thay đổi.": "File changed.",
+  "Đã lưu tệp.": "File saved.",
+  "Trình duyệt cần giữ cả tệp trong bộ nhớ. Tiếp tục tải?": "Browser must hold the entire file in memory. Continue download?",
+  "Đã chuyển xong.": "Transfer complete.",
+  "Kiểm tra tệp trên PC trước khi gửi tiếp.": "Check files on PC before resending.",
+  "Gửi": "Send",
+  "đã chọn": "selected",
+  "Dừng": "Stop",
+  "Gửi văn bản": "Send text",
+  "Chưa có văn bản": "No text yet",
+  "văn bản": "text",
+  "Chia sẻ": "Share",
+  "Từ máy tính": "From PC",
+  "Chia sẻ văn bản…": "Share text…",
+  "Tải file": "Download file",
+  "Chia sẻ tệp vừa tải…": "Share downloaded file…",
+  "Gửi đến máy tính": "Send to PC",
+  "Nhập hoặc dán văn bản": "Type or paste text",
+  "Dừng sau tệp này": "Stop after this file",
+  "Tổng tối đa 512 MiB mỗi phiên": "Up to 512 MiB per session",
+  "Chưa": "Not yet"
+}})[document.documentElement.lang];
+function wsT(value){
+  const key=value.trim();
+  return messages && Object.hasOwn(messages,key)
+    ? value.replace(key,()=>messages[key]) : value;
+}
+for(const el of document.querySelectorAll("section,button,p,a,textarea")){
+  for(const n of el.childNodes)if(n.nodeType===3)n.data=wsT(n.data);
+  if(el.hasAttribute("placeholder"))el.placeholder=wsT(el.placeholder);
+}
+
 const $=id=>document.getElementById(id),main=document.querySelector('main');
 let auth=location.hash.slice(1),filename='',failures=0;
 const retry=document.createElement('button');
-retry.textContent='Thử kết nối lại';
+retry.textContent=wsT('Thử kết nối lại');
 retry.hidden=true;
 $('status').after(retry);
 retry.onclick=()=>{retry.hidden=true;failures=0;sync()};
@@ -18,26 +164,26 @@ let pending=[],attempting=false,halt=false,receivedFile=null;
 $('file').onchange=()=>{
  pending=Array.from($('file').files);
  $('progress').hidden=true;
- $('upload').textContent='Gửi tệp đã chọn';
- $('selection').textContent=pending.length?pending.length+' tệp · '+(pending.reduce((n,f)=>n+f.size,0)/1048576).toFixed(2)+' MiB':'';
+ $('upload').textContent=wsT('Gửi tệp đã chọn');
+ $('selection').textContent=pending.length?pending.length+wsT(' tệp · ')+(pending.reduce((n,f)=>n+f.size,0)/1048576).toFixed(2)+' MiB':'';
 };
 $('batch').onclick=()=>{halt=true;$('batch').disabled=true};
 $('shareFile').onclick=async()=>{
  if(receivedFile)try{await navigator.share({files:[receivedFile]})}
- catch(e){if(e.name!=='AbortError')$('result').textContent='Không thể chia sẻ tệp.'}
+ catch(e){if(e.name!=='AbortError')$('result').textContent=wsT('Không thể chia sẻ tệp.')}
 };
 async function uploadBatch(){
  if(attempting)return;
  if(!pending.length)$('file').onchange();
- if(!pending.length)throw Error('Vui lòng chọn tệp.');
- if(pending.length>50||pending.reduce((n,f)=>n+f.size,0)>512*1048576)throw Error('Tối đa 50 tệp và 512 MiB mỗi phiên.');
+ if(!pending.length)throw Error(wsT('Vui lòng chọn tệp.'));
+ if(pending.length>50||pending.reduce((n,f)=>n+f.size,0)>512*1048576)throw Error(wsT('Tối đa 50 tệp và 512 MiB mỗi phiên.'));
  attempting=true;halt=false;
  const bar=$('progress');bar.max=pending.length;bar.value=0;bar.hidden=false;
  $('file').disabled=true;$('batch').disabled=false;$('batch').hidden=pending.length<2;
  try{
    while(pending.length&&!halt&&!main.hidden){
      const f=pending[0];
-     $('result').textContent='Đang gửi '+(bar.value+1)+'/'+bar.max+' · '+f.name;
+     $('result').textContent=wsT('Đang gửi ')+(bar.value+1)+'/'+bar.max+' · '+f.name;
      if(!uploadIds.has(f)){
        const bytes=crypto.getRandomValues(new Uint8Array(16));
        uploadIds.set(f,Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''));
@@ -45,12 +191,12 @@ async function uploadBatch(){
      await post('upload',f,{'X-Name':encodeURIComponent(f.name),'X-Upload-Id':uploadIds.get(f)});
      pending.shift();bar.value++;
    }
-   $('result').textContent='Đã gửi '+bar.value+'/'+bar.max+' tệp.';
+   $('result').textContent=wsT('Đã gửi ')+bar.value+'/'+bar.max+wsT(' tệp.');
  }finally{
    attempting=false;$('file').disabled=false;$('batch').hidden=true;
    if(!pending.length)$('file').value='';
-   $('selection').textContent=pending.length?'Còn '+pending.length+' tệp':'';
-   $('upload').textContent=pending.length?'Gửi tiếp':'Gửi tệp đã chọn';
+   $('selection').textContent=pending.length?wsT('Còn ')+pending.length+wsT(' tệp'):'';
+   $('upload').textContent=pending.length?wsT('Gửi tiếp'):wsT('Gửi tệp đã chọn');
  }
 }
 history.replaceState(null,'',location.pathname);
@@ -58,45 +204,45 @@ async function post(path,body='',headers={}){
  const timeout=path==='upload'||path==='get'?900000:12000;
  const signal=AbortSignal.timeout(timeout);
  const r=await fetch('/'+path,{method:'POST',body,signal,headers:{'X-Phone':auth,...headers},cache:'no-store'});
- if(!r.ok)throw Object.assign(Error(r.status===413?'Vượt giới hạn phiên.':'Không thực hiện được. Kiểm tra phiên trên máy tính.'),{status:r.status});
+ if(!r.ok)throw Object.assign(Error(r.status===413?wsT('Vượt giới hạn phiên.'):wsT('Không thực hiện được. Kiểm tra phiên trên máy tính.')),{status:r.status});
  return r
 }
 $('shareText').onclick=async()=>{
  try{await navigator.share({text:$('received').value})}
- catch(e){if(e.name!=='AbortError')$('result').textContent='Không thể mở bảng chia sẻ.'}
+ catch(e){if(e.name!=='AbortError')$('result').textContent=wsT('Không thể mở bảng chia sẻ.')}
 };
 async function sync(){
  try{
  const d=await (await post('state')).json();
  failures=0;
- if(d.approved){main.hidden=false;$('code').hidden=true;$('status').textContent='Đã kết nối · Phiên tối đa 15 phút';
+ if(d.approved){main.hidden=false;$('code').hidden=true;$('status').textContent=wsT('Đã kết nối · Phiên tối đa 15 phút');
  if($('received').value!==d.text)$('received').value=d.text;
  $('shareText').hidden=!d.text||!navigator.share;
  if(filename!==d.file){receivedFile=null;$('shareFile').hidden=true}
  fileBytes=d.fileBytes||0;
- filename=d.file;$('download').hidden=!filename;$('download').textContent='Tải '+filename}
+ filename=d.file;$('download').hidden=!filename;$('download').textContent=wsT('Tải ')+filename}
  setTimeout(sync,document.hidden?8000:2500)
  }catch(e){
    halt=true;receivedFile=null;main.hidden=true;$('shareFile').hidden=true;$('received').value='';
    if(!e.status||e.status>=500){
    if(++failures>3){
      retry.hidden=false;
-     $('status').textContent='Chưa kết nối được. Kiểm tra mạng và phiên trên PC.';
+     $('status').textContent=wsT('Chưa kết nối được. Kiểm tra mạng và phiên trên PC.');
      return;
    }
-     $('status').textContent='Mất kết nối · thử lại '+failures+'/3';
+     $('status').textContent=wsT('Mất kết nối · thử lại ')+failures+'/3';
      setTimeout(sync,1000*2**(failures-1));return
    }
    auth='';pending=[];filename='';$('text').value=$('file').value=$('code').textContent='';
-   $('status').textContent='Phiên không còn khả dụng. Hãy tạo phiên mới.'
+   $('status').textContent=wsT('Phiên không còn khả dụng. Hãy tạo phiên mới.')
  }
 }
 async function join(){
- try{const d=await (await post('join')).json();auth=d.key;$('code').textContent=d.code;$('status').textContent='Đối chiếu mã này rồi xác nhận trên máy tính.';sync()}
- catch{$('status').textContent='QR không hợp lệ hoặc đã dùng. Hãy tạo phiên mới.'}
+ try{const d=await (await post('join')).json();auth=d.key;$('code').textContent=d.code;$('status').textContent=wsT('Đối chiếu mã này rồi xác nhận trên máy tính.');sync()}
+ catch{$('status').textContent=wsT('QR không hợp lệ hoặc đã dùng. Hãy tạo phiên mới.')}
 }
 for(const id of ['send','upload','download'])$(id).onclick=async()=>{
- $(id).disabled=true;$('result').textContent='Đang chuyển…';
+ $(id).disabled=true;$('result').textContent=wsT('Đang chuyển…');
  try{
  if(id==='send')await post('text',$('text').value);
  if(id==='upload'){await uploadBatch();return}
@@ -104,22 +250,22 @@ for(const id of ['send','upload','download'])$(id).onclick=async()=>{
  const a=$('link'),name=filename;
  if(fileBytes>32*1048576 && window.showSaveFilePicker){
    const target=await showSaveFilePicker({suggestedName:name});
-   if(name!==filename||main.hidden)throw Error('Tệp đã thay đổi.');
+   if(name!==filename||main.hidden)throw Error(wsT('Tệp đã thay đổi.'));
    const response=await post('get');
    await response.body.pipeTo(await target.createWritable());
-   $('result').textContent='Đã lưu tệp.';
+   $('result').textContent=wsT('Đã lưu tệp.');
    return;
  }
- if(fileBytes>64*1048576&&!confirm('Trình duyệt cần giữ cả tệp trong bộ nhớ. Tiếp tục tải?'))return;
+ if(fileBytes>64*1048576&&!confirm(wsT('Trình duyệt cần giữ cả tệp trong bộ nhớ. Tiếp tục tải?')))return;
  const blob=await (await post('get')).blob();
- if(name!==filename||main.hidden)throw Error('Tệp đã thay đổi.');
+ if(name!==filename||main.hidden)throw Error(wsT('Tệp đã thay đổi.'));
  if(blob.size<=16*1048576&&navigator.canShare){
    const file=new File([blob],name,{type:blob.type});
    if(navigator.canShare({files:[file]})){receivedFile=file;$('shareFile').hidden=false}
  }
  a.download=name;a.href=URL.createObjectURL(blob);a.click();const u=a.href;setTimeout(()=>URL.revokeObjectURL(u),60000)}
- $('result').textContent='Đã chuyển xong.'
- }catch(e){$('result').textContent=e.message+(id==='upload'?' Kiểm tra tệp trên PC trước khi gửi tiếp.':'')}finally{$(id).disabled=false}
+ $('result').textContent=wsT('Đã chuyển xong.')
+ }catch(e){$('result').textContent=e.message+(id==='upload'?wsT(' Kiểm tra tệp trên PC trước khi gửi tiếp.'):'')}finally{$(id).disabled=false}
 }
 join()
 </script></html>

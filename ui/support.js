@@ -5,19 +5,19 @@ window.Support=(()=>{
     const set=new Set();
     for(const group of s.split(",")){
       const match=/^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(group);
-      if(!match)throw Error("Trường Cron không hợp lệ: "+group);
+      if(!match)throw Error(wsT("Trường Cron không hợp lệ: ")+group);
       const [,start,end,interval]=match,lo=start==="*"?min:+start,hi=end?+end:start==="*"||interval?max:lo,step=interval?+interval:1;
-      if(lo<min||hi>max||lo>hi||!step||start==="*"&&end)throw Error("Giá trị ngoài phạm vi: "+group);
+      if(lo<min||hi>max||lo>hi||!step||start==="*"&&end)throw Error(wsT("Giá trị ngoài phạm vi: ")+group);
       for(let i=lo;i<=hi;i+=step)set.add(i);
     }
     return [...set].sort((a,b)=>a-b);
   }
   function upcoming(expr,quartz,count,offset,now=Date.now()){
     const parts=expr.trim().toUpperCase().split(/\s+/);
-    if(quartz?![6,7].includes(parts.length):parts.length!==5)throw Error(quartz?"Quartz cần 6 hoặc 7 trường":"Cron cần 5 trường");
+    if(quartz?![6,7].includes(parts.length):parts.length!==5)throw Error(quartz?wsT("Quartz cần 6 hoặc 7 trường"):wsT("Cron cần 5 trường"));
     if(!quartz)parts.unshift("0");
     let [s,m,h,d,mo,w,y="*"]=parts;
-    if(quartz?((d==="?")===(w==="?")):parts.includes("?"))throw Error("Quartz cần dấu ? tại ngày hoặc thứ");
+    if(quartz?((d==="?")===(w==="?")):parts.includes("?"))throw Error(wsT("Quartz cần dấu ? tại ngày hoặc thứ"));
     const names=(v,list,base)=>v.replace(/[A-Z]{3}/g,key=>list.indexOf(key)<0?key:String(list.indexOf(key)+base));
     mo=names(mo,"JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" "),1);
     w=names(w,"SUN MON TUE WED THU FRI SAT".split(" "),quartz?1:0);
@@ -43,18 +43,18 @@ window.Support=(()=>{
   }
   function jwt(token){
     const parts=token.trim().replace(/^Bearer\s+/i,"").split(".");
-    if(parts.length!==3)throw Error("Cần JWT gồm 3 phần");
+    if(parts.length!==3)throw Error(wsT("Cần JWT gồm 3 phần"));
     return parts.slice(0,2).map(s=>{
-      if(!/^[a-zA-Z0-9_-]+$/.test(s))throw Error("Base64url không hợp lệ");
+      if(!/^[a-zA-Z0-9_-]+$/.test(s))throw Error(wsT("Base64url không hợp lệ"));
       const raw=new TextDecoder("utf8",{fatal:true}).decode(Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0)));
       const obj=JSON.parse(raw,(_,v,ctx)=>typeof v==="number"&&Number.isInteger(v)&&!Number.isSafeInteger(v)?ctx?.source||String(v):v);
-      if(!obj||typeof obj!=="object"||Array.isArray(obj))throw Error("JWT không hợp lệ");
+      if(!obj||typeof obj!=="object"||Array.isArray(obj))throw Error(wsT("JWT không hợp lệ"));
       return obj;
     });
   }
   function diff(a,b,normalize=s=>s){
     const x=a?a.split(/\r?\n/):[],y=b?b.split(/\r?\n/):[],n=x.length,m=y.length;
-    if(n*m>6000000||n+m>10000||a.length+b.length>2000000)throw Error("Nội dung quá lớn để so sánh trực tiếp.");
+    if(n*m>6000000||n+m>10000||a.length+b.length>2000000)throw Error(wsT("Nội dung quá lớn để so sánh trực tiếp."));
     const X=x.map(normalize),Y=y.map(normalize);
     const l=Array.from({length:n+1},()=>new Uint16Array(m+1));
     for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)l[i][j]=X[i]===Y[j]?1+l[i+1][j+1]:Math.max(l[i+1][j],l[i][j+1]);
@@ -111,22 +111,22 @@ window.Support=(()=>{
   }
   function jsonObject(text){
     const obj=JSON.parse(text,(_,v)=>{
-      if(typeof v==="number"&&(!Number.isFinite(v)||Number.isInteger(v)&&!Number.isSafeInteger(v)))throw Error("Số ngoài phạm vi an toàn");
+      if(typeof v==="number"&&(!Number.isFinite(v)||Number.isInteger(v)&&!Number.isSafeInteger(v)))throw Error(wsT("Số ngoài phạm vi an toàn"));
       return v;
     });
-    if(!obj||typeof obj!=="object"||Array.isArray(obj))throw Error("Cần một đối tượng JSON");
+    if(!obj||typeof obj!=="object"||Array.isArray(obj))throw Error(wsT("Cần một đối tượng JSON"));
     return obj;
   }
   async function hmac(alg,secret,usage){
     const bits=algorithms.get(alg);
-    if(!bits)throw Error("Thuật toán không hỗ trợ");
+    if(!bits)throw Error(wsT("Thuật toán không hỗ trợ"));
     const bytes=utf8.encode(secret);
-    if(bytes.length<bits/8)throw Error("Secret cần ít nhất "+bits/8+" byte UTF-8");
+    if(bytes.length<bits/8)throw Error(wsT("Secret cần ít nhất ")+bits/8+" byte UTF-8");
     return crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-"+bits},false,[usage]);
   }
   function checkHeader(header,alg){
     if(header.alg!==alg||header.crit!==undefined||header.b64!==undefined)
-      throw Error("Kiểm tra alg trong Header. Không hỗ trợ crit hoặc b64 tùy chỉnh.");
+      throw Error(wsT("Kiểm tra alg trong Header. Không hỗ trợ crit hoặc b64 tùy chỉnh."));
   }
   async function encode(header,payload,alg,secret){
     checkHeader(header,alg);
@@ -151,13 +151,13 @@ window.Support=(()=>{
       return act(async()=>{
         try{await fn()}catch(error){
           // Do not include raw JSON fragments from parser exceptions in a toast.
-          if(error instanceof SyntaxError)throw Error("JSON không hợp lệ. Kiểm tra Header và Payload.");
+          if(error instanceof SyntaxError)throw Error(wsT("JSON không hợp lệ. Kiểm tra Header và Payload."));
           throw error;
         }
       });
     }
     function invalidate(){
-      revision++;clearInterval(timer);state.textContent="Chưa xác minh chữ ký";
+      revision++;clearInterval(timer);state.textContent=wsT("Chưa xác minh chữ ký");
       el("time").textContent="";el("signature").textContent="";el("json").hidden=true;
     }
     function decode(message){
@@ -167,31 +167,31 @@ window.Support=(()=>{
       el("signature").textContent=input.value.trim().split(".")[2];
       const update=()=>{
         const remain=Math.floor(data.exp-Date.now()/1000);
-        el("time").textContent=(typeof data.exp!=="number"?"Không có exp":remain>0?"Còn "+remain+" giây":"Hết hạn")+"\n"+
-          ["iat","nbf","exp"].filter(k=>typeof data[k]==="number").map(k=>k+" · "+new Date(data[k]*1000).toLocaleString("vi-VN")).join("\n");
+        el("time").textContent=(typeof data.exp!=="number"?wsT("Không có exp"):remain>0?wsT("Còn ")+remain+wsT(" giây"):wsT("Hết hạn"))+"\n"+
+          ["iat","nbf","exp"].filter(k=>typeof data[k]==="number").map(k=>k+" · "+new Date(data[k]*1000).toLocaleString(wsT("vi-VN"))).join("\n");
       };
       update();timer=setInterval(update,1000);
       el("find").value="";
-      state.textContent=message||"Chưa xác minh chữ ký";
+      state.textContent=message||wsT("Chưa xác minh chữ ký");
     }
     el("find").oninput=()=>{
       const q=el("find").value.trim().toLowerCase(),out=el("json");
       out.hidden=!q;
       if(q)try{
         const hits=Object.entries(JSON.parse(el("payload").value)).filter(([k,v])=>(k+JSON.stringify(v)).toLowerCase().includes(q));
-        out.textContent=hits.length?JSON.stringify(Object.fromEntries(hits),null,2):"Không có claim phù hợp";
-      }catch{out.textContent="Payload chưa hợp lệ"}
+        out.textContent=hits.length?JSON.stringify(Object.fromEntries(hits),null,2):wsT("Không có claim phù hợp");
+      }catch{out.textContent=wsT("Payload chưa hợp lệ")}
     };
     input.oninput=()=>{
       invalidate();el("header").value=el("payload").value="";
     };
     for(const id of ["header","payload"])el(id).oninput=()=>{
-      invalidate();input.value="";state.textContent="Đã sửa · cần ký lại";
+      invalidate();input.value="";state.textContent=wsT("Đã sửa · cần ký lại");
     };
-    secret.oninput=()=>{revision++;state.textContent="Chưa xác minh chữ ký"};
+    secret.oninput=()=>{revision++;state.textContent=wsT("Chưa xác minh chữ ký")};
     alg.onchange=()=>{
-      revision++;state.textContent="Chưa xác minh chữ ký";
-      secret.placeholder="Tối thiểu "+algorithms.get(alg.value)/8+" byte";
+      revision++;state.textContent=wsT("Chưa xác minh chữ ký");
+      secret.placeholder=wsT("Tối thiểu ")+algorithms.get(alg.value)/8+" byte";
       if(!input.value)try{
         const obj=jsonObject(el("header").value);
         obj.alg=alg.value;el("header").value=JSON.stringify(obj,null,2);
@@ -201,16 +201,16 @@ window.Support=(()=>{
     el("read").onclick=jwtAction(()=>decode());
     el("write").onclick=jwtAction(async()=>{
       const id=++revision;
-      state.textContent="Chưa xác minh chữ ký";
+      state.textContent=wsT("Chưa xác minh chữ ký");
       const header=jsonObject(el("header").value),payload=jsonObject(el("payload").value);
       header.alg=alg.value;
       const token=await encode(header,payload,alg.value,secret.value);
-      if(id===revision){input.value=token;decode("Đã ký bằng "+alg.value)}
+      if(id===revision){input.value=token;decode(wsT("Đã ký bằng ")+alg.value)}
     });
     el("verify").onclick=jwtAction(async()=>{
       decode();
       const id=revision,valid=await verify(input.value,alg.value,secret.value);
-      if(id===revision)state.textContent=valid?"Chữ ký hợp lệ · "+alg.value:"Chữ ký không hợp lệ";
+      if(id===revision)state.textContent=valid?wsT("Chữ ký hợp lệ · ")+alg.value:wsT("Chữ ký không hợp lệ");
     });
     el("copy").onclick=act(()=>input.value&&CM.copy(input.value));
     el("clear").onclick=()=>{
@@ -226,7 +226,7 @@ window.Support=(()=>{
     }
     const parts=[minute,hour,day,month,week];
     if(quartz){parts.unshift(second);if(year)parts.push(year)}
-    if(parts.some(v=>!v||/\s/.test(v)))throw Error("Điền đủ các trường, dùng * cho mọi giá trị");
+    if(parts.some(v=>!v||/\s/.test(v)))throw Error(wsT("Điền đủ các trường, dùng * cho mọi giá trị"));
     return parts.join(" ");
   }
   function init({act,CM,toast}){
@@ -244,9 +244,10 @@ window.Support=(()=>{
       $("cron-interval").hidden=custom();
       $("cron-custom").hidden=$("cron-hint").hidden=!custom();
       for(const name of ["second","year"])$("cron-"+name).parentNode.hidden=!quartz();
-      $("cron-hint").textContent="Dùng * cho mọi giá trị, 1,3 cho danh sách, MON-FRI cho ngày làm việc. "+
-        (quartz()?"Quartz dùng ? ở ngày hoặc thứ. Tự điền ? nếu trường còn lại là *.":"Chủ nhật là 0 hoặc 7.");
+      $("cron-hint").textContent=wsT("Dùng * cho mọi giá trị, 1,3 cho danh sách, MON-FRI cho ngày làm việc. ")+
+        (quartz()?wsT("Quartz dùng ? ở ngày hoặc thứ. Tự điền ? nếu trường còn lại là *."):wsT("Chủ nhật là 0 hoặc 7."));
     }
+    window.addEventListener("workspace-language",builder);
     $("cron-mode").onchange=$("cron-type").onchange=builder;builder();
     $("cron-generate").onclick=act(()=>{
       if(!custom()&&(!$("cron-min").value||!$("cron-min").reportValidity()))return;
@@ -259,7 +260,7 @@ window.Support=(()=>{
       $("cron-out").textContent="";
       const times=upcoming(expr,quartz,+$("cron-count").value,+$("cron-zone").value);
       const every=/^(?:0 )?\*\/(\d+) \* \* \* [*?]$/.exec(expr.trim());
-      $("cron-out").textContent=(every?"Mỗi "+every[1]+" phút":(quartz?"Giây, phút, giờ, ngày, tháng, thứ, năm":"Phút, giờ, ngày, tháng, thứ")+" · "+expr)+"\n\n"+(times.join("\n")||"Không còn lần chạy");
+      $("cron-out").textContent=(every?wsT("Mỗi ")+every[1]+wsT(" phút"):(quartz?wsT("Giây, phút, giờ, ngày, tháng, thứ, năm"):wsT("Phút, giờ, ngày, tháng, thứ"))+" · "+expr)+"\n\n"+(times.join("\n")||wsT("Không còn lần chạy"));
     });
     $("cron-copy").onclick=act(()=>CM.copy($("cron-expr").value));
     initJwt({act,CM});

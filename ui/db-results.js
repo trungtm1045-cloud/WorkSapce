@@ -65,9 +65,9 @@
       if(!i)return;
       const grip=document.createElement("span");
       grip.className="column-grip";
-      grip.title="Kéo chỉnh độ rộng · Nhấp đúp để vừa nội dung · Dùng phím ← → khi có tiêu điểm";
+      grip.title=wsT("Kéo chỉnh độ rộng · Nhấp đúp để vừa nội dung · Dùng phím ← → khi có tiêu điểm");
       grip.tabIndex=0;grip.setAttribute("role","separator");grip.setAttribute("aria-orientation","vertical");
-      grip.setAttribute("aria-label","Độ rộng "+th.textContent);
+      grip.setAttribute("aria-label",wsT("Độ rộng ")+th.textContent);
       grip.onpointerdown=e=>{
         if(e.button!==0)return;
         e.preventDefault();
@@ -102,20 +102,20 @@
     const selected=new Set(),collator=new Intl.Collator(undefined,{numeric:true});
     let rows=original.slice(),visible=ids.slice(),anchor=-1,column=0,changed=false;
     table.tabIndex=0;
-    el("selected").title="Ctrl + bấm để chọn thêm · Shift + bấm để chọn khoảng · Ctrl+A chọn tất cả · Ctrl+C sao chép TSV";
+    el("selected").title=wsT("Ctrl + bấm để chọn thêm · Shift + bấm để chọn khoảng · Ctrl+A chọn tất cả · Ctrl+C sao chép TSV");
     function refresh(){
       for(const i of ids)lines[i].classList.toggle("row-selected",selected.has(i));
-      el("selected").textContent=(changed?"Bản tạm · ":"")+(selected.size?"Chọn "+selected.size+" / ":"")+visible.length+" dòng";
+      el("selected").textContent=(changed?wsT("Bản tạm · "):"")+(selected.size?wsT("Chọn ")+selected.size+" / ":"")+visible.length+wsT(" dòng");
     }
     function show(list,sortIndex=-1,dir=1){
-      columns.forEach((name,j)=>table.tHead.rows[0].cells[j+1].firstChild.nodeValue=(name||"(ẩn danh)")+(sortIndex===j?(dir>0?" ↑":" ↓"):""));
+      columns.forEach((name,j)=>table.tHead.rows[0].cells[j+1].firstChild.nodeValue=(name||wsT("(ẩn danh)"))+(sortIndex===j?(dir>0?" ↑":" ↓"):""));
       visible=list;
       const keep=new Set(list);
       for(const i of selected)if(!keep.has(i))selected.delete(i);
       if(!keep.has(anchor))anchor=-1;
       body.replaceChildren(...list.map(i=>lines[i]));
       refresh();
-      message("Hiển thị "+list.length+"/"+ids.length+" dòng · Chuột phải tiêu đề để đặt lại");
+      message(wsT("Hiển thị ")+list.length+"/"+ids.length+wsT(" dòng · Chuột phải tiêu đề để đặt lại"));
     }
     body.onclick=e=>{
       const cell=e.target.closest("td");if(!cell)return;
@@ -137,36 +137,36 @@
       const box=document.createElement("div");box.className="result-options";
       const scope=document.createElement("select"),format=document.createElement("select");
       const groups=[picked(),visible.map(i=>rows[i]),original];
-      ["Dòng đã chọn","Dòng đang hiển thị","Kết quả gốc đã tải"].forEach((name,i)=>{
+      [wsT("Dòng đã chọn"),wsT("Dòng đang hiển thị"),wsT("Kết quả gốc đã tải")].forEach((name,i)=>{
         const opt=new Option(name+" ("+groups[i].length+")",i);
         opt.disabled=!groups[i].length;scope.add(opt);
       });
       scope.selectedIndex=groups.findIndex(group=>group.length);
       for(const kind of ["tsv","csv","json","xml"])format.add(new Option(kind==="tsv"?"TSV · Excel":kind.toUpperCase(),kind));
-      box.append("Phạm vi",scope);
-      if(action!=="print")box.append("Định dạng",format);
+      box.append(wsT("Phạm vi"),scope);
+      if(action!=="print")box.append(wsT("Định dạng"),format);
       const label=document.createElement("label"),headers=document.createElement("input");
       headers.type="checkbox";headers.checked=true;
-      label.append(headers," Kèm tên cột");box.append(label);
+      label.append(headers,wsT(" Kèm tên cột"));box.append(label);
       const hideHashes=document.createElement("input");
       if(action==="phone"&&columns.some(k=>/hash/i.test(k))){
         hideHashes.type="checkbox";
         const option=document.createElement("label");
-        option.append(hideHashes," Che dữ liệu các cột hash");
+        option.append(hideHashes,wsT(" Che dữ liệu các cột hash"));
         box.append(option);
       }
-      box.append((cut?"Đã chạm giới hạn truy vấn. ":"")+"Chỉ gồm bộ kết quả hoặc trang đã tải. Không chạy lại truy vấn.");
-      const title={phone:"PhoneLink · Xem trước",copy:"Sao chép",export:"Xuất file",print:"In"}[action];
-      if(await ask(title,box,[["cancel","Hủy"],["ok",title,true]])!=="ok"||!table.isConnected)return;
+      box.append((cut?wsT("Đã chạm giới hạn truy vấn. "):"")+wsT("Chỉ gồm bộ kết quả hoặc trang đã tải. Không chạy lại truy vấn."));
+      const title={phone:wsT("PhoneLink · Xem trước"),copy:wsT("Sao chép"),export:wsT("Xuất file"),print:wsT("In")}[action];
+      if(await ask(title,box,[["cancel",wsT("Hủy")],["ok",title,true]])!=="ok"||!table.isConnected)return;
       const data=groups[scope.selectedIndex],kind=format.value;
       if(action==="print")return printRows(headers.checked?columns:null,data);
       if(action==="phone"){
         const safe=window.PhoneDev.table(columns,data,hideHashes.checked);
-        return window.devShare.send("Database · "+data.length+" dòng · "+kind.toUpperCase(),serialize(kind,columns,safe,headers.checked),false,true);
+        return window.devShare.send("Database · "+data.length+wsT(" dòng · ")+kind.toUpperCase(),serialize(kind,columns,safe,headers.checked),false,true);
       }
       const result=serialize(kind,columns,data,headers.checked);
       if(action==="export")return CM.save(kind,(["tsv","csv"].includes(kind)?"\uFEFF":"")+result);
-      await CM.copy(result);message("Đã sao chép "+data.length+" dòng");
+      await CM.copy(result);message(wsT("Đã sao chép ")+data.length+wsT(" dòng"));
     }
     for(const action of ["copy","export","print","phone"])el(action).onclick=()=>output(action).catch(CM.error);
     el("output").hidden=!rows.length;
@@ -181,8 +181,8 @@
     async function find(j){
       const box=document.createElement("div");box.className="result-options";
       const query=document.createElement("input"),replacement=document.createElement("input");
-      box.append("Tìm trong "+columns[j],query,"Thay bằng",replacement,"Chỉ thay trên các dòng đang hiển thị. Bản tạm mất khi chuyển tab. Không ghi vào database.");
-      const choice=await ask("Tìm và thay thế",box,[["cancel","Hủy"],["find","Tìm"],["replace","Thay tất cả",true]]);
+      box.append(wsT("Tìm trong ")+columns[j],query,wsT("Thay bằng"),replacement,wsT("Chỉ thay trên các dòng đang hiển thị. Bản tạm mất khi chuyển tab. Không ghi vào database."));
+      const choice=await ask(wsT("Tìm và thay thế"),box,[["cancel",wsT("Hủy")],["find",wsT("Tìm")],["replace",wsT("Thay tất cả"),true]]);
       const q=query.value;
       if(!q||!table.isConnected)return;
       const found=visible.filter(i=>rows[i][j]!=null&&text(rows[i][j]).includes(q));
@@ -193,10 +193,10 @@
         rows[i][j]=text(rows[i][j]).replaceAll(q,()=>replacement.value);
         lines[i].cells[j+1].textContent=rows[i][j];
       }
-      changed ||= !!found.length;refresh();message("Đã thay trên bản tạm · "+found.length+" dòng");
+      changed ||= !!found.length;refresh();message(wsT("Đã thay trên bản tạm · ")+found.length+wsT(" dòng"));
     }
     async function filter(j,initial=""){
-      const q=await input("Lọc "+columns[j]+" chứa",initial);
+      const q=await input(wsT("Lọc ")+columns[j]+wsT(" chứa"),initial);
       if(q!==undefined)show(ids.filter(i=>text(rows[i][j]).toLowerCase().includes(q.toLowerCase())));
     }
     function reset(){
@@ -208,7 +208,7 @@
     }
     CM.bind(table,e=>{
       const cell=e.target.closest("td,th");if(!cell)return;
-      const j=Math.max(0,cell.cellIndex-1),name=columns[j]||"Cột "+(j+1);
+      const j=Math.max(0,cell.cellIndex-1),name=columns[j]||wsT("Cột ")+(j+1);
       column=j;
       const i=cell.tagName==="TD"?Number(cell.parentNode.dataset.index):visible.find(n=>selected.has(n))??visible[0];
       const row=rows[i],value=row?.[j],raw=row?text(value):"";
@@ -224,19 +224,19 @@
       }]);
       return [name,[
         ...(actions&&row?actions(original[i],j):[]),
-        ...(server?[["database","Lọc / sắp xếp trên server…",()=>server(name,row?value:undefined)],null]:[]),
-        ["up",server?"Trang này · ASC":"Sắp xếp tăng · ASC",()=>sort(1)],["down",server?"Trang này · DESC":"Sắp xếp giảm · DESC",()=>sort(-1)],
-        ["search","Tìm và thay thế",()=>find(j),false,"Ctrl+F"],
-        ["search",server?"Lọc trong trang":"Lọc theo giá trị",()=>filter(j,raw),false,"Ctrl+F11"],null,
-        ["grid","Giá trị ô · "+raw.slice(0,32),operators("cell"),!row],
-        ["settings","Nhập giá trị",operators("custom")],["copy","Clipboard",operators("clipboard")],
-        ["restart","Bỏ lọc và sắp xếp",()=>show(ids.slice())],
-        ...(changed?[["restart","Khôi phục dữ liệu gốc",reset]]:[]),null,
-        ["copy","Sao chép ô",()=>CM.copy(raw),!row],
-        ["copy","Sao chép dòng",()=>CM.copy(serialize("tsv",columns,[row],false)),!row],
-        ["copy","Sao chép dòng kèm tên cột",()=>CM.copy(serialize("tsv",columns,[row])),!row],
-        ["logs","Xem JSON",()=>jsonView(value),!row],
-        ["phone","Gửi qua PhoneLink…",()=>output("phone")],["copy","Sao chép…",()=>output("copy")],["down","Xuất file…",()=>output("export")],["panel","In…",()=>output("print")]
+        ...(server?[["database",wsT("Lọc / sắp xếp trên server…"),()=>server(name,row?value:undefined)],null]:[]),
+        ["up",server?wsT("Trang này · ASC"):wsT("Sắp xếp tăng · ASC"),()=>sort(1)],["down",server?wsT("Trang này · DESC"):wsT("Sắp xếp giảm · DESC"),()=>sort(-1)],
+        ["search",wsT("Tìm và thay thế"),()=>find(j),false,"Ctrl+F"],
+        ["search",server?wsT("Lọc trong trang"):wsT("Lọc theo giá trị"),()=>filter(j,raw),false,"Ctrl+F11"],null,
+        ["grid",wsT("Giá trị ô · ")+raw.slice(0,32),operators("cell"),!row],
+        ["settings",wsT("Nhập giá trị"),operators("custom")],["copy",wsT("Clipboard"),operators("clipboard")],
+        ["restart",wsT("Bỏ lọc và sắp xếp"),()=>show(ids.slice())],
+        ...(changed?[["restart",wsT("Khôi phục dữ liệu gốc"),reset]]:[]),null,
+        ["copy",wsT("Sao chép ô"),()=>CM.copy(raw),!row],
+        ["copy",wsT("Sao chép dòng"),()=>CM.copy(serialize("tsv",columns,[row],false)),!row],
+        ["copy",wsT("Sao chép dòng kèm tên cột"),()=>CM.copy(serialize("tsv",columns,[row])),!row],
+        ["logs",wsT("Xem JSON"),()=>jsonView(value),!row],
+        ["phone",wsT("Gửi qua PhoneLink…"),()=>output("phone")],["copy",wsT("Sao chép…"),()=>output("copy")],["down",wsT("Xuất file…"),()=>output("export")],["panel",wsT("In…"),()=>output("print")]
       ]];
     });
     table.onkeydown=e=>{

@@ -1,3 +1,4 @@
+require("../ui/locales/vi.js");require("../ui/locales/en.js");require("../ui/i18n.js");
 "use strict";
 const assert=require("node:assert/strict"),test=require("node:test");
 global.window=global;

@@ -10,20 +10,19 @@
     if (el.textContent !== v) el.textContent = v;
   };
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const errorText = e => e instanceof Error ? e.message : String(e ?? "Không rõ nguyên nhân");
+  const errorText = e => e instanceof Error ? e.message : String(e ?? wsT("Không rõ nguyên nhân"));
   const finite = n => typeof n === "number" && Number.isFinite(n);
   const fmt = (v, digits = 1) => finite(v)
-    ? v.toLocaleString("vi-VN", { maximumFractionDigits: digits }) : "—";
+    ? v.toLocaleString(wsT("vi-VN"), { maximumFractionDigits: digits }) : "—";
   const unit = (n, suffix, digits) => finite(n) ? `${fmt(n, digits)}${suffix}` : "—";
   const uptime = s => !finite(s) ? "—" : [
     Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60
   ].map(v => String(v).padStart(2, "0")).join(":");
-  const timeFormat = new Intl.DateTimeFormat("vi-VN", {
+  const timeFormats = new Map(["vi-VN","en-US"].map(lang=>[lang,new Intl.DateTimeFormat(lang, {
     hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
-  });
-  const clock = ts => timeFormat.format(new Date(ts));
+  })]));
+  const clock = ts => timeFormats.get(wsT("vi-VN")).format(new Date(ts));
   const paths = {
-    hub:'<circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="12" cy="21" r="2"/><path d="m7 7 3 3m4 0 3-3m-5 8v4"/>',
     support:'<circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v2m0 2v2"/>',
     cron:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
     jwt:'<path d="m12 2 9 4v6q0 6-9 10Q3 18 3 12V6zM8 12l3 3 5-6"/>',
@@ -75,13 +74,17 @@
     ["mono","Mono Contrast","#000000","#292929","#ffffff"]
   ];
   const shells = ["PowerShell","CMD","Git Bash"];
-  const pages = { projects:["Projects","grid"], git:["Git","git"],
+  const pageSources = { projects:["Projects","grid"], git:["Git","git"],
     database:["Database","database"],
     api:["API Client","api"],
     phonelink:["PhoneLink","phone"],
-    aihub:["AI Hub","hub"],
     utilities:["Công cụ","toolbox"],support:["Hỗ trợ","support"],
-    doctor:["Doctor","doctor"], settings:["Settings","settings"] };
+    studio:["AI Studio","star"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
+  const pages={};
+  function translatePages(){
+    for(const [id,[name,icon]] of Object.entries(pageSources))pages[id]=[wsT(name),icon];
+  }
+  translatePages();
   const stacks = {
     dotnet:["C#","dotnet"], go:["Go","go"], rust:["Rs","cargo"],
     spring:["SB","java"],java:["J","java"],kotlin:["Kt","java"],flutter:["Fl","flutter"],laravel:["Lv","php"],
@@ -103,7 +106,7 @@
     const host=$("toasts"),box=document.createElement("div");
     box.className=bad?"toast error":"toast";
     box.innerHTML=`<div class="toast-text" tabindex="0"></div>
-      <button aria-label="Đóng thông báo" title="Đóng">${icon("x")}</button>`;
+      <button aria-label="${wsT("Đóng thông báo")}" title="${wsT("Đóng")}">${icon("x")}</button>`;
     const content=box.firstElementChild;
     content.textContent=String(message);
     const timer=setTimeout(()=>box.remove(),5000);
@@ -116,11 +119,11 @@
   }
   function readLocal(key, fallback) {
     try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
-    catch { toast(`Không đọc được ${key}; dùng mặc định cho phiên này.`, true); return fallback; }
+    catch { toast(`${wsT("Không đọc được")} ${key}${wsT("; dùng mặc định cho phiên này.")}`, true); return fallback; }
   }
   function writeLocal(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch { toast("Không ghi được lưu trữ cục bộ. Thay đổi chỉ có hiệu lực trong phiên này.", true); }
+    catch { toast(wsT("Không ghi được lưu trữ cục bộ. Thay đổi chỉ có hiệu lực trong phiên này."), true); }
   }
   const rawPrefs = readLocal(KEY_PREF, {}) || {};
   const prefs = {
@@ -161,7 +164,7 @@
     p?.ports?.find(port=>p.defaults?.tls.includes(port)) ?? p?.ports?.[0] ?? validPort(p?.override) ?? validPort(p?.port);
   function badge(p){
     const timer=p.st==="starting"?` <span data-start="${p.startTime}">(${elapsed(p.startTime)}s)</span>`:"";
-    return `<span class="badge ${p.st}"><i class="dot"></i>${labels[p.st]}${timer}</span>`;
+    return `<span class="badge ${p.st}"><i class="dot"></i>${wsT(labels[p.st])}${timer}</span>`;
   }
   const elapsed=start=>Math.max(0,Math.floor((Date.now()-start)/1000));
   let startTimer;
@@ -223,25 +226,25 @@
     await sleep(35);
     switch (cmd) {
       case "phone": return a.action==="ips"?[]:a.action==="scan"?{}:null;
-      case "app_info": return {version:"1.1.0 · preview",os:"Windows mẫu"};
+      case "app_info": return {version:"1.1.1 · preview",os:wsT("Windows mẫu")};
       case "pick_folder": return DEMO_ROOT;
       case "scan_root": return demoRows.map(x => ({...x}));
       case "doctor": return sampleTools.map(x => ({...x}));
       case "install_tool": {
         const t = sampleTools.find(x => x.id === a.id);
-        if (!t) throw Error("Toolchain không tồn tại.");
-        t.version = "Có sẵn trong phiên mẫu";
-        return "Mô phỏng hoàn tất. Không tải hoặc cài phần mềm.";
+        if (!t) throw Error(wsT("Toolchain không tồn tại."));
+        t.version = wsT("Có sẵn trong phiên mẫu");
+        return wsT("Mô phỏng hoàn tất. Không tải hoặc cài phần mềm.");
       }
       case "start_project": {
-        if (demoRuns.has(a.id)) throw Error("Project này đang chạy rồi");
+        if (demoRuns.has(a.id)) throw Error(wsT("Project này đang chạy rồi"));
         const r = {id:a.id,pid:++demoPid,startedAt:Date.now()};
         demoRuns.set(a.id,r);
         putLog({id:a.id,stream:"out",ts:Date.now(),line:`[preview] $ ${a.runCommand}`});
         return r;
       }
       case "stop_project": {
-        if (!demoRuns.has(a.id)) throw Error("Project chưa chạy.");
+        if (!demoRuns.has(a.id)) throw Error(wsT("Project chưa chạy."));
         demoRuns.delete(a.id); setTimeout(() => onExit({id:a.id,code:0}), 90); return;
       }
       case "project_metrics": return a.ids.map(id => {
@@ -253,29 +256,29 @@
       case "api_client":
         if(a.input.op==="load")return demoApi.get(a.input.key);
         if(a.input.op==="save"){demoApi.set(a.input.key,JSON.parse(a.input.body));return}
-        throw Error("Mở ứng dụng để gửi API.");
+        throw Error(wsT("Mở ứng dụng để gửi API."));
       case "git_status": {
         const v = demoRows.find(x => x.path === a.path);
         return {isRepo:!!v,branch:v?.gitBranch ?? null,dirty:v?.gitDirty ?? null,
-          ahead:0,behind:0,upstream:"origin/"+v?.gitBranch,repoRoot:v?.path,remoteUrl:"https://example.org/team/"+v?.name+".git",fetchedAt:Date.now()/1000-3600,lastCommit:"a18e7d2 Sửa kiểm tra tồn kho — Demo, 3 days ago"};
+          ahead:0,behind:0,upstream:"origin/"+v?.gitBranch,repoRoot:v?.path,remoteUrl:"https://example.org/team/"+v?.name+".git",fetchedAt:Date.now()/1000-3600,lastCommit:wsT("a18e7d2 Sửa kiểm tra tồn kho — Demo, 3 days ago")};
       }
       case "git_action":
         if(a.action==="branches")return "refs/heads/main\t*\t\nrefs/remotes/origin/dev\t \t";
         if(a.action==="history")return [
-          ["bc","a","HEAD -> main","Hợp nhất nhánh tính năng"],
-          ["d","c","feature/api","Thêm kiểm tra kết nối"],
-          ["d","b","origin/main","Cập nhật cấu hình"],
-          ["","d","tag: v0.1","Khởi tạo dự án"]
+          ["bc","a","HEAD -> main",wsT("Hợp nhất nhánh tính năng")],
+          ["d","c","feature/api",wsT("Thêm kiểm tra kết nối")],
+          ["d","b","origin/main",wsT("Cập nhật cấu hình")],
+          ["","d","tag: v0.1",wsT("Khởi tạo dự án")]
         ].map(([parents,id,refs,msg])=>[parents.split("").map(c=>c.repeat(40)).join(" "),id.repeat(40),"2026-12-14","Demo",refs,msg].join("\x1f")).join("\n");
         if(a.action==="changes")return " M app.js";
         if(["working","commit"].includes(a.action))return "-const port = 5000;\n+const port = 5100;";
         if(a.action==="staged")return "";
-        throw Error("Mở ứng dụng để thao tác Git.");
+        throw Error(wsT("Mở ứng dụng để thao tác Git."));
       case "git_pull": return "[preview] Already up to date.";
-      case "open_external": toast("Bản xem giao diện không mở ứng dụng ngoài."); return;
+      case "open_external": toast(wsT("Bản xem giao diện không mở ứng dụng ngoài.")); return;
       case "term_open": {
         const t = terms.get(a.id);
-        t.term.write(`WorkSpace preview · ${t.shell}\r\n${t.path}\r\nGõ help hoặc pwd. Không thực thi lệnh hệ thống.\r\n> `);
+        t.term.write(`WorkSpace preview · ${t.shell}\r\n${t.path}\r\n${wsT("Gõ help hoặc pwd. Không thực thi lệnh hệ thống.")}\r\n> `);
         return;
       }
       case "term_write": {
@@ -285,7 +288,7 @@
           if (c === "\r") {
             const cmd = t.input.trim().toLowerCase(); t.input = "";
             const out = cmd === "pwd" ? t.path : cmd === "help" ? "help · pwd · exit" :
-              cmd ? "Lệnh không có trong bản xem giao diện." : "";
+              cmd ? wsT("Lệnh không có trong bản xem giao diện.") : "";
             t.term.write("\r\n" + (out ? out + "\r\n" : ""));
             if (cmd === "exit") { terminalExit(t.id); break; }
             t.term.write("> ");
@@ -297,27 +300,27 @@
       }
       case "term_close": terminalExit(a.id); return;
       case "term_resize": return;
-      default: throw Error("Không có thao tác mẫu này.");
+      default: throw Error(wsT("Không có thao tác mẫu này."));
     }
   }
-  const verbs = {
-    build_project:"thực hiện lệnh build",cancel_build:"hủy build",
-    phone:"thực hiện thao tác PhoneLink",
-    api_client:"thực hiện thao tác API",
-    db_binding:"đọc cấu hình khi Run",db_action:"thực hiện thao tác database",
-    pick_folder:"chọn thư mục",scan_root:"quét thư mục",start_project:"chạy project",
-    stop_project:"dừng project",project_metrics:"đọc CPU/RAM",git_status:"đọc Git",
-    git_pull:"Pull",doctor:"kiểm tra toolchain",install_tool:"cài toolchain",
-    term_open:"mở terminal",term_write:"ghi terminal",term_resize:"đổi kích thước terminal",
-    term_close:"đóng terminal",open_external:"mở đích",app_info:"đọc thông tin app"
-  };
+  const verbs = () => ({
+    build_project:wsT("thực hiện lệnh build"),cancel_build:wsT("hủy build"),
+    phone:wsT("thực hiện thao tác PhoneLink"),
+    api_client:wsT("thực hiện thao tác API"),
+    db_binding:wsT("đọc cấu hình khi Run"),db_action:wsT("thực hiện thao tác database"),
+    pick_folder:wsT("chọn thư mục"),scan_root:wsT("quét thư mục"),start_project:wsT("chạy project"),
+    stop_project:wsT("dừng project"),project_metrics:wsT("đọc CPU/RAM"),git_status:wsT("đọc Git"),
+    git_pull:"Pull",doctor:wsT("kiểm tra toolchain"),install_tool:wsT("cài toolchain"),
+    term_open:wsT("mở terminal"),term_write:wsT("ghi terminal"),term_resize:wsT("đổi kích thước terminal"),
+    term_close:wsT("đóng terminal"),open_external:wsT("mở đích"),app_info:wsT("đọc thông tin app")
+  });
   async function call(cmd, args = {}) {
     try {
       if (demo) return await demoCall(cmd,args);
-      if (!connected) throw Error("Kết nối Tauri chưa sẵn sàng.");
+      if (!connected) throw Error(wsT("Kết nối Tauri chưa sẵn sàng."));
       return await tauri.core.invoke(cmd,args);
     } catch (err) {
-      throw Error(`Không thể ${verbs[cmd] || cmd}: ${errorText(err)}`);
+      throw Error(`${wsT("Không thể")} ${verbs()[cmd] || cmd}: ${wsError(errorText(err))}`);
     }
   }
   function act(fn) {
@@ -357,10 +360,10 @@
   }
   const CM=window.ContextMenu;
   CM.error=e=>toast(errorText(e),true);
-  const confirmMenu=async(title,details)=>await ask(title,details,[["cancel","Hủy"],["yes","Xác nhận",true]])==="yes";
+  const confirmMenu=async(title,details)=>await ask(title,details,[["cancel",wsT("Hủy")],["yes",wsT("Xác nhận"),true]])==="yes";
   async function menuName(title,old=""){
     const input=document.createElement("input");input.value=old;input.maxLength=160;
-    if(await ask(title,input,[["cancel","Hủy"],["ok","Lưu",true]],()=>setTimeout(()=>input.select(),0))==="ok")return input.value.trim();
+    if(await ask(title,input,[["cancel",wsT("Hủy")],["ok",wsT("Lưu"),true]],()=>setTimeout(()=>input.select(),0))==="ok")return input.value.trim();
   }
   const navKey="workspace-nav-v1";
   const navPrefs=readLocal(navKey,{})||{};
@@ -372,28 +375,28 @@
   CM.bind($("sidebar"),e=>{
     const key=e.target.closest("[data-page]")?.dataset.page,order=navOrder(),pos=order.indexOf(key);
     const move=delta=>{order.splice(pos,1);order.splice(pos+delta,0,key);navPrefs.order=order;saveNav();};
-    return [pages[key]?.[0]||"Điều hướng",[
-      ["panel",$("layout").classList.contains("folded")?"Mở rộng":"Thu gọn",()=>$("fold").click()],
-      ["grid","Hiện / ẩn mục",order.map(k=>[pages[k][1],(navHidden.has(k)?"Hiện ":"Ẩn ")+pages[k][0],()=>{
+    return [pages[key]?.[0]||wsT("Điều hướng"),[
+      ...(navPrefs.style==="top"?[]:[["panel",$("layout").classList.contains("folded")?wsT("Mở rộng"):wsT("Thu gọn"),()=>$("fold").click()]]),
+      ["grid",wsT("Hiện / ẩn mục"),order.map(k=>[pages[k][1],(navHidden.has(k)?wsT("Hiện "):wsT("Ẩn "))+pages[k][0],()=>{
         if(navHidden.has(k))navHidden.delete(k);
         else {navHidden.add(k);if(page===k)showPage("projects");}
         saveNav();
       },k==="projects"])],
-      ["plus","Di chuyển lên",()=>move(-1),pos<=0],
-      ["down","Di chuyển xuống",()=>move(1),pos<0||pos===order.length-1],
-      ["restart","Khôi phục menu",()=>{navPrefs.order=[];navHidden.clear();saveNav();}]
+      ["plus",wsT("Di chuyển lên"),()=>move(-1),pos<=0],
+      ["down",wsT("Di chuyển xuống"),()=>move(1),pos<0||pos===order.length-1],
+      ["restart",wsT("Khôi phục menu"),()=>{navPrefs.order=[];navHidden.clear();saveNav();}]
     ]];
   });
   function dbMenu(row){
     const live=dbLive.some(x=>x.profile.id===row.id);
     const use=key=>{if(!dbWorking){selectDb(row);$("db-"+key).click();}};
     return [row.name||row.database,[
-      ["database",live?"Mở dữ liệu":"Kết nối",()=>use(live?"browse":"connect"),dbWorking],
-      ["stop","Ngắt kết nối",()=>disconnectSource(row.id),!live||dbWorking],
-      ["doctor","Kiểm tra kết nối",()=>use("test"),dbWorking],
-      ["settings","Chỉnh sửa",()=>{selectDb(row);$("db-name").focus();},dbWorking||live],
-      ["copy","Nhân bản cấu hình",()=>{selectDb({...row,id:undefined,secret:false,name:row.name+" (copy)"});$("db-name").select();},dbWorking],
-      null,["trash","Xóa kết nối",()=>use("delete"),dbWorking||!dbSaved.some(x=>x.id===row.id)]
+      ["database",live?wsT("Mở dữ liệu"):wsT("Kết nối"),()=>use(live?"browse":"connect"),dbWorking],
+      ["stop",wsT("Ngắt kết nối"),()=>disconnectSource(row.id),!live||dbWorking],
+      ["doctor",wsT("Kiểm tra kết nối"),()=>use("test"),dbWorking],
+      ["settings",wsT("Chỉnh sửa"),()=>{selectDb(row);$("db-name").focus();},dbWorking||live],
+      ["copy",wsT("Nhân bản cấu hình"),()=>{selectDb({...row,id:undefined,secret:false,name:row.name+" (copy)"});$("db-name").select();},dbWorking],
+      null,["trash",wsT("Xóa kết nối"),()=>use("delete"),dbWorking||!dbSaved.some(x=>x.id===row.id)]
     ]];
   }
   function groupMenu(group){
@@ -402,40 +405,41 @@
       for(const p of list)p.group=name;
       saveProjects();groupOptions();$("group-filter").value=name?"g:"+name:"";paintTable();
     }
-    return [group||"Nhóm project",[
-      ["grid","Gán project vào nhóm",()=>{selected.clear();$("group-filter").value=group?"g:"+group:"";paintTable();return editGroup();}],
-      ["settings","Đổi tên nhóm",async()=>{const n=await menuName("Đổi tên nhóm",group);if(n&&n!==group){if(groupOptions().includes(n))throw Error("Tên nhóm đã tồn tại");rename(n);}},!group],
-      null,["play","Chạy nhóm",()=>launchBatch(list),!group||!list.some(p=>!busy(p))],
-      ["play","Chạy theo phụ thuộc",()=>smartRun(list),!group||batchBusy],
-      ["stop","Dừng nhóm",()=>stopMany(list),!group||!list.some(p=>busy(p))],
-      null,["trash","Xóa nhóm",async()=>{if(await confirmMenu("Xóa nhóm "+group+"?","Giữ lại toàn bộ project và mã nguồn."))rename("");},!group]
+    return [group||wsT("Nhóm project"),[
+      ["grid",wsT("Gán project vào nhóm"),()=>{selected.clear();$("group-filter").value=group?"g:"+group:"";paintTable();return editGroup();}],
+      ["settings",wsT("Đổi tên nhóm"),async()=>{const n=await menuName(wsT("Đổi tên nhóm"),group);if(n&&n!==group){if(groupOptions().includes(n))throw Error(wsT("Tên nhóm đã tồn tại"));rename(n);}},!group],
+      null,["play",wsT("Chạy nhóm"),()=>launchBatch(list),!group||!list.some(p=>!busy(p))],
+      ["play",wsT("Chạy theo phụ thuộc"),()=>smartRun(list),!group||batchBusy],
+      ["restart",wsT("Khởi động lại nhóm"),()=>restartGroup(list),!group||batchBusy||!list.length],
+      ["stop",wsT("Dừng nhóm"),()=>stopMany(list),!group||!list.some(p=>busy(p))],
+      null,["trash",wsT("Xóa nhóm"),async()=>{if(await confirmMenu(wsT("Xóa nhóm ")+group+"?",wsT("Giữ lại toàn bộ project và mã nguồn.")))rename("");},!group]
     ]];
   }
   for(const id of ["group-filter","manage-groups"])CM.bind($(id),()=>groupMenu($("group-filter").value.startsWith("g:")?$("group-filter").value.slice(2):""));
   CM.bind($("logbox"),e=>{
     const line=e.target.closest(".log-line"),rows=[...$("logbox").children].map(r=>r.innerText);
-    return ["Log · "+rows.length+" dòng",[
-      ["phone","Gửi dòng log qua PhoneLink",()=>dev.send("Log",line.innerText),!line],
-      ["phone","Gửi log đã lọc qua PhoneLink",()=>dev.send("Log",rows.join("\n")),!rows.length],
-      ["copy","Sao chép dòng",()=>CM.copy(line.innerText),!line],
-      ["copy","Sao chép tất cả dòng khớp",()=>$("copy-log").click(),!rows.length],
-      ["down","Xuất log đang hiển thị",()=>CM.save("log",rows.join("\n")),!rows.length],
-      null,["search","Tìm kiếm",()=>$("log-search").select()],
-      ["warn","Chỉ hiện lỗi",()=>{$("level").value="error";$("level").onchange();}],
-      ["restart","Bỏ bộ lọc",()=>{$("level").value="all";$("log-search").value="";$("log-search").oninput();$("level").onchange();}],
-      ["trash","Xóa log",()=>$("clear-log").click()]
+    return ["Log · "+rows.length+wsT(" dòng"),[
+      ["phone",wsT("Gửi dòng log qua PhoneLink"),()=>dev.send("Log",line.innerText),!line],
+      ["phone",wsT("Gửi log đã lọc qua PhoneLink"),()=>dev.send("Log",rows.join("\n")),!rows.length],
+      ["copy",wsT("Sao chép dòng"),()=>CM.copy(line.innerText),!line],
+      ["copy",wsT("Sao chép tất cả dòng khớp"),()=>$("copy-log").click(),!rows.length],
+      ["down",wsT("Xuất log đang hiển thị"),()=>CM.save("log",rows.join("\n")),!rows.length],
+      null,["search",wsT("Tìm kiếm"),()=>$("log-search").select()],
+      ["warn",wsT("Chỉ hiện lỗi"),()=>{$("level").value="error";$("level").onchange();}],
+      ["restart",wsT("Bỏ bộ lọc"),()=>{$("level").value="all";$("log-search").value="";$("log-search").oninput();$("level").onchange();}],
+      ["trash",wsT("Xóa log"),()=>$("clear-log").click()]
     ]];
   });
   CM.bind($("tools"),e=>{
     const id=e.target.closest(".tool")?.dataset.tool,t=tools.get(id);
     if(!t)return;
     return [t.label,[
-      ["down","Hướng dẫn cài",()=>toolHelp(t)],
-      ["restart","Kiểm tra lại",checkTools],
-      ["down","Cài đặt",()=>e.target.closest(".tool").querySelector("[data-install]").click(),!!t.version||!t.wingetId||installing.has(id)],
-      ["down","Cập nhật",async()=>{if(await confirmMenu("Cập nhật công cụ?","winget upgrade · "+t.wingetId))await install(id,true);},!t.version||!t.wingetId||installing.has(id)],
-      ["folder","Mở thư mục",()=>call("tool_folder",{id}),!t.version],
-      ["copy","Sao chép phiên bản",()=>CM.copy(t.version),!t.version]
+      ["down",wsT("Hướng dẫn cài"),()=>toolHelp(t)],
+      ["restart",wsT("Kiểm tra lại"),checkTools],
+      ["down",wsT("Cài đặt"),()=>e.target.closest(".tool").querySelector("[data-install]").click(),!!t.version||!t.wingetId||installing.has(id)],
+      ["down",wsT("Cập nhật"),async()=>{if(await confirmMenu(wsT("Cập nhật công cụ?"),"winget upgrade · "+t.wingetId))await install(id,true);},!t.version||!t.wingetId||installing.has(id)],
+      ["folder",wsT("Mở thư mục"),()=>call("tool_folder",{id}),!t.version],
+      ["copy",wsT("Sao chép phiên bản"),()=>CM.copy(t.version),!t.version]
     ]];
   });
   let splitId="";
@@ -445,36 +449,36 @@
     const clone=()=>openTerminal(p,t.shell);
     const others=[...terms.values()].filter(o=>o!==t);
     const close=async list=>{
-      if(!await confirmMenu("Đóng "+list.length+" terminal?","Lệnh đang chạy trong các tab sẽ bị ngắt."))return;
+      if(!await confirmMenu(wsT("Đóng ")+list.length+" terminal?",wsT("Lệnh đang chạy trong các tab sẽ bị ngắt.")))return;
       for(const o of list)await closeTerminal(o.id);
     };
     const tabs=[
-      ["settings","Đổi tên tab",async()=>{const n=await menuName("Tên terminal",t.name);if(n){t.name=n;paintTermTabs();}}],
-      ["copy","Nhân bản terminal",clone,!p],
-      ["restart","Khởi động lại",async()=>{if(await confirmMenu("Khởi động lại terminal?",t.name+" · Các lệnh đang chạy sẽ bị ngắt.")){await closeTerminal(t.id);if(!terms.has(t.id))await clone();}},!p],
-      null,["trash","Đóng tab",()=>close([t])],["trash","Đóng tab khác",()=>close(others),!others.length],
-      ["trash","Đóng tất cả terminal",()=>close([t,...others])]
+      ["settings",wsT("Đổi tên tab"),async()=>{const n=await menuName(wsT("Tên terminal"),t.name);if(n){t.name=n;paintTermTabs();}}],
+      ["copy",wsT("Nhân bản terminal"),clone,!p],
+      ["restart",wsT("Khởi động lại"),async()=>{if(await confirmMenu(wsT("Khởi động lại terminal?"),t.name+wsT(" · Các lệnh đang chạy sẽ bị ngắt."))){await closeTerminal(t.id);if(!terms.has(t.id))await clone();}},!p],
+      null,["trash",wsT("Đóng tab"),()=>close([t])],["trash",wsT("Đóng tab khác"),()=>close(others),!others.length],
+      ["trash",wsT("Đóng tất cả terminal"),()=>close([t,...others])]
     ];
     if(onTab)return [t.name,tabs];
     return [t.name,[
-      ["copy","Sao chép",()=>terminalClipboard(t,true),!t.term.hasSelection(),"Ctrl+C"],
-      ["logs","Dán",()=>terminalClipboard(t,false),t.exited||!t.ready,"Ctrl+V"],
-      ["grid","Chọn tất cả",()=>t.term.selectAll()],
-      ["restart","Xóa màn hình",()=>t.term.clear()],
-      null,["panel",splitId?"Bỏ chia đôi":"Chia đôi terminal",async()=>{
+      ["copy",wsT("Sao chép"),()=>terminalClipboard(t,true),!t.term.hasSelection(),"Ctrl+C"],
+      ["logs",wsT("Dán"),()=>terminalClipboard(t,false),t.exited||!t.ready,"Ctrl+V"],
+      ["grid",wsT("Chọn tất cả"),()=>t.term.selectAll()],
+      ["restart",wsT("Xóa màn hình"),()=>t.term.clear()],
+      null,["panel",splitId?wsT("Bỏ chia đôi"):wsT("Chia đôi terminal"),async()=>{
         if(splitId){splitId="";selectTerm(t.id);return;}
         await clone();if(terms.has(t.id)&&currentTerm!==t.id){splitId=t.id;selectTerm(currentTerm);}
-      },!p],["terminal","Quản lý tab",tabs],["trash","Dừng terminal",()=>close([t])]
+      },!p],["terminal",wsT("Quản lý tab"),tabs],["trash",wsT("Dừng terminal"),()=>close([t])]
     ]];
   }
   CM.bind($("term-tabs"),e=>termMenu(terms.get(e.target.closest(".term-tab")?.querySelector("[data-term]").dataset.term),true));
   function portMenu(p,port){
     const url=async()=>((await defaultsFor(p)).tls.includes(port)?"https":"http")+"://localhost:"+port;
     return ["Port "+port,[
-      ["link","Mở trình duyệt",()=>openPort(p,port,"")],
-      ["link","Mở Swagger",()=>openPort(p,port,"/swagger/index.html")],
-      ["copy","Sao chép URL",async()=>CM.copy(await url())],
-      ["settings","Đổi port",()=>{openInspectorTab(p.id,"process");$("run-port").focus();}],
+      ["link",wsT("Mở trình duyệt"),()=>openPort(p,port,"")],
+      ["link",wsT("Mở Swagger"),()=>openPort(p,port,"/swagger/index.html")],
+      ["copy",wsT("Sao chép URL"),async()=>CM.copy(await url())],
+      ["settings",wsT("Đổi port"),()=>{openInspectorTab(p.id,"process");$("run-port").focus();}],
       ["cpu","PID project · "+(p.met.pid||"—"),()=>CM.copy(p.met.pid),!p.met.pid]
     ]];
   }
@@ -483,7 +487,7 @@
     if(await confirmMenu(label+"?",p.name+" · HEAD "+(p.git?.branch||"")+"\n"+detail))await changeGit(p,action,value);
   }
   async function branchAt(p,ref){
-    const name=await menuName("Tạo nhánh từ "+ref);
+    const name=await menuName(wsT("Tạo nhánh từ ")+ref);
     if(name)await changeGit(p,"branch-at",ref+"\n"+name);
   }
   function refMenu(p,ref){
@@ -492,35 +496,35 @@
       ["git","Checkout",()=>confirmGit(p,kind==="tags"?"detach":kind==="heads"?"switch":"track",kind==="tags"?full:name,"Checkout",name),active||gitBusy],
       ["down","Fetch",()=>changeGit(p,"fetch"),gitBusy],
       ["down","Pull --ff-only",()=>confirmGit(p,"pull","","Pull",name),!active||gitBusy],
-      ["link","Push",()=>confirmGit(p,"push",name,"Push nhánh đang chọn",name+" → nhánh cùng tên trên remote"),!active||gitBusy],
-      null,["plus","Tạo nhánh từ đây",()=>branchAt(p,full),gitBusy],
-      ["git","Merge vào HEAD",()=>confirmGit(p,"merge",full,"Merge vào nhánh hiện tại"),active||gitBusy],
-      ["logs","So sánh với HEAD",()=>showDiff(p,"compare",full),active],
-      ["copy","Sao chép tên",()=>CM.copy(name)],
-      null,["trash","Xóa nhánh local",()=>confirmGit(p,"delete-branch",name,"Xóa nhánh local đã merge"),active||kind!=="heads"||gitBusy]
+      ["link","Push",()=>confirmGit(p,"push",name,wsT("Push nhánh đang chọn"),name+wsT(" → nhánh cùng tên trên remote")),!active||gitBusy],
+      null,["plus",wsT("Tạo nhánh từ đây"),()=>branchAt(p,full),gitBusy],
+      ["git",wsT("Merge vào HEAD"),()=>confirmGit(p,"merge",full,wsT("Merge vào nhánh hiện tại")),active||gitBusy],
+      ["logs",wsT("So sánh với HEAD"),()=>showDiff(p,"compare",full),active],
+      ["copy",wsT("Sao chép tên"),()=>CM.copy(name)],
+      null,["trash",wsT("Xóa nhánh local"),()=>confirmGit(p,"delete-branch",name,wsT("Xóa nhánh local đã merge")),active||kind!=="heads"||gitBusy]
     ]];
   }
   function commitMenu(p,hash,button,isMerge){
     return [hash.slice(0,12),[
-      ["copy","Sao chép mã commit",()=>CM.copy(hash)],
-      ["copy","Sao chép nội dung",async()=>CM.copy((await gitCall(p,"message",hash)).trimEnd())],
-      ["logs","Xem thay đổi",()=>showDiff(p,"commit",hash,button)],
-      ["grid","So sánh với HEAD",()=>showDiff(p,"compare",hash)],
-      null,["plus","Tạo nhánh từ đây",()=>branchAt(p,hash),gitBusy],
-      ["git","Checkout (detached HEAD)",()=>confirmGit(p,"detach",hash,"Chuyển sang detached HEAD"),gitBusy],
-      ["down","Cherry-pick",()=>confirmGit(p,"cherry-pick",hash,"Cherry-pick vào HEAD"),isMerge||gitBusy],
-      ["restart","Revert",()=>confirmGit(p,"revert",hash,"Tạo commit đảo ngược"),isMerge||gitBusy,"",true]
+      ["copy",wsT("Sao chép mã commit"),()=>CM.copy(hash)],
+      ["copy",wsT("Sao chép nội dung"),async()=>CM.copy((await gitCall(p,"message",hash)).trimEnd())],
+      ["logs",wsT("Xem thay đổi"),()=>showDiff(p,"commit",hash,button)],
+      ["grid",wsT("So sánh với HEAD"),()=>showDiff(p,"compare",hash)],
+      null,["plus",wsT("Tạo nhánh từ đây"),()=>branchAt(p,hash),gitBusy],
+      ["git","Checkout (detached HEAD)",()=>confirmGit(p,"detach",hash,wsT("Chuyển sang detached HEAD")),gitBusy],
+      ["down","Cherry-pick",()=>confirmGit(p,"cherry-pick",hash,wsT("Cherry-pick vào HEAD")),isMerge||gitBusy],
+      ["restart","Revert",()=>confirmGit(p,"revert",hash,wsT("Tạo commit đảo ngược")),isMerge||gitBusy,"",true]
     ]];
   }
   function fileMenu(p,file,status){
     const busy=gitBusy||demo;
     return [file,[
-      ["logs","Xem diff",()=>showDiff(p,"file-diff",file)],
-      ["folder","Mở bằng Notepad",()=>gitCall(p,"open-file",file),status.includes("D")],
-      ["copy","Sao chép đường dẫn",()=>CM.copy(file)],
+      ["logs",wsT("Xem diff"),()=>showDiff(p,"file-diff",file)],
+      ["folder",wsT("Mở bằng Notepad"),()=>gitCall(p,"open-file",file),status.includes("D")],
+      ["copy",wsT("Sao chép đường dẫn"),()=>CM.copy(file)],
       null,["plus","Stage",()=>changeGit(p,"stage",file),busy||status[1]===" "],
       ["restart","Unstage",()=>changeGit(p,"unstage",file),busy||" ?".includes(status[0])],
-      ["trash","Bỏ thay đổi chưa stage",()=>confirmGit(p,"discard",file,"Bỏ thay đổi chưa stage",file+"\nKhông thể hoàn tác nội dung bị mất."),busy||![" M"," D","MM","MD","AM","AD"].includes(status)]
+      ["trash",wsT("Bỏ thay đổi chưa stage"),()=>confirmGit(p,"discard",file,wsT("Bỏ thay đổi chưa stage"),file+wsT("\nKhông thể hoàn tác nội dung bị mất.")),busy||![" M"," D","MM","MD","AM","AD"].includes(status)]
     ]];
   }
   function fileRows(p,entries,action){
@@ -529,12 +533,20 @@
       const file=entry.slice(3),status=entry.slice(0,2);
       if(action==="staged"&&" ?".includes(status[0]))continue;
       const b=document.createElement("button");b.className="git-file";b.textContent=status+"  "+file;
-      b.title="Nhấp để xem diff · Chuột phải để thao tác";
+      b.title=wsT("Nhấp để xem diff · Chuột phải để thao tác");
       b.onclick=()=>showDiff(p,"file-diff",file);
       CM.bind(b,()=>fileMenu(p,file,status));list.append(b);
     }
     $("git-diff").prepend(list);
   }
+  const navStyle=$("nav-style");
+  navStyle.value=["rail","top"].includes(navPrefs.style)?navPrefs.style:"classic";
+  navStyle.addEventListener("change",()=>{
+    navPrefs.style=navStyle.value;
+    if(navStyle.value==="rail")navPrefs.railFolded=false;
+    if(navStyle.value==="classic"){prefs.folded=false;savePrefs();}
+    saveNav();
+  });
   function paintNav() {
     const missingCount = Array.from(tools.values()).filter(t => !t.version).length;
     $("nav").innerHTML = navOrder().filter(k=>!navHidden.has(k)).map(k => {
@@ -543,22 +555,60 @@
         k === "doctor" && toolsKnown ? missingCount : null;
       return `<button class="nav-button ${page===k?"active":""}" data-page="${k}" title="${label}"
         aria-label="${label}" ${page===k?'aria-current="page"':""}>${icon(ic)}
-        <span class="nav-label">${label}</span>${n===null?"":`<span class="nav-number">${n}</span>`}</button>`;
+        <span class="nav-label">${label}</span><span class="nav-short" aria-hidden="true">${({database:"DB",api:"API",phonelink:"PhoneLink"})[k]||label}</span>${n===null?"":`<span class="nav-number">${n}</span>`}</button>`;
     }).join("");
     paintSidebar();
-    text("crumb", pages[page][0]); text("sample-label",`Lấy mẫu: ${prefs.rate} s`);
+    text("crumb", pages[page][0]); text("sample-label",`${wsT("Lấy mẫu:")} ${prefs.rate} s`);
   }
   const narrowSidebar=matchMedia("(max-width:1100px)");
+  const header=document.querySelector("main>.topbar"),main=header.parentElement;
+  const metricsMenu=$("metrics-menu"),metricsToggle=$("metrics-toggle");
+  let pinnedMetrics=false;
+  function showMetrics(open,pinned=false){
+    pinnedMetrics=pinned;
+    metricsToggle.setAttribute("aria-expanded",String(open));
+  }
+  metricsMenu.addEventListener("pointerenter",e=>{
+    if(navStyle.value==="top"&&e.pointerType==="mouse"&&!pinnedMetrics)showMetrics(true);
+  });
+  metricsMenu.addEventListener("pointerleave",()=>{if(!pinnedMetrics&&!metricsMenu.matches(":focus-within"))showMetrics(false)});
+  metricsToggle.onclick=()=>showMetrics(!pinnedMetrics,!pinnedMetrics);
+  document.addEventListener("pointerdown",e=>{if(!metricsMenu.contains(e.target))showMetrics(false)});
+  metricsMenu.addEventListener("focusout",e=>{if(!metricsMenu.contains(e.relatedTarget))showMetrics(false)});
+  metricsMenu.addEventListener("keydown",e=>{if(e.key==="Escape"){metricsToggle.focus();showMetrics(false)}});
+  $("attention").addEventListener("click",()=>showMetrics(false));
   function paintSidebar(){
-    const folded=prefs.folded??narrowSidebar.matches;
+    const style=navStyle.value;
+    if($("layout").dataset.nav!==style){
+      showMetrics(false);
+      $("layout").dataset.nav=style;
+      if(style==="top")main.before(header);
+      else if(header.parentElement!==main)main.prepend(header);
+    }
+    const folded=style==="rail"?!!navPrefs.railFolded:style==="classic"&&(prefs.folded??narrowSidebar.matches);
+    fitTopMenu();
     const button=$("fold");
     $("layout").classList.toggle("folded",folded);
     button.setAttribute("aria-expanded",String(!folded));
-    button.title=folded?"Mở rộng sidebar":"Thu gọn sidebar";
+    button.title=folded?wsT("Mở rộng sidebar"):wsT("Thu gọn sidebar");
     button.setAttribute("aria-label",button.title);
   }
+  function fitTopMenu(){
+    const nav=$("nav");
+    nav.classList.remove("icons-only");
+    if(navStyle.value==="top" && nav.clientWidth && nav.scrollWidth>nav.clientWidth){
+      nav.classList.add("icons-only");
+    }
+  }
+  new ResizeObserver(fitTopMenu).observe($("nav"));
+  document.fonts.ready.then(fitTopMenu);
   narrowSidebar.addEventListener("change",paintSidebar);
   click("fold",()=>{
+    if(navStyle.value==="rail"){
+      navPrefs.railFolded=!navPrefs.railFolded;
+      saveNav();
+      return;
+    }
     prefs.folded=!$("layout").classList.contains("folded");
     paintSidebar();
     savePrefs();
@@ -571,14 +621,13 @@
     assign:(p,port)=>{p.override=port;saveProjects();paintTable();paintInspector(false);},
     inspect:p=>{selectProject(p.id);showPage("projects");}
   });
-  click("inspect-ai",()=>showPage("aihub",inspectId));
   click("inspect-api",()=>showPage("api",inspectId));
   const phoneLink=window.setupPhoneLink({call,act,toast,confirmMenu,open:()=>showPage("phonelink"),active:()=>page==="phonelink"&&!hiddenToTray});
   const support=Support.init({act,CM,toast});
-  const hub=AIHub.init({call,act,ask,toast,projects,esc,demo});
   click("inspect-jwt",()=>{
     showPage("support");support.select("jwt");$("jwt-input").value=$("api-token").value;$("jwt-read").click();
   });
+  const studioChat=window.setupStudioChat({call,demo,act,projects});
   function showPage(next,projectId) {
     if(page==="support"&&next!=="support")$("jwt-clear").click();
     if (!pages[next]) return;
@@ -591,10 +640,14 @@
     if (next === "database") openDatabase();
     phoneLink.navigate();
     if (next === "api") act(api.show)(projectId,inspectId);
-    if (next === "aihub") act(hub.show)(projectId);
     if (next === "utilities") utilities.show();
+    studioChat.navigate(next==="studio");
     if (next === "doctor") { paintDoctor(); if (!toolsKnown) act(checkTools)(); }
-    if (next === "settings") { $("default-root").value = prefs.root; paintSettings(); }
+    if (next === "settings") {
+      $("default-root").value = prefs.root;
+      paintSettings();
+      if(!demo&&!$("startup-setting").hidden)void syncStartup(null);
+    }
   }
   $("nav").onclick = e => { const b = e.target.closest("[data-page]"); if (b) showPage(b.dataset.page); };
   let dbRevision=0,dbCurrent={},dbSaved=[],dbLive=[],dbFound=[],dbWorking=false;
@@ -616,7 +669,7 @@
     $("db-pg-all").hidden=!pg;
     $("db-catalog-field").classList.toggle("pg",pg);
     $("db-database").required=!pg;
-    $("db-database").placeholder=pg&&$("db-show-all").checked?"DB ban đầu · mặc định postgres":"";
+    $("db-database").placeholder=pg&&$("db-show-all").checked?wsT("DB ban đầu · mặc định postgres"):"";
     $("db-ssl").parentElement.hidden=pg;
     $("db-ssl").options[4].hidden=!redis&&!pg;
     const windows=sql&&$("db-auth").value==="windows";
@@ -624,19 +677,19 @@
     $("db-user").required=!redis&&!windows&&!mongo;
     for(const k of ["user","password"])$("db-"+k).parentElement.hidden=windows;
     $("db-port").disabled=sql&&$("db-host").value.includes("\\");
-    $("db-port").title=$("db-port").disabled?"Instance tự xác định cổng":"";
-    text("db-catalog",engine==="oracle"?"Service Name":redis?"Số DB (0, 1, 2…)":"Database");
-    $("db-user").placeholder=redis?"Tùy chọn · ACL username":"Tài khoản database";
+    $("db-port").title=$("db-port").disabled?wsT("Instance tự xác định cổng"):"";
+    text("db-catalog",engine==="oracle"?wsT("Service Name"):redis?wsT("Số DB (0, 1, 2…)"):wsT("Database"));
+    $("db-user").placeholder=redis?wsT("Tùy chọn · ACL username"):wsT("Tài khoản database");
     $("db-mode").options[1].textContent=redis?"Redis URL":"URL / JDBC";
     $("db-ssl").options[0].hidden=sql||redis||extra;
     $("db-ssl").options[2].hidden=!sql;
     $("db-hosts").replaceChildren(...(sql?["localhost",".\\SQLEXPRESS","(localdb)\\MSSQLLocalDB","127.0.0.1"]:["127.0.0.1","localhost"]).map(s=>new Option(s,s)));
-    text("db-hint",sql?"Nhập localhost hoặc tên instance như .\\SQLEXPRESS. Instance tự chọn cổng. Máy chủ từ xa cần xác minh TLS.":redis?"Dùng rediss:// cho TLS. Nếu cổng thường trên IP nội bộ, chọn Không TLS · Redis IP nội bộ. Chỉ dùng trên mạng tin cậy vì mật khẩu và dữ liệu không được mã hóa khi truyền.":"Máy chủ từ xa yêu cầu TLS. Windows mã hóa thông tin khi bạn bấm Lưu.");
-    if(extra)text("db-hint","Mặc định xác minh TLS. Chỉ tắt TLS với localhost."+(mongo?" Dùng auth source admin nếu tài khoản được tạo trên admin.":""));
+    text("db-hint",sql?wsT("Nhập localhost hoặc tên instance như .\\SQLEXPRESS. Instance tự chọn cổng. Máy chủ từ xa cần xác minh TLS."):redis?wsT("Dùng rediss:// cho TLS. Nếu cổng thường trên IP nội bộ, chọn Không TLS · Redis IP nội bộ. Chỉ dùng trên mạng tin cậy vì mật khẩu và dữ liệu không được mã hóa khi truyền."):wsT("Máy chủ từ xa yêu cầu TLS. Windows mã hóa thông tin khi bạn bấm Lưu."));
+    if(extra)text("db-hint",wsT("Mặc định xác minh TLS. Chỉ tắt TLS với localhost.")+(mongo?wsT(" Dùng auth source admin nếu tài khoản được tạo trên admin."):""));
     $("db-oci").hidden=engine!=="oracle";
-    if(pg)text("db-hint",$("db-show-all").checked?"Mở cây database và schema. Có thể nhập một database được cấp quyền để kết nối ban đầu.":"Nhập đúng tên database mà tài khoản được cấp quyền truy cập.");
-    if(engine==="oracle")text("db-hint","Cần Oracle Instant Client Basic x64 trong PATH. Dùng Service Name, cổng TCP 1521 trên máy hoặc TCPS có chứng chỉ. SQL tự commit.");
-    if(mongo)$("db-user").placeholder="Tùy chọn nếu không xác thực";
+    if(pg)text("db-hint",$("db-show-all").checked?wsT("Mở cây database và schema. Có thể nhập một database được cấp quyền để kết nối ban đầu."):wsT("Nhập đúng tên database mà tài khoản được cấp quyền truy cập."));
+    if(engine==="oracle")text("db-hint",wsT("Cần Oracle Instant Client Basic x64 trong PATH. Dùng Service Name, cổng TCP 1521 trên máy hoặc TCPS có chứng chỉ. SQL tự commit."));
+    if(mongo)$("db-user").placeholder=wsT("Tùy chọn nếu không xác thực");
     $("db-apply").hidden=engine!=="postgres";
   }
   const dbProject=()=>projects.get($("db-project").value);
@@ -655,7 +708,7 @@
   async function disconnectSource(id){
     const row=dbLive.find(x=>x.profile.id===id)?.profile;
     if(!row||dbWorking)return;
-    if(!await confirmMenu("Ngắt kết nối?",row.name+(row.showAll?" · Đóng tất cả database trong kết nối này.":" · Đóng phiên đang mở.")))return;
+    if(!await confirmMenu(wsT("Ngắt kết nối?"),row.name+(row.showAll?wsT(" · Đóng tất cả database trong kết nối này."):wsT(" · Đóng phiên đang mở."))))return;
     selectDb(row);
     $("db-disconnect").click();
   }
@@ -663,9 +716,9 @@
     const filter=$("db-search").value.trim().toLowerCase();
     $("db-tree").replaceChildren();
     for(const [label,rows,hint] of [
-      ["Đang kết nối",dbLive.map(x=>x.profile).filter(p=>!p.parentId),"Chưa mở phiên nào"],
-      ["Đã lưu",dbSaved.filter(p=>!dbLive.some(x=>x.profile.id===p.id)),"Bấm Lưu để đăng nhập nhanh"],
-      ["Từ backend",dbFound,"Chọn project và quét cấu hình"]
+      [wsT("Đang kết nối"),dbLive.map(x=>x.profile).filter(p=>!p.parentId),wsT("Chưa mở phiên nào")],
+      [wsT("Đã lưu"),dbSaved.filter(p=>!dbLive.some(x=>x.profile.id===p.id)),wsT("Bấm Lưu để đăng nhập nhanh")],
+      [wsT("Từ backend"),dbFound,wsT("Chọn project và quét cấu hình")]
     ]){
       const heading=document.createElement("h3");
       heading.textContent=label+" · "+rows.length;$("db-tree").append(heading);
@@ -689,10 +742,10 @@
           b.textContent=label;b.onclick=()=>{if(!dbWorking)action()};line.append(b);
         }
         if(button.classList.contains("db-online")){
-          quick("Mở","Mở dữ liệu",act(()=>explorer.open(row.id)));
-          quick("⏻","Ngắt kết nối",()=>disconnectSource(row.id));
+          quick(wsT("Mở"),wsT("Mở dữ liệu"),act(()=>explorer.open(row.id)));
+          quick("⏻",wsT("Ngắt kết nối"),()=>disconnectSource(row.id));
         }else if(row.id&&dbSaved.some(p=>p.id===row.id)){
-          quick("Kết nối","Kết nối",()=>{selectDb(row);$("db-connect").click()});
+          quick(wsT("Kết nối"),wsT("Kết nối"),()=>{selectDb(row);$("db-connect").click()});
         }
         $("db-tree").append(line);
       }
@@ -711,13 +764,13 @@
     $("db-source").value=row.authSource||"";
     $("db-show-all").checked=!!row.showAll;
     $("db-password").value=$("db-raw").value="";
-    $("db-password").placeholder=row.pgPass!=null?"PgPass · nhập mật khẩu để thay thế":row.secret?"Đã có mật khẩu · nhập để đổi":redis?"Tùy chọn":"Mật khẩu";
+    $("db-password").placeholder=row.pgPass!=null?wsT("PgPass · nhập mật khẩu để thay thế"):row.secret?wsT("Đã có mật khẩu · nhập để đổi"):redis?wsT("Tùy chọn"):wsT("Mật khẩu");
     $("db-local").hidden=engine!=="postgres"||!!live||!["localhost","127.0.0.1"].includes(row.host)||row.port===5432;
     $("db-ssl").value=(redis||engine==="postgres")&&row.ssl==="private-plain"?"private-plain":["verify-full","require"].includes(row.ssl)?"verify-full":row.ssl==="disable"?"disable":sql?"trust":redis||(!row.host&&engine==="oracle")?"disable":engine==="postgres"?"prefer":"verify-full";
     $("db-mode").value="fields";$("db-import").hidden=true;
     dbOptions();
-    text("db-title",row.name||"Kết nối mới");
-    text("db-status",live?"● Đã kết nối":"Chưa kết nối");
+    text("db-title",row.name||wsT("Kết nối mới"));
+    text("db-status",live?wsT("● Đã kết nối"):wsT("Chưa kết nối"));
     $("db-status").classList.toggle("good",!!live);
     $("db-disconnect").hidden=!live;
     $("db-delete").hidden=!dbSaved.some(x=>x.id===row.id);
@@ -725,7 +778,7 @@
     $("db-connect").hidden=!!live;
     $("db-connect").disabled=!!live;
     $("db-save").disabled=!!live&&dbSaved.some(x=>x.id===row.id);
-    dbMessage(live?live.info:"Kiểm tra thông tin trước khi kết nối.",live?"good":"");
+    dbMessage(live?live.info:wsT("Kiểm tra thông tin trước khi kết nối."),live?"good":"");
     renderSources();
   }
   async function refreshSources(){
@@ -735,12 +788,12 @@
   async function bindingNote(){
     const p=dbProject();
     const bound=p&&!demo&&await call("db_binding",{path:p.path,clear:false});
-    text("db-run-note",!p?"Chọn project để dùng DATABASE_URL khi Run.":p.name+(bound?" · Đã đặt DATABASE_URL tạm":" · Dùng cấu hình gốc"));
+    text("db-run-note",!p?wsT("Chọn project để dùng DATABASE_URL khi Run."):p.name+(bound?wsT(" · Đã đặt DATABASE_URL tạm"):wsT(" · Dùng cấu hình gốc")));
     $("db-clear").hidden=!bound;
   }
   async function databaseTask(fn){
     if(dbWorking)return;
-    if(demo){dbMessage("Mở WorkSpace.exe để kết nối.");return;}
+    if(demo){dbMessage(wsT("Mở WorkSpace.exe để kết nối."));return;}
     dbWorking=true;const rev=dbRevision;
     $("page-database").inert=true;
     try{await fn();}
@@ -779,19 +832,19 @@
     const database=$("db-database").value,user=$("db-user").value;
     selectDb({host:"127.0.0.1",port:5432,user,database,name:database+" · Local 5432"});
     $("db-password").focus();
-    dbMessage("Nhập tài khoản và mật khẩu của PostgreSQL trên máy này. File .env giữ nguyên.","amber");
+    dbMessage(wsT("Nhập tài khoản và mật khẩu của PostgreSQL trên máy này. File .env giữ nguyên."),"amber");
   });
   for(const key of ["host","port","user"]){
     $("db-"+key).addEventListener("input",()=>{
       if(!dbCurrent.secret)return;
-      $("db-password").placeholder="Nhập mật khẩu cho tài khoản mới";
-      dbMessage("Đã thay đổi đích đăng nhập. Nhập mật khẩu cho máy chủ và tài khoản vừa chọn.","amber");
+      $("db-password").placeholder=wsT("Nhập mật khẩu cho tài khoản mới");
+      dbMessage(wsT("Đã thay đổi đích đăng nhập. Nhập mật khẩu cho máy chủ và tài khoản vừa chọn."),"amber");
     });
   }
   const scanBackend=()=>databaseTask(async()=>{
     dbFound=[];selectDb();await bindingNote();
     dbFound=await dbRequest("scan",{path:dbProject().path});
-    selectDb(dbFound[0]);dbMessage(dbFound.length?"Tìm thấy "+dbFound.length+" cấu hình. Chọn nguồn bên trái để xem.":"Không tìm thấy cấu hình trong .env hoặc appsettings ở thư mục project.");
+    selectDb(dbFound[0]);dbMessage(dbFound.length?wsT("Tìm thấy ")+dbFound.length+wsT(" cấu hình. Chọn nguồn bên trái để xem."):wsT("Không tìm thấy cấu hình trong .env hoặc appsettings ở thư mục project."));
   });
   $("db-project").onchange=scanBackend;click("db-scan",scanBackend);
   click("db-parse",()=>databaseTask(async()=>{
@@ -803,7 +856,7 @@
     e.preventDefault();
     const action=e.submitter?.id==="db-connect"?"connect":e.submitter?.id==="db-save"?"save":"test";
     databaseTask(async()=>{
-      if(!$("db-import").hidden)throw Error("Bấm Đọc chuỗi trước.");
+      if(!$("db-import").hidden)throw Error(wsT("Bấm Đọc chuỗi trước."));
       const profile={};
       for(const key of ["name","host","port","database","user","ssl"])profile[key]=$("db-"+key).value.trim();
       profile.port=Number(profile.port);profile.password=$("db-password").value;
@@ -811,7 +864,7 @@
       if(profile.engine==="postgres"){
         profile.showAll=$("db-show-all").checked;
         if(!profile.database&&!profile.showAll){
-          dbMessage("Nhập tên database hoặc bật Show all.","danger-text");return;
+          dbMessage(wsT("Nhập tên database hoặc bật Show all."),"danger-text");return;
         }
         profile.ssl="prefer";
         if(profile.showAll&&!profile.database)profile.database="postgres";
@@ -822,48 +875,48 @@
       if(profile.windows){profile.user="";profile.password="";}
       profile.name||=profile.showAll?profile.user+" @ "+profile.host+":"+profile.port:profile.database+" @ "+profile.host;
       const id=dbCurrent.id||"";
-      dbMessage(action==="save"?"Đang lưu…":"Đang xác thực "+dbTypes[profile.engine]+"…","starting");
+      dbMessage(action==="save"?wsT("Đang lưu…"):wsT("Đang xác thực ")+dbTypes[profile.engine]+"…","starting");
       const confirmPlain=profile.engine==="redis"&&profile.ssl==="private-plain";
       if(confirmPlain){
-        const detail=profile.host+":"+profile.port+"\nDữ liệu không được mã hóa bằng TLS. Mật khẩu có thể bị lộ trên đường truyền. Chỉ tiếp tục trên mạng nội bộ tin cậy.";
-        if(!await confirmMenu(action==="save"?"Lưu cấu hình không TLS?":"Dùng "+dbTypes[profile.engine]+" không TLS?",detail)){
-          dbMessage("Đã hủy thao tác.");return;
+        const detail=profile.host+":"+profile.port+wsT("\nDữ liệu không được mã hóa bằng TLS. Mật khẩu có thể bị lộ trên đường truyền. Chỉ tiếp tục trên mạng nội bộ tin cậy.");
+        if(!await confirmMenu(action==="save"?wsT("Lưu cấu hình không TLS?"):wsT("Dùng ")+dbTypes[profile.engine]+wsT(" không TLS?"),detail)){
+          dbMessage(wsT("Đã hủy thao tác."));return;
         }
       }
       const args={id,profile,confirmPlain,reuse:!!dbCurrent.secret&&!profile.password&&!profile.windows};
       let data;
       try{data=await dbRequest(action,args)}
       catch(e){
-        if(profile.engine!=="postgres"||!e.message.includes("PostgreSQL không hỗ trợ TLS")||!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(profile.host))throw e;
-        if(!await confirmMenu("Máy chủ nội bộ không hỗ trợ TLS",profile.host+":"+profile.port+" · Tiếp tục trên mạng tin cậy? Dữ liệu và thông tin đăng nhập có thể bị lộ. Áp dụng cho các database mở trong phiên này.")){
-          dbMessage("Đã hủy kết nối.");return;
+        if(profile.engine!=="postgres"||!e.message.includes(wsT("PostgreSQL không hỗ trợ TLS"))||!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(profile.host))throw e;
+        if(!await confirmMenu(wsT("Máy chủ nội bộ không hỗ trợ TLS"),profile.host+":"+profile.port+wsT(" · Tiếp tục trên mạng tin cậy? Dữ liệu và thông tin đăng nhập có thể bị lộ. Áp dụng cho các database mở trong phiên này."))){
+          dbMessage(wsT("Đã hủy kết nối."));return;
         }
         profile.ssl="private-plain";
         data=await dbRequest(action,{...args,confirmPlain:true});
       }
-      if(action==="test"){dbMessage("Kiểm tra thành công · "+data.info+" · Đã đóng phiên thử","good");return;}
+      if(action==="test"){dbMessage(wsT("Kiểm tra thành công · ")+data.info+wsT(" · Đã đóng phiên thử"),"good");return;}
       await refreshSources();selectDb(data.profile||data);
       if(action==="connect"){await explorer.forget(data.profile.id);await explorer.open(data.profile.id);}
-      dbMessage(action==="save"?"Đã lưu bằng Windows DPAPI.":"Đã kết nối · "+data.info,"good");
+      dbMessage(action==="save"?wsT("Đã lưu bằng Windows DPAPI."):wsT("Đã kết nối · ")+data.info,"good");
     });
   };
   for(const action of ["disconnect","delete","clear","apply"]){
     click("db-"+action,async()=>{
       const id=dbCurrent.id,p=dbProject();
-      if(action==="delete"&&await ask("Xóa kết nối đã lưu?",dbCurrent.name+" sẽ bị gỡ và đóng phiên. Dữ liệu trên máy chủ được giữ nguyên.",[["cancel","Hủy"],["yes","Xóa",true]])!=="yes")return;
+      if(action==="delete"&&await ask(wsT("Xóa kết nối đã lưu?"),dbCurrent.name+wsT(" sẽ bị gỡ và đóng phiên. Dữ liệu trên máy chủ được giữ nguyên."),[["cancel",wsT("Hủy")],["yes",wsT("Xóa"),true]])!=="yes")return;
       await databaseTask(async()=>{
         if(action==="clear")await call("db_binding",{path:p.path,clear:true});
         else await dbRequest(action,{id,path:p?.path});
         await refreshSources();await bindingNote();
         if(action==="disconnect"||action==="delete"){await explorer.forget(id,action==="delete",dbCurrent);selectDb(dbSaved.find(x=>x.id===id));}
-        dbMessage(({disconnect:"Đã đóng phiên.",delete:"Đã xóa cấu hình.",apply:"Đã đặt DATABASE_URL cho lần Run tiếp theo trong phiên WorkSpace này.",clear:"Đã khôi phục cấu hình project."})[action],"good");
+        dbMessage(({disconnect:wsT("Đã đóng phiên."),delete:wsT("Đã xóa cấu hình."),apply:wsT("Đã đặt DATABASE_URL cho lần Run tiếp theo trong phiên WorkSpace này."),clear:wsT("Đã khôi phục cấu hình project.")})[action],"good");
       });
     });
   }
   function groupOptions(){
     const filter=$("group-filter"),old=filter.value;
     const names=[...new Set([...projects.values()].map(p=>p.group).filter(Boolean))].sort();
-    filter.replaceChildren(new Option("Tất cả nhóm",""),new Option("Chưa nhóm","-"),
+    filter.replaceChildren(new Option(wsT("Tất cả nhóm"),""),new Option(wsT("Chưa nhóm"),"-"),
       ...names.map(name=>new Option(name,"g:"+name)));
     filter.value=old;
     if(filter.selectedIndex<0)filter.selectedIndex=0;
@@ -873,7 +926,7 @@
   async function editGroup(project){
     const box=document.createElement("div");
     box.className="group-editor";
-    box.innerHTML='<input placeholder="Tên nhóm hoặc để trống để bỏ nhóm" aria-label="Tên nhóm" maxlength="60" list="names"><datalist id="names"></datalist><input type="search" placeholder="Tìm project hoặc nhóm" aria-label="Tìm project hoặc nhóm"><div class="scan-list"></div>';
+    box.innerHTML=`<input placeholder="${wsT("Tên nhóm hoặc để trống để bỏ nhóm")}" aria-label="${wsT("Tên nhóm")}" maxlength="60" list="names"><datalist id="names"></datalist><input type="search" placeholder="${wsT("Tìm project hoặc nhóm")}" aria-label="${wsT("Tìm project hoặc nhóm")}"><div class="scan-list"></div>`;
     const [name,search]=box.querySelectorAll("input");
     box.querySelector("datalist").append(...groupOptions().map(g=>new Option(g,g)));
     const list=box.querySelector(".scan-list");
@@ -889,15 +942,15 @@
       const check=document.createElement("input");
       check.type="checkbox";check.checked=chosen.has(p.id);
       check.onchange=()=>check.checked?chosen.add(p.id):chosen.delete(p.id);
-      label.append(check,p.name+" · "+(p.group||"Chưa nhóm"));
+      label.append(check,p.name+" · "+(p.group||wsT("Chưa nhóm")));
       label.title=p.path;
       list.append(label);
     }
     search.oninput=()=>{
       for(const item of list.children)item.hidden=!item.textContent.toLowerCase().includes(search.value.toLowerCase());
     };
-    if(await ask("Gán nhóm cho project đã chọn",box,[["cancel","Hủy"],["save","Lưu nhóm",true]])!=="save")return;
-    if(!chosen.size)return toast("Chọn ít nhất một project.",true);
+    if(await ask(wsT("Gán nhóm cho project đã chọn"),box,[["cancel",wsT("Hủy")],["save",wsT("Lưu nhóm"),true]])!=="save")return;
+    if(!chosen.size)return toast(wsT("Chọn ít nhất một project."),true);
     for(const id of chosen)if(projects.has(id))projects.get(id).group=name.value.trim();
     selected.clear();saveProjects();groupOptions();$("group-filter").value="";
     paintTable();
@@ -906,11 +959,11 @@
   click("assign-group",editGroup);
   const priority=p=>({running:0,starting:1,crashed:2})[p.st]??(lacks(p)?3:4);
   function gitLabel(p){
-    const warning=p.syncFailed?" · Fetch lỗi":"";
+    const warning=p.syncFailed?wsT(" · Fetch lỗi"):"";
     if(p.gitDirty>0)return ["amber","M:"+p.gitDirty+(p.behind>0?" ↓"+p.behind:"")+warning];
-    if(p.syncFailed)return ["muted","Fetch lỗi"+(p.behind>0?" ↓"+p.behind:"")];
-    if(p.gitDirty!==0 || p.behind==null)return ["muted",p.gitBranch?"Chưa rõ":""];
-    return p.behind>0?["danger-text","↓ "+p.behind]:p.synced||demo?["good","Đã cập nhật"]:["muted","Chờ fetch"];
+    if(p.syncFailed)return ["muted",wsT("Fetch lỗi")+(p.behind>0?" ↓"+p.behind:"")];
+    if(p.gitDirty!==0 || p.behind==null)return ["muted",p.gitBranch?wsT("Chưa rõ"):""];
+    return p.behind>0?["danger-text","↓ "+p.behind]:p.synced||demo?["good",wsT("Đã cập nhật")]:["muted",wsT("Chờ fetch")];
   }
   const branchChecks=new Map(),repoChecked=new Map();
   let checkingGit=false,hiddenToTray=false,lastCheck=0,gitTimer,rerunGit=false;
@@ -977,7 +1030,7 @@
           if(projects.get(p.id)!==p||p.pulling)continue;
           p.synced=ok;p.syncFailed=!ok;p.behind=fresh.behind;p.gitDirty=fresh.dirty;
         }
-        if(notify)toast(visible.name+" · "+fresh.branch+" cần pull "+fresh.behind+" commit");
+        if(notify)toast(visible.name+" · "+fresh.branch+wsT(" cần pull ")+fresh.behind+" commit");
         if(page==="projects"){
           if(changed||prev?.ok!==ok)paintTable();
           if(due&&tab==="git"&&getCurrent()===visible)await refreshGit(visible);
@@ -1005,18 +1058,18 @@
     `<button data-do="${k}" class="icon-button" title="${esc(label)}" aria-label="${esc(label)}" ${disabled?"disabled":""}>${icon(ic)}</button>`;
   function fillRow(p) {
     const [color,status]=gitLabel(p);
-    return `<td class="check"><input type="checkbox" data-check aria-label="Chọn ${esc(p.name)}" ${selected.has(p.id)?"checked":""}></td>
+    return `<td class="check"><input type="checkbox" data-check aria-label="${wsT("Chọn")} ${esc(p.name)}" ${selected.has(p.id)?"checked":""}></td>
       <td><button data-do="select" class="name-button"><span class="stack ${p.stack}">${stacks[p.stack][0]}</span>
-      <span>${extra.get(p).pin?"★ ":""}${esc(p.name)}<small>${esc(p.stackLabel)}${p.group?' · <span class="project-group">'+esc(p.group)+"</span>":""}${lacks(p)?` · <span class="amber">thiếu ${needed(p)}</span>`:""}</small></span></button></td>
-      <td>${badge(p)}${extra.label(p)}${p.external?" <small>Phiên ngoài</small>":""}${p.stopToken?' <small>đang dừng</small>':""}${p.needsBuild&&p.build?.done!==false?'<button data-do="build" class="build-result amber">Cần build</button>':buildBadge(p)}</td>
+      <span>${extra.get(p).pin?"★ ":""}${esc(p.name)}<small>${esc(p.stackLabel)}${p.group?' · <span class="project-group">'+esc(p.group)+"</span>":""}${lacks(p)?` · <span class="amber">${wsT("thiếu")} ${needed(p)}</span>`:""}</small></span></button></td>
+      <td>${badge(p)}${extra.label(p)}${p.external?` <small>${wsT("Phiên ngoài")}</small>`:""}${p.stopToken?` <small>${wsT("đang dừng")}</small>`:""}${p.needsBuild&&p.build?.done!==false?`<button data-do="build" class="build-result amber">${wsT("Cần build")}</button>`:buildBadge(p)}</td>
       <td class="num" data-m="cpu"></td><td class="num" data-m="memMb"></td>
       <td>${p.ports.map(port=>`<button class="link-button good" data-do="port" data-port="${port}">${port}</button>`).join(" ") ||
         `<small data-port="${portOf(p)??""}">${portOf(p)??"—"}</small>`}
-        <button class="port-edit" data-do="edit-port" title="Đổi port" aria-label="Đổi port">✎</button></td>
-      <td class="${color}" title="${p.syncFailed?"Fetch lỗi, đang xem dữ liệu cục bộ":"So với upstream sau lần fetch gần nhất"}"><button data-do="git" class="branch" title="Git · ${esc(p.gitBranch||"Chưa rõ branch")}">${esc(p.gitBranch||"—")}</button>
+        <button class="port-edit" data-do="edit-port" title="${wsT("Đổi port")}" aria-label="${wsT("Đổi port")}">✎</button></td>
+      <td class="${color}" title="${p.syncFailed?wsT("Fetch lỗi, đang xem dữ liệu cục bộ"):wsT("So với upstream sau lần fetch gần nhất")}"><button data-do="git" class="branch" title="Git · ${esc(p.gitBranch||wsT("Chưa rõ branch"))}">${esc(p.gitBranch||"—")}</button>
       <small class="${color}">${status}</small></td>
-      <td><div class="row-actions">${rowButton(busy(p)?"stop":"run",`${busy(p)?"Stop":"Run"} ${p.name}`,busy(p)?"stop":"play",p.commandBusy||!!p.stopToken)}
-      ${rowButton("menu","Tác vụ "+p.name,"more",false)}</div></td>`;
+      <td><div class="row-actions">${rowButton(busy(p)?"stop":"run",`${busy(p)?wsT("Stop"):wsT("Run")} ${p.name}`,busy(p)?"stop":"play",p.commandBusy||!!p.stopToken)}
+      ${rowButton("menu",wsT("Tác vụ ")+p.name,"more",false)}</div></td>`;
   }
   function paintTable() {
     const list = viewList(), body = $("project-rows");
@@ -1030,18 +1083,21 @@
     body.replaceChildren(frag); text("visible-count",list.length);
     const empty = $("empty-projects"); empty.hidden = !!list.length; $("table-wrap").hidden = !list.length;
     if (!list.length) empty.innerHTML = projects.size
-      ? '<h3>Không khớp bộ lọc</h3><p>Thử tên khác hoặc xóa điều kiện lọc.</p><button data-empty="filter">Xóa bộ lọc</button>'
-      : `<h3>Chưa có project được quản lý</h3><p>Quét thư mục rồi chọn project muốn đưa vào bảng.</p><button data-empty="scan" class="primary">${icon("folder")}Chọn thư mục</button>`;
+      ? `<h3>${wsT("Không khớp bộ lọc")}</h3><p>${wsT("Thử tên khác hoặc xóa điều kiện lọc.")}</p><button data-empty="filter">${wsT("Xóa bộ lọc")}</button>`
+      : `<h3>${wsT("Chưa có project được quản lý")}</h3><p>${wsT("Quét thư mục rồi chọn project muốn đưa vào bảng.")}</p><button data-empty="scan" class="primary">${icon("folder")}${wsT("Chọn thư mục")}</button>`;
     const checked = list.filter(p => selected.has(p.id)).length;
     $("check-all").checked = !!list.length && checked===list.length;
     $("check-all").indeterminate = checked>0 && checked<list.length;
-    $("bulk").hidden = !selected.size; text("selected-count",`${selected.size} đã chọn`);
-    text("active-root",activeRoot || "Chưa chọn thư mục gốc");
+    $("bulk").hidden = !selected.size; text("selected-count",`${selected.size} ${wsT("đã chọn")}`);
+    text("active-root",activeRoot || wsT("Chưa chọn thư mục gốc"));
     const targets=selectedProjects();
     $("run-group").disabled=batchBusy||!targets.some(p=>!busy(p)&&!p.commandBusy&&!p.stopToken);
+    $("restart-group").disabled=batchBusy||!targets.length;
+    $("restart-filter").hidden=!$("group-filter").value.startsWith("g:");
+    $("restart-filter").disabled=batchBusy;
     $("stop-group").disabled=!targets.some(p=>busy(p)&&!p.stopToken&&!p.commandBusy);
     $("pick").disabled = $("rescan").disabled = scanning;
-    if (scanning) text("active-root",`Đang quét · ${scanPath || activeRoot || "chọn thư mục"}`);
+    if (scanning) text("active-root",`${wsT("Đang quét ·")} ${scanPath || activeRoot || wsT("chọn thư mục")}`);
     paintMetrics(); paintNav();tickStartup();
   }
   function selectProject(id) {
@@ -1061,33 +1117,33 @@
       openInspectorTab(p.id,next);
     }
     const locked=p.commandBusy||!!p.stopToken;
-    if(busy(p))item("stop","Dừng project",()=>stopMany([p]),locked);
-    else item("play","Chạy project",()=>launchBatch([p]),locked);
-    item("restart","Khởi động lại",()=>restart(p),locked||p.external);
-    item("settings","Lệnh chạy và port",()=>inspect("process"));
-    item("settings","Môi trường & phụ thuộc",()=>extra.configure(p));
-    item("star",extra.get(p).pin?"Bỏ ghim":"Ghim lên đầu",()=>extra.pin(p));
-    item("logs","Lịch sử & cảnh báo",()=>extra.history(p));
+    if(busy(p))item("stop",wsT("Dừng project"),()=>stopMany([p]),locked);
+    else item("play",wsT("Chạy project"),()=>launchBatch([p]),locked);
+    item("restart",wsT("Khởi động lại"),()=>restart(p),locked||batchBusy||activeBuild===p);
+    item("settings",wsT("Lệnh chạy và port"),()=>inspect("process"));
+    item("settings",wsT("Môi trường & phụ thuộc"),()=>extra.configure(p));
+    item("star",extra.get(p).pin?wsT("Bỏ ghim"):wsT("Ghim lên đầu"),()=>extra.pin(p));
+    item("logs",wsT("Lịch sử & cảnh báo"),()=>extra.history(p));
     item("build","Build / Rebuild / Clean",()=>inspect("build"));
     separator();
-    item("terminal","Mở terminal mới",()=>{
+    item("terminal",wsT("Mở terminal mới"),()=>{
       inspect("terminal");return openTerminal(p,prefs.shell);
     });
-    item("logs","Xem log",()=>inspect("logs"));
-    item("git","Nhánh và lịch sử Git",()=>showPage("git"));
+    item("logs",wsT("Xem log"),()=>inspect("logs"));
+    item("git",wsT("Nhánh và lịch sử Git"),()=>showPage("git"));
     item("phone","PhoneLink · URL, file, build",()=>dev.project(p));
-    item("link","Mở localhost",()=>openPort(p),!portOf(p));
-    item("api","API Client và Swagger",()=>showPage("api",p.id));
+    item("link",wsT("Mở localhost"),()=>openPort(p),!portOf(p));
+    item("api",wsT("API Client và Swagger"),()=>showPage("api",p.id));
     const route=(p.routes??p.defaults?.routes)?.[0];
-    if(route&&portOf(p))item("link","Mở "+route,()=>openPort(p,portOf(p),route));
+    if(route&&portOf(p))item("link",wsT("Mở ")+route,()=>openPort(p,portOf(p),route));
     separator();
-    item("folder","Mở thư mục",()=>call("open_external",{target:p.path}));
-    item("copy","Sao chép đường dẫn",async()=>{
-      await navigator.clipboard.writeText(p.path);toast("Đã sao chép đường dẫn.");
+    item("folder",wsT("Mở thư mục"),()=>call("open_external",{target:p.path}));
+    item("copy",wsT("Sao chép đường dẫn"),async()=>{
+      await navigator.clipboard.writeText(p.path);toast(wsT("Đã sao chép đường dẫn."));
     });
-    item("grid","Gán nhóm",()=>editGroup(p));
+    item("grid",wsT("Gán nhóm"),()=>editGroup(p));
     separator();
-    item("trash","Gỡ khỏi WorkSpace",()=>removeProjects([p]));
+    item("trash",wsT("Gỡ khỏi WorkSpace"),()=>removeProjects([p]));
     CM.open({clientX:x,clientY:y},p.name,items);
   }
   CM.bind($("project-rows"),e=>{
@@ -1148,7 +1204,7 @@
   function pushSample(arr,n) { arr.push(finite(n)?n:null); if(arr.length>40) arr.shift(); }
   function graph(data,color,title) {
     const nums=data.filter(finite);
-    if(!nums.length) return '<small>Chưa có mẫu</small>';
+    if(!nums.length) return `<small>${wsT("Chưa có mẫu")}</small>`;
     const max=Math.max(...nums,0.01), min=Math.min(...nums,0);
     let d="",pen=false;
     data.forEach((v,i)=>{
@@ -1158,7 +1214,7 @@
       d+=`${pen?"L":"M"}${x} ${y} `;pen=true;
     });
     return `<svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="${esc(title)}">
-      <title>${esc(title)} · ${nums.length} mẫu · gần nhất ${fmt(nums.at(-1))}</title>
+      <title>${esc(title)} · ${nums.length} ${wsT("mẫu · gần nhất")} ${fmt(nums.at(-1))}</title>
       <path d="M0 30H120" stroke="var(--line)" vector-effect="non-scaling-stroke"/>
       <path d="${d}" stroke="var(--${color})" fill="none" stroke-width="1.7" vector-effect="non-scaling-stroke"/></svg>`;
   }
@@ -1180,9 +1236,14 @@
     text("running-total",`${t.run} / ${projects.size}`);
     text("cpu-total",unit(t.cpu,"%"));text("ram-total",unit(t.ram," MB",0));
     text("attention-total",t.attention);
-    text("attention-note",`${t.crash} crash · ${toolsKnown?t.missing:"?"} thiếu công cụ`);
-    $("cpu-trend").innerHTML=graph(totalCpuHistory,"good","CPU tổng (%)");
-    $("ram-trend").innerHTML=graph(totalRamHistory,"ram","RAM tổng (MB)");
+    text("nav-running",t.run);
+    text("nav-cpu",$("cpu-total").textContent);
+    text("nav-ram",$("ram-total").textContent);
+    text("nav-attention",t.attention);
+    $("nav-alert").hidden=!t.attention;
+    text("attention-note",`${t.crash} crash · ${toolsKnown?t.missing:"?"} ${wsT("thiếu công cụ")}`);
+    $("cpu-trend").innerHTML=graph(totalCpuHistory,"good",wsT("CPU tổng (%)"));
+    $("ram-trend").innerHTML=graph(totalRamHistory,"ram",wsT("RAM tổng (MB)"));
     for(const [id,r] of rowRefs){
       const p=projects.get(id); if(!p) continue;
       const c=unit(p.met.cpu,"%"),m=unit(p.met.memMb," MB",0);
@@ -1191,9 +1252,9 @@
     }
     const p=getCurrent();
     if(p && tab==="process" && page==="projects"){
-      $("process-values").innerHTML=facts([["PID",p.met.pid], [p.ports.length?"TCP đang nghe":"Port dự kiến",p.ports.join(", ")||portOf(p)],
-        ["Uptime",uptime(p.met.uptimeSec)],["CPU",unit(p.met.cpu,"%")],
-        ["RAM",unit(p.met.memMb," MB")],["Exit code",p.code]]);
+      $("process-values").innerHTML=facts([["PID",p.met.pid], [p.ports.length?wsT("TCP đang nghe"):wsT("Port dự kiến"),p.ports.join(", ")||portOf(p)],
+        [wsT("Uptime"),uptime(p.met.uptimeSec)],["CPU",unit(p.met.cpu,"%")],
+        ["RAM",unit(p.met.memMb," MB")],[wsT("Exit code"),p.code]]);
       $("process-cpu").innerHTML=graph(p.cpuHist,"good",p.name+" CPU (%)");
       $("process-ram").innerHTML=graph(p.ramHist,"ram",p.name+" RAM (MB)");
     }
@@ -1207,7 +1268,7 @@
       p.httpReady=(code>=200&&code<400)||code===401||code===403;
       if(!p.httpReady&&code!==p.httpError){
         p.httpError=code;
-        putLog({id:p.id,line:"[WorkSpace] IIS / trả HTTP "+code+" · Chưa sẵn sàng",stream:"err"});
+        putLog({id:p.id,line:wsT("[WorkSpace] IIS / trả HTTP ")+code+wsT(" · Chưa sẵn sàng"),stream:"err"});
       }
     }).catch(e=>{
       if(p.gen===gen&&!p.httpError){p.httpError=-1;putLog({id:p.id,line:e.message,stream:"err"})}
@@ -1246,8 +1307,8 @@
             const ready=p.iisPort?p.httpReady:listening||(!p.waitForPort&&elapsed(p.startTime)>=2);
             if(p.st!=="running"&&(!starting||ready)){
               p.st="running";p.code=null;structural=true;
-              if(starting)dev.event(p,"Đang chạy");
-              if(starting)toast(`${p.name}: đã chạy sau ${elapsed(p.startTime)}s · PID ${m.pid}`);
+              if(starting)dev.event(p,wsT("Đang chạy"));
+              if(starting)toast(`${p.name}${wsT(": đã chạy sau")} ${elapsed(p.startTime)}s · PID ${m.pid}`);
             }
             p.met={pid:m.pid??null,cpu:m.cpu??null,memMb:m.memMb??null,uptimeSec:m.uptimeSec??null};extra.sample(p);extra.monitor(p,portOf);
           }else{
@@ -1285,11 +1346,11 @@
       for(const row of rows)row.id=known.get(pathKey(row.path))??row.id;
       const box=document.createElement("div"), list=document.createElement("div");
       const line=document.createElement("p");
-      line.textContent=rows.length?`${rows.length} project phát hiện tại ${root}.`:
-        `Không tìm thấy project được hỗ trợ tại ${root}. Danh sách đang quản lý không thay đổi.`;
+      line.textContent=rows.length?`${rows.length} ${wsT("project phát hiện tại")} ${root}.`:
+        `${wsT("Không tìm thấy project được hỗ trợ tại")} ${root}${wsT(". Danh sách đang quản lý không thay đổi.")}`;
       box.append(line);
       if(!rows.length){
-        await ask("Kết quả quét",box,[["ok","Đóng",true]]);
+        await ask(wsT("Kết quả quét"),box,[["ok",wsT("Đóng"),true]]);
         return;
       }
       const bar=document.createElement("div");
@@ -1301,9 +1362,9 @@
         const exists=projects.has(p.id),label=document.createElement("label");
         label.className="scan-item";
         label.innerHTML=`<input type="checkbox" checked><span>
-          <b>${esc(p.name)}</b> · ${esc(p.stackLabel)} ${exists?'<b class="good">ĐÃ CÓ</b>':""}
+          <b>${esc(p.name)}</b> · ${esc(p.stackLabel)} ${exists?`<b class="good">${wsT("ĐÃ CÓ")}</b>`:""}
           <small>${esc(p.path)}</small><small>${esc(p.runCommand)} · port ${p.port??"—"}</small>
-          <small>${esc(p.gitBranch??"Không có thông tin Git")} · ${p.gitDirty===null?"—":p.gitDirty+" file thay đổi"}</small></span>`;
+          <small>${esc(p.gitBranch??wsT("Không có thông tin Git"))} · ${p.gitDirty===null?"—":p.gitDirty+wsT(" file thay đổi")}</small></span>`;
         const input=label.querySelector("input");
         input.onchange=sync;
         entries.push({p,exists,input,label});
@@ -1322,21 +1383,21 @@
           sync();
         };
       }
-      group("Tất cả",entries);
+      group(wsT("Tất cả"),entries);
       if(existing.length){
-        group("Đã có",existing);
+        group(wsT("Đã có"),existing);
         if(existing.length<entries.length){
           const hide=document.createElement("button");
-          hide.type="button";hide.textContent="Ẩn đã có";
+          hide.type="button";hide.textContent=wsT("Ẩn đã có");
           hide.onclick=()=>{
             const hidden=!existing[0].label.hidden;
             for(const e of existing)e.label.hidden=hidden;
-            hide.textContent=hidden?"Hiện đã có":"Ẩn đã có";
+            hide.textContent=hidden?wsT("Hiện đã có"):wsT("Ẩn đã có");
           };
           bar.append(hide);
         }
         const hint=document.createElement("small");
-        hint.textContent="Project đã có được chọn sẽ cập nhật thông tin. Bỏ tích để giữ nguyên.";
+        hint.textContent=wsT("Project đã có được chọn sẽ cập nhật thông tin. Bỏ tích để giữ nguyên.");
         bar.append(hint);
       }
       let apply;
@@ -1350,9 +1411,9 @@
         const updates=existing.filter(e=>e.input.checked).length;
         const additions=entries.filter(e=>!e.exists&&e.input.checked).length;
         apply.disabled=!updates&&!additions;
-        apply.textContent=[additions&&`Thêm ${additions}`,updates&&`Cập nhật ${updates}`].filter(Boolean).join(" · ")||"Áp dụng";
+        apply.textContent=[additions&&`${wsT("Thêm")} ${additions}`,updates&&`${wsT("Cập nhật")} ${updates}`].filter(Boolean).join(" · ")||wsT("Áp dụng");
       }
-      const result=await ask("Kết quả quét",box,[["cancel","Hủy"],["apply","Áp dụng",true]],buttons=>{
+      const result=await ask(wsT("Kết quả quét"),box,[["cancel",wsT("Hủy")],["apply",wsT("Áp dụng"),true]],buttons=>{
         apply=buttons.querySelector('[data-choice="apply"]');sync();
       });
       if(result!=="apply") return;
@@ -1382,13 +1443,13 @@
       }
       saveProjects();
       schedulePoll(0);
-      toast(`Đã ${[added.length&&"thêm "+added.length,updated&&"cập nhật "+updated].filter(Boolean).join(", ")} project. Chưa chạy lệnh nào.`);
+      toast(`${wsT("Đã")} ${[added.length&&wsT("thêm ")+added.length,updated&&wsT("cập nhật ")+updated].filter(Boolean).join(", ")} ${wsT("project. Chưa chạy lệnh nào.")}`);
       groupOptions();projectOptions();paintInspector(true);paintDoctor();void act(checkBranches)(true);
     }finally{scanning=false;scanPath="";paintTable();}
   }
   click("pick",()=>scan(true));click("rescan",()=>scan(false));
 
-  const buildNames=["Build","Rebuild","Clean","Install Packages"];
+  const buildNames=()=>["Build","Rebuild","Clean","Install Packages"];
   let activeBuild=null;
   const buildCommand=(p,index)=>p.buildCommands[index]||(index===3?p.defaults?.install:p.defaults?.build?.[index])||"";
   function buildBadge(p){
@@ -1402,23 +1463,23 @@
     for(const button of all("[data-build]")){
       const command=buildCommand(p,Number(button.dataset.build));
       button.disabled=!!activeBuild||!command||p.commandBusy||!!p.stopToken||p.st==="starting";
-      button.title=command||"Mở Lệnh để cấu hình";
+      button.title=command||wsT("Mở Lệnh để cấu hình");
     }
     $("build-config").disabled=here;
     $("build-stop").hidden=!here;
     $("build-stop").disabled=!!b?.stopping;
     const status=$("build-status");
     status.className=b?.color||"";
-    status.textContent=b?b.name+" · "+(b.done?b.result+" · "+b.seconds+"s · "+clock(b.end):b.stopping?"Đang hủy":"Đang chạy"):
-      activeBuild?"Đang bận · "+activeBuild.name:"Chưa thực hiện";
+    status.textContent=b?b.name+" · "+(b.done?b.result+" · "+b.seconds+"s · "+clock(b.end):b.stopping?wsT("Đang hủy"):wsT("Đang chạy")):
+      activeBuild?wsT("Đang bận · ")+activeBuild.name:wsT("Chưa thực hiện");
     if(here){
       const timer=document.createElement("span");
       timer.dataset.start=b.start;status.append(" ",timer);tickStartup();
     }
     const output=$("build-output");
     const follow=output.dataset.job!==b?.token||output.scrollTop+output.clientHeight>=output.scrollHeight-24;
-    const content=b?b.lines.join("\n"):buildNames.map((name,i)=>name+"  ·  "+(buildCommand(p,i)||"Chưa cấu hình")).join("\n")+
-      "\n\nChỉ chạy lệnh trên project tin cậy. Mở Lệnh để tùy chỉnh.";
+    const content=b?b.lines.join("\n"):buildNames().map((name,i)=>wsT(name)+"  ·  "+(buildCommand(p,i)||wsT("Chưa cấu hình"))).join("\n")+
+      wsT("\n\nChỉ chạy lệnh trên project tin cậy. Mở Lệnh để tùy chỉnh.");
     if(output.textContent!==content)output.textContent=content;
     output.dataset.job=b?.token||"";
     if(follow)output.scrollTop=output.scrollHeight;
@@ -1427,14 +1488,14 @@
     const p=getCurrent();if(!p||activeBuild===p)return;
     const defaults=await defaultsFor(p);
     const box=document.createElement("div");box.className="build-config";
-    box.textContent="Chạy trong "+p.path+". Để trống để dùng lệnh mặc định. Chỉ lưu lệnh tin cậy.";
-    const inputs=buildNames.map((name,i)=>{
+    box.textContent=wsT("Chạy trong ")+p.path+wsT(". Để trống để dùng lệnh mặc định. Chỉ lưu lệnh tin cậy.");
+    const inputs=buildNames().map((name,i)=>{
       const label=document.createElement("label"),input=document.createElement("input");
       label.textContent=name;input.value=p.buildCommands[i]||"";
-      input.placeholder=(i===3?defaults.install:defaults.build?.[i])||"Chưa có lệnh mặc định";
+      input.placeholder=(i===3?defaults.install:defaults.build?.[i])||wsT("Chưa có lệnh mặc định");
       label.append(input);box.append(label);return input;
     });
-    const result=await ask("Lệnh build · "+p.name,box,[["cancel","Hủy"],["reset","Đặt lại"],["save","Lưu",true]]);
+    const result=await ask(wsT("Lệnh build · ")+p.name,box,[["cancel",wsT("Hủy")],["reset",wsT("Đặt lại")],["save",wsT("Lưu"),true]]);
     if(result==="cancel"||projects.get(p.id)!==p)return;
     p.buildCommands=result==="reset"?[]:inputs.map(i=>i.value.trim());
     saveProjects();paintBuild(p);
@@ -1446,7 +1507,7 @@
     catch(e){b.stopping=false;if(!b.done){paintBuild(activeBuild);throw e}}
   });
   for(const button of all("[data-build]"))button.onclick=act(async()=>{
-    const p=getCurrent(),index=Number(button.dataset.build),name=buildNames[index];
+    const p=getCurrent(),index=Number(button.dataset.build),name=wsT(buildNames()[index]);
     if(!p||activeBuild)return;
     let command=buildCommand(p,index);
     if(!command)return;
@@ -1454,22 +1515,22 @@
     if(manager){
       const box=document.createElement("div");
       box.className="work-form";
-      box.innerHTML='<select><option value="install">Install</option>'+(manager==="npm"?'<option value="ci">Clean Install · xóa node_modules</option>':'')+'<option value="add">Thêm package</option><option value="remove">Gỡ package</option><option value="outdated">Kiểm tra phiên bản cũ</option></select><div hidden><input placeholder="@scope/package hoặc package"><input placeholder="Version · tùy chọn"><label><input type="checkbox"> Dev dependency</label></div>';
+      box.innerHTML='<select><option value="install">Install</option>'+(manager==="npm"?`<option value="ci">${wsT("Clean Install · xóa node_modules")}</option>`:'')+`<option value="add">${wsT("Thêm package")}</option><option value="remove">${wsT("Gỡ package")}</option><option value="outdated">${wsT("Kiểm tra phiên bản cũ")}</option></select><div hidden><input placeholder="${wsT("@scope/package hoặc package")}"><input placeholder="${wsT("Version · tùy chọn")}"><label><input type="checkbox"> Dev dependency</label></div>`;
       const op=box.firstChild,[pkg,ver,devOnly]=box.querySelectorAll("input");
       op.onchange=()=>{box.children[1].hidden=!["add","remove"].includes(op.value);ver.hidden=devOnly.parentElement.hidden=op.value!=="add"};
       const info=document.createElement("pre");info.className="output";
       info.textContent=demo?"Demo · npm install":await call("package_info",{path:p.path});
       box.append(info);
-      if(await ask("Package Manager · "+manager,box,[["cancel","Hủy"],["ok","Xem lệnh",true]])!=="ok")return;
+      if(await ask("Package Manager · "+manager,box,[["cancel",wsT("Hủy")],["ok",wsT("Xem lệnh"),true]])!=="ok")return;
       const action=op.value;
       command=manager+" "+(manager==="npm"?({add:"install",remove:"uninstall"}[action]||action):action);
       if(["add","remove"].includes(action)){
-        if(!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i.test(pkg.value)||!/^[$A-Za-z0-9~._-]*$/.test(ver.value))throw Error("Kiểm tra tên hoặc version package");
+        if(!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i.test(pkg.value)||!/^[$A-Za-z0-9~._-]*$/.test(ver.value))throw Error(wsT("Kiểm tra tên hoặc version package"));
         command+=" "+pkg.value+(action==="add"&&ver.value?"@"+ver.value:"")+(action==="add"&&devOnly.checked?" -D":"");
       }
     }
     if((index!==0||busy(p))&&!await confirmMenu(name+" · "+p.name,
-      (index===3?"Cài thư viện có thể thực thi script của project. ":index?"Có thể xóa kết quả build trước đó. ":"")+(busy(p)?"Project đang chạy. Tệp có thể bị khóa hoặc ứng dụng có thể tải lại.":"")+"\n\n"+command))return;
+      (index===3?wsT("Cài thư viện có thể thực thi script của project. "):index?wsT("Có thể xóa kết quả build trước đó. "):"")+(busy(p)?wsT("Project đang chạy. Tệp có thể bị khóa hoặc ứng dụng có thể tải lại."):"")+"\n\n"+command))return;
     if(activeBuild||projects.get(p.id)!==p||p.stopToken||p.commandBusy||p.st==="starting")return;
     const b=p.build={token:crypto.randomUUID(),name,start:Date.now(),lines:[],color:"amber"};
     activeBuild=p;stateChanged();
@@ -1494,11 +1555,11 @@
         output.onmessage=append;
         code=await call("build_project",{path:p.path,command,token:b.token,output});
       }
-      b.result=code===null?"Đã hủy":code===0?"Thành công":"Lỗi";
+      b.result=code===null?wsT("Đã hủy"):code===0?wsT("Thành công"):wsT("Lỗi");
       b.color=code===null?"amber":code===0?"good":"danger-text";
-      append([code===null?"Đã hủy tác vụ.":"Mã thoát · "+code]);
+      append([code===null?wsT("Đã hủy tác vụ."):wsT("Mã thoát · ")+code]);
     }catch(e){
-      b.result="Lỗi";b.color="danger-text";append([errorText(e)]);
+      b.result=wsT("Lỗi");b.color="danger-text";append([errorText(e)]);
     }finally{
       clearTimeout(timer);
       b.done=true;b.end=Date.now();b.seconds=((b.end-b.start)/1000).toFixed(1);
@@ -1529,7 +1590,7 @@
       field.value=routes.join("\n");
     }
     const sources=[...new Set(p.defaults?.sources??[])];
-    text("detected",sources.length?"Phát hiện từ "+sources.join(", "):"");
+    text("detected",sources.length?wsT("Phát hiện từ ")+sources.join(", "):"");
     const quick=$("quick-open");
     quick.hidden=!routes.length||!portOf(p);
     quick.textContent=routes[0]||"";
@@ -1549,10 +1610,10 @@
     e.preventDefault();
     const p=getCurrent();
     const routes=$("routes").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
-    if(routes.some(v=>!/^\/(?!\/)[^\\\s]*$/.test(v)))return toast("Nhập đường dẫn bắt đầu bằng /, ví dụ /swagger.",true);
+    if(routes.some(v=>!/^\/(?!\/)[^\\\s]*$/.test(v)))return toast(wsT("Nhập đường dẫn bắt đầu bằng /, ví dụ /swagger."),true);
     if(p.routes && p.routes.join("\n")!==routes.join("\n"))p.previousRoutes=p.routes;
     p.routes=[...new Set(routes)];
-    saveProjects();showLinks(p,true);toast("Đã lưu đường dẫn.");
+    saveProjects();showLinks(p,true);toast(wsT("Đã lưu đường dẫn."));
   };
   click("undo-links",()=>{
     const p=getCurrent();
@@ -1580,7 +1641,7 @@
     p.runCommand=defaults.command;draftCommands.delete(p.id);
     saveProjects();paintTable();paintInspector(false);
     if(getCurrent()===p)$("run-command").value=p.runCommand;
-    toast("Đã khôi phục lệnh mặc định.");
+    toast(wsT("Đã khôi phục lệnh mặc định."));
   });
   const inspector=$("inspector"),split=$("inspect-split"),fold=$("inspect-fold");
   const layoutKey="workspace-inspector-v1",layout=readLocal(layoutKey,{})||{};
@@ -1601,9 +1662,9 @@
     inspector.classList.toggle("folded",folded);
     split.hidden=inspector.hidden||folded||expanded;
     fold.setAttribute("aria-expanded",String(!folded));
-    fold.title=folded?"Mở lại Inspector":"Thu gọn Inspector";
+    fold.title=folded?wsT("Mở lại Inspector"):wsT("Thu gọn Inspector");
     fold.setAttribute("aria-label",fold.title);
-    const label=expanded?"Thu nhỏ Inspector":"Phóng to Inspector";
+    const label=expanded?wsT("Thu nhỏ Inspector"):wsT("Phóng to Inspector");
     $("expand").title=label;$("expand").setAttribute("aria-label",label);
   }
   inspectorMode(layout.folded===true);
@@ -1663,7 +1724,7 @@
     }
     text("inspect-name",p.name);$("inspect-status").innerHTML=badge(p);
     if(p.st==="starting")tickStartup();
-    $("inspect-restart").disabled=p.external||p.commandBusy||!!p.stopToken;
+    $("inspect-restart").disabled=batchBusy||activeBuild===p||p.commandBusy||!!p.stopToken;
     for(const b of all("[data-tab]")){
       b.classList.toggle("active",b.dataset.tab===tab);
       b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
@@ -1686,7 +1747,7 @@
       if(force||field.dataset.id!==p.id){
         field.dataset.id=p.id;
         field.value=p.override??"";
-        field.placeholder=String(p.port??"Tự động");
+        field.placeholder=String(p.port??wsT("Tự động"));
       }
       $("apply-port").hidden=p.external||p.st!=="running";
       $("open-port").disabled=!portOf(p);
@@ -1709,11 +1770,11 @@
   $("run-command").oninput=()=>{const p=getCurrent();if(p)draftCommands.set(p.id,$("run-command").value);};
   $("command-form").onsubmit=e=>{
     e.preventDefault();const p=getCurrent(),cmd=$("run-command").value.trim();
-    if(!p||!cmd){toast("Lệnh chạy không được để trống.",true);return;}
+    if(!p||!cmd){toast(wsT("Lệnh chạy không được để trống."),true);return;}
     if(cmd!==p.runCommand)p.previousCommand=p.runCommand;
     p.runCommand=cmd;draftCommands.delete(p.id);$("run-command").value=cmd;saveProjects();
     paintTable();paintInspector(false);
-    toast("Đã lưu lệnh. Lần Run tiếp theo sẽ dùng lệnh này.");
+    toast(wsT("Đã lưu lệnh. Lần Run tiếp theo sẽ dùng lệnh này."));
   };
   $("port-form").onsubmit=e=>{
     e.preventDefault();
@@ -1726,20 +1787,20 @@
     const port=validPort(field.valueAsNumber);
     const apply=submitter===$("apply-port") && !p.external && p.st==="running";
     if(apply && port && !demo && !p.ports.includes(port) && !await call("port_available",{port})){
-      throw Error(`Port ${port} đang được sử dụng. Project vẫn chạy trên cổng cũ.`);
+      throw Error(`Port ${port} ${wsT("đang được sử dụng. Project vẫn chạy trên cổng cũ.")}`);
     }
     p.override=port;
     saveProjects();
     paintTable();
     paintInspector(false);
     if(apply && p.st==="running") return restart(p);
-    toast("Đã lưu port cho lần chạy tiếp theo.");
+    toast(wsT("Đã lưu port cho lần chạy tiếp theo."));
   }
   async function openPort(p,port,route){
     if(!p)return;
     const defaults=await defaultsFor(p);
     port??=portOf(p);
-    if(!port)throw Error("Project không có port dự kiến hợp lệ.");
+    if(!port)throw Error(wsT("Project không có port dự kiến hợp lệ."));
     const protocol=defaults.tls.includes(port)?"https":"http";
     route??=p.routes ? (p.routes[0]??"") : defaults.routes.find(r=>/^\/swagger(?:\/|$)/i.test(r))??"";
     if(/^\/swagger\/?$/i.test(route))route="/swagger/index.html";
@@ -1751,26 +1812,26 @@
     const list=items.filter(p=>p&&projects.get(p.id)===p);
     if(!list.length)return;
     const pending=p=>p.commandBusy||p.stopToken||p.pulling||activeBuild===p;
-    if(list.some(pending))throw Error("Đợi thao tác đang chạy hoàn tất rồi gỡ project.");
+    if(list.some(pending))throw Error(wsT("Đợi thao tác đang chạy hoàn tất rồi gỡ project."));
     const managed=list.filter(p=>busy(p)&&!p.external);
     const sessions=[...terms.values()].filter(t=>list.some(p=>p.id===t.pi));
     const details=[...list.map(p=>p.name+" · "+p.path),""];
-    if(managed.length)details.push("Sẽ dừng "+managed.length+" project đang chạy trong WorkSpace.");
-    if(sessions.length)details.push("Sẽ đóng "+sessions.length+" tab terminal của các project này.");
-    if(list.some(p=>p.external))details.push("Phiên chạy bên ngoài vẫn tiếp tục.");
-    details.push("Chỉ gỡ khỏi danh sách. Mã nguồn trên đĩa được giữ nguyên.");
-    const answer=await ask("Gỡ "+list.length+" project khỏi WorkSpace?",details.join("\n"),
-      [["cancel","Hủy"],["yes",managed.length?"Dừng và gỡ":"Gỡ khỏi danh sách",true]]);
+    if(managed.length)details.push(wsT("Sẽ dừng ")+managed.length+wsT(" project đang chạy trong WorkSpace."));
+    if(sessions.length)details.push(wsT("Sẽ đóng ")+sessions.length+wsT(" tab terminal của các project này."));
+    if(list.some(p=>p.external))details.push(wsT("Phiên chạy bên ngoài vẫn tiếp tục."));
+    details.push(wsT("Chỉ gỡ khỏi danh sách. Mã nguồn trên đĩa được giữ nguyên."));
+    const answer=await ask(wsT("Gỡ ")+list.length+wsT(" project khỏi WorkSpace?"),details.join("\n"),
+      [["cancel",wsT("Hủy")],["yes",managed.length?wsT("Dừng và gỡ"):wsT("Gỡ khỏi danh sách"),true]]);
     if(answer!=="yes")return;
     for(const p of list){
-      if(pending(p)||projects.get(p.id)!==p)throw Error("Trạng thái project đã thay đổi. Hãy chọn lại.");
+      if(pending(p)||projects.get(p.id)!==p)throw Error(wsT("Trạng thái project đã thay đổi. Hãy chọn lại."));
       if(busy(p)&&!p.external){
-        if(!managed.includes(p)||!await stop(p))throw Error("Chưa dừng được "+p.name);
+        if(!managed.includes(p)||!await stop(p))throw Error(wsT("Chưa dừng được ")+p.name);
       }
     }
     for(const t of sessions)if(!t.dead)await closeTerminal(t.id);
     if(sessions.some(t=>!t.dead)||list.some(p=>pending(p)||(busy(p)&&!p.external))){
-      throw Error("Chưa thể gỡ khi project hoặc terminal đang chuyển trạng thái.");
+      throw Error(wsT("Chưa thể gỡ khi project hoặc terminal đang chuyển trạng thái."));
     }
     for(const p of list){
       if(!demo)await call("db_binding",{path:p.path,clear:true});
@@ -1781,7 +1842,7 @@
       tab="logs";
     }
     saveProjects();groupOptions();projectOptions();
-    paintTable();paintInspector(true);paintDoctor();toast("Đã gỡ "+list.length+" project khỏi danh sách.");
+    paintTable();paintInspector(true);paintDoctor();toast(wsT("Đã gỡ ")+list.length+wsT(" project khỏi danh sách."));
   }
   click("remove-project",()=>removeProjects([getCurrent()]));
   click("remove-selected",()=>removeProjects([...selected].map(id=>projects.get(id))));
@@ -1795,7 +1856,7 @@
   }
   function putLog(z){
     const p=projects.get(z?.id);if(!p)return;
-    const msg=String(z.line??""),n=++p.seq;
+    const line=String(z.line??""),msg=line.startsWith("[WorkSpace] ")?wsError(line):line,n=++p.seq;
     dev.build(p,msg);
     p.log[(n-1)%1500]={n,msg,ts:finite(z.ts)&&Math.abs(z.ts)<8.64e15?z.ts:Date.now(),
       stream:z.stream==="err"?"err":"out",level:levelOf(msg,z.stream)};
@@ -1813,7 +1874,7 @@
     div.lastElementChild.textContent=z.msg;return div;
   }
   function followButton(v){
-    $("follow").innerHTML=icon(v.follow?"pause":"play")+(v.follow?"Đang follow":"Bật follow");
+    $("follow").innerHTML=icon(v.follow?"pause":"play")+(v.follow?wsT("Đang follow"):wsT("Bật follow"));
     $("follow").setAttribute("aria-pressed",String(v.follow));
   }
   function paintLogs(force){
@@ -1837,7 +1898,7 @@
     if(v.follow)box.scrollTop=box.scrollHeight;
     else if(reset||top!==box.scrollTop)box.scrollTop=Math.max(0,top);
     lastScroll=box.scrollTop;v.top=lastScroll;
-    text("log-count",`${box.childElementCount} dòng khớp / ${p.count} dòng trong bộ đệm`);
+    text("log-count",`${box.childElementCount} ${wsT("dòng khớp /")} ${p.count} ${wsT("dòng trong bộ đệm")}`);
   }
   $("logbox").addEventListener("scroll",()=>{
     const p=getCurrent();if(!p||page!=="projects"||tab!=="logs")return;
@@ -1854,43 +1915,43 @@
     for(let n=p.seq-p.count+1;n<=p.seq;n++){
       const z=p.log[(n-1)%1500];if(logMatch(z,v))lines.push(`${clock(z.ts)} ${z.level.toUpperCase()} [${z.stream}] ${z.msg}`);
     }
-    if(!lines.length)return toast("Không có dòng khớp để copy.");
+    if(!lines.length)return toast(wsT("Không có dòng khớp để copy."));
     const content=lines.join("\n");
-    try{await navigator.clipboard.writeText(content);toast(`Đã copy ${lines.length} dòng.`);}
+    try{await navigator.clipboard.writeText(content);toast(`${wsT("Đã copy")} ${lines.length} ${wsT("dòng.")}`);}
     catch{
       const ta=document.createElement("textarea");ta.readOnly=true;ta.rows=10;ta.style.width="100%";ta.value=content;
-      await ask("Nhấn Ctrl+C để sao chép log",ta,[["ok","Đóng"]],()=>setTimeout(()=>{ta.focus();ta.select();},0));
+      await ask(wsT("Nhấn Ctrl+C để sao chép log"),ta,[["ok",wsT("Đóng")]],()=>setTimeout(()=>{ta.focus();ta.select();},0));
     }
   });
   click("clear-log",async()=>{
     const p=getCurrent();if(!p)return;
-    if(await ask("Xóa bộ đệm log?",`Xóa toàn bộ log của ${p.name} trong giao diện. Không xóa file.`,
-      [["cancel","Hủy"],["yes","Xóa log",true]])==="yes"){
+    if(await ask(wsT("Xóa bộ đệm log?"),`${wsT("Xóa toàn bộ log của")} ${p.name} ${wsT("trong giao diện. Không xóa file.")}`,
+      [["cancel",wsT("Hủy")],["yes",wsT("Xóa log"),true]])==="yes"){
       p.log=new Array(1500);p.count=0;if(getCurrent()===p)paintLogs(true);
     }
   });
   function gitDetails(p,g){
-    if(!g?.isRepo)return g?"Không phải repo hoặc Git chưa sẵn sàng":"Đang đọc Git…";
+    if(!g?.isRepo)return g?wsT("Không phải repo hoặc Git chưa sẵn sàng"):wsT("Đang đọc Git…");
     const color=g.dirty>0?"amber":g.behind>0?"danger-text":p.synced&&g.behind===0&&g.dirty===0?"good":"muted";
-    const dirty=g.dirty==null?"Chưa rõ thay đổi":g.dirty===0?"Không có thay đổi":g.dirty+" file đang sửa";
+    const dirty=g.dirty==null?wsT("Chưa rõ thay đổi"):g.dirty===0?wsT("Không có thay đổi"):g.dirty+wsT(" file đang sửa");
     const time=g.fetchedAt?new Date(g.fetchedAt*1000):null;
     const pad=n=>String(n).padStart(2,"0");
-    const fetch=time?`fetch lúc ${pad(time.getHours())}:${pad(time.getMinutes())} ${pad(time.getDate())}/${pad(time.getMonth()+1)}`:"Chưa rõ lần fetch";
+    const fetch=time?`${wsT("fetch lúc")} ${pad(time.getHours())}:${pad(time.getMinutes())} ${pad(time.getDate())}/${pad(time.getMonth()+1)}`:wsT("Chưa rõ lần fetch");
     const [hash,...message]=(g.lastCommit||"").split(" ");
     return `<div class="git-branch-line ${color}">${icon("git")}
-      <strong>${esc(g.branch||"HEAD")} → ${esc(g.upstream||"Chưa có upstream")}</strong>
-      <span title="Commit cần pull / commit đi trước">↓${g.behind??"—"} ↑${g.ahead??"—"}</span>
-      <span>${dirty}${p.syncFailed?" · Fetch lỗi, đang xem dữ liệu cục bộ":""}</span></div>
-      <div class="git-subject">${hash?`<code>${esc(hash)}</code> ${esc(message.join(" "))}`:"Chưa có commit"}</div>
+      <strong>${esc(g.branch||"HEAD")} → ${esc(g.upstream||wsT("Chưa có upstream"))}</strong>
+      <span title="${wsT("Commit cần pull / commit đi trước")}">↓${g.behind??"—"} ↑${g.ahead??"—"}</span>
+      <span>${dirty}${p.syncFailed?wsT(" · Fetch lỗi, đang xem dữ liệu cục bộ"):""}</span></div>
+      <div class="git-subject">${hash?`<code>${esc(hash)}</code> ${esc(message.join(" "))}`:wsT("Chưa có commit")}</div>
       <div class="git-location"><span>${esc(g.repoRoot||p.path)}</span>
-        <span>${esc(g.remoteUrl||"Chưa có remote")}</span>
-        <time title="${time?esc(time.toLocaleString("vi-VN")):""}">${fetch}</time></div>`;
+        <span>${esc(g.remoteUrl||wsT("Chưa có remote"))}</span>
+        <time title="${time?esc(time.toLocaleString(wsT("vi-VN"))):""}">${fetch}</time></div>`;
   }
   function paintGit(p){
     const g=p.git;
     $("git-values").innerHTML=gitDetails(p,g);
     $("pull").disabled=p.pulling||!g?.isRepo;
-    $("pull").innerHTML=icon("down")+(p.pulling?"Đang xử lý…":"Pull --ff-only");
+    $("pull").innerHTML=icon("down")+(p.pulling?wsT("Đang xử lý…"):"Pull --ff-only");
     $("git-output").hidden=!p.gitOutput;text("git-output",p.gitOutput);
   }
   function refreshGit(p){
@@ -1934,7 +1995,7 @@
   function paintRefs(p,refs){
     const list=$("ref-list");
     list.replaceChildren();
-    for(const [kind,label] of [["heads","Nhánh local"],["remotes","Remote"],["tags","Tags"]]){
+    for(const [kind,label] of [["heads",wsT("Nhánh local")],["remotes",wsT("Remote")],["tags",wsT("Tags")]]){
       const heading=document.createElement("h3");
       heading.textContent=label;list.append(heading);
       for(const ref of refs.filter(r=>r.kind===kind)){
@@ -1942,13 +2003,13 @@
         button.innerHTML=icon(kind==="remotes"?"folder":"git")+"<span>"+esc(ref.name)+"</span>"+(ref.active?'<i class="dot good"></i>':"");
         button.classList.toggle("current",ref.active);
         CM.bind(button,()=>refMenu(p,ref));
-        button.title=kind==="tags"?"Tìm trong lịch sử":"Chuyển sang "+ref.name;
+        button.title=kind==="tags"?wsT("Tìm trong lịch sử"):wsT("Chuyển sang ")+ref.name;
         button.onclick=act(async()=>{
           if(ref.active)return;
           if(kind==="tags"){
             $("commit-search").value=ref.name;filterHistory();return;
           }
-          if(await ask("Chuyển nhánh?",p.name+" → "+ref.name,[["cancel","Hủy"],["ok","Chuyển",true]])==="ok"){
+          if(await ask(wsT("Chuyển nhánh?"),p.name+" → "+ref.name,[["cancel",wsT("Hủy")],["ok",wsT("Chuyển"),true]])==="ok"){
             await changeGit(p,kind==="heads"?"switch":"track",ref.name);
           }
         });
@@ -1961,8 +2022,8 @@
     const version=++detailVersion;
     for(const b of all(".history [data-git]"))b.classList.toggle("current",b.dataset.git===action);
     for(const row of $("commit-list").children)row.classList.toggle("current",row===button);
-    text("diff-heading",hash?(action==="commit"?hash.slice(0,10):hash):action==="working"?"Thay đổi trong thư mục":"Đã stage");
-    text("git-diff","Đang đọc…");
+    text("diff-heading",hash?(action==="commit"?hash.slice(0,10):hash):action==="working"?wsT("Thay đổi trong thư mục"):wsT("Đã stage"));
+    text("git-diff",wsT("Đang đọc…"));
     try{
       const entries=!demo&&["working","staged"].includes(action)?await gitCall(p,"files"):"";
       const changes=demo&&action==="working"?await gitCall(p,"changes"):"";
@@ -1972,7 +2033,7 @@
       $("git-diff").innerHTML=output.trim()?output.slice(0,400000).split("\n").map(line=>{
         const color=line.startsWith("+")?"good":line.startsWith("-")?"danger-text":line.startsWith("@@")?"accent":"";
         return '<span class="'+color+'">'+esc(line)+'</span>';
-      }).join("\n")+(output.length>400000?"\n… Đã rút gọn":""):entries?"Chọn file để xem diff.":"Không có thay đổi.";
+      }).join("\n")+(output.length>400000?wsT("\n… Đã rút gọn"):""):entries?wsT("Chọn file để xem diff."):wsT("Không có thay đổi.");
       if(entries)fileRows(p,entries,action);
       $("git-diff").scrollTop=0;
     }catch(e){if(version===detailVersion)text("git-diff",errorText(e));}
@@ -2025,7 +2086,7 @@
       list.append(button);
     }
     $("history-scroll").style.setProperty("--graph-width",Math.max(74,x(maxLanes))+"px");
-    if(!list.children.length)text("commit-list","Chưa có commit.");
+    if(!list.children.length)text("commit-list",wsT("Chưa có commit."));
     filterHistory();
   }
   function filterHistory(){
@@ -2037,19 +2098,19 @@
     const p=repoProject(),version=++repoVersion;
     detailVersion++;
     for(const id of ["ref-list","commit-list","git-diff","diff-heading"])text(id,"");
-    text("repo-status",p?"Đang đọc "+p.path:"Thêm project trong Projects để xem Git.");
+    text("repo-status",p?wsT("Đang đọc ")+p.path:wsT("Thêm project trong Projects để xem Git."));
     if(!p)return;
     try{
       await refreshGit(p);
       if(version!==repoVersion)return;
-      if(!p.git?.isRepo){text("repo-status","Thư mục chưa có Git · "+p.path);return;}
+      if(!p.git?.isRepo){text("repo-status",wsT("Thư mục chưa có Git · ")+p.path);return;}
       const refs=parseRefs(await gitCall(p,"branches"));
       const raw=await gitCall(p,"history");
       if(version!==repoVersion)return;
       paintRefs(p,refs);
       const g=p.git;
       $("repo-status").innerHTML=`<strong>${icon("git")}${esc(g.branch||"HEAD")}</strong>
-        <span class="${g.dirty?"amber":"good"}">${g.dirty??"—"} thay đổi</span>
+        <span class="${g.dirty?"amber":"good"}">${g.dirty??"—"} ${wsT("thay đổi")}</span>
         <span title="Ahead / Behind">↑ ${g.ahead??"—"}　↓ ${g.behind??"—"}</span>
         <small>${esc(p.path)}</small>`;
       drawHistory(p,raw);
@@ -2059,20 +2120,20 @@
   let gitBusy=false;
   window.gitTools({$,call,ask,act,projects,esc,toast,confirmMenu,repoProject,loadRepository,
     locked:async work=>{
-      if(gitBusy)throw Error("Đang xử lý Git");
+      if(gitBusy)throw Error(wsT("Đang xử lý Git"));
       gitBusy=true;
       try{await work()}finally{gitBusy=false;await loadRepository();scheduleGit(500)}
     }});
   async function changeGit(p,action,value=""){
-    if(gitBusy)return toast("Git đang xử lý.");
-    gitBusy=true;p.pulling=true;p.gitOutput="Đang chạy Git…";
+    if(gitBusy)return toast(wsT("Git đang xử lý."));
+    gitBusy=true;p.pulling=true;p.gitOutput=wsT("Đang chạy Git…");
     const controls=all("[data-git],#pull,#git-project");
     controls.forEach(b=>b.disabled=true);
     try{
       const output=action==="pull"?await call("git_pull",{path:p.path}):await gitCall(p,action,value);
-      p.gitOutput=output.trim()||"Thành công";
+      p.gitOutput=output.trim()||wsT("Thành công");
       if(action==="fetch"||action==="pull"){p.synced=true;p.syncFailed=false;}
-      toast(p.name+" · "+action+" thành công");
+      toast(p.name+" · "+action+wsT(" thành công"));
     }catch(e){p.gitOutput=errorText(e);toast(p.gitOutput,true);}
     finally{
       try{
@@ -2087,7 +2148,7 @@
   }
   async function gitButton(action){
     const p=page==="git"?repoProject():getCurrent();
-    if(!p)return toast("Chọn project trước.");
+    if(!p)return toast(wsT("Chọn project trước."));
     if(action==="view")return showPage("git");
     if(action==="reload")return loadRepository();
     if(action==="working"||action==="staged")return showDiff(p,action);
@@ -2095,14 +2156,14 @@
       const input=document.createElement(action==="create"?"input":"select");
       const refs=action==="choose"?parseRefs(await gitCall(p,"branches")).filter(r=>!r.active&&r.kind!=="tags"):[];
       if(action==="choose"){
-        if(!refs.length)return toast("Chưa có nhánh khác. Hãy Fetch trước.");
+        if(!refs.length)return toast(wsT("Chưa có nhánh khác. Hãy Fetch trước."));
         refs.forEach((r,i)=>input.add(new Option((r.kind==="remotes"?"Remote · ":"")+r.name,i)));
       }else input.placeholder="feature/ten-nhanh";
-      const label=action==="create"?"Tạo và chuyển sang nhánh mới":"Chuyển nhánh";
+      const label=action==="create"?wsT("Tạo và chuyển sang nhánh mới"):wsT("Chuyển nhánh");
       input.setAttribute("aria-label",label);
-      if(await ask(label+" · "+p.name,input,[["cancel","Hủy"],["ok","Xác nhận",true]])!=="ok")return;
+      if(await ask(label+" · "+p.name,input,[["cancel",wsT("Hủy")],["ok",wsT("Xác nhận"),true]])!=="ok")return;
       const ref=refs[input.value],value=ref?.name??input.value.trim();
-      if(!value)return toast("Cần nhập tên nhánh.",true);
+      if(!value)return toast(wsT("Cần nhập tên nhánh."),true);
       return changeGit(p,ref?(ref.kind==="heads"?"switch":"track"):"create",value);
     }
     return changeGit(p,action);
@@ -2115,26 +2176,26 @@
     const [url,steps,verify]=window.toolGuides[t.id];
     const body=document.createElement("div");
     body.className="tool-guide";
-    body.innerHTML='<div>'+esc(steps)+'</div><small>Kiểm tra trong terminal mới</small><code>'+esc(verify)+'</code>'+
-      '<p>Nếu PATH thay đổi, hãy thoát hẳn WorkSpace từ khay hệ thống rồi mở lại và chọn Doctor → Kiểm tra lại.</p>'+
+    body.innerHTML='<div>'+esc(wsT(steps))+`</div><small>${wsT("Kiểm tra trong terminal mới")}</small><code>`+esc(verify)+'</code>'+
+      `<p>${wsT("Nếu PATH thay đổi, hãy thoát hẳn WorkSpace từ khay hệ thống rồi mở lại và chọn Doctor → Kiểm tra lại.")}</p>`+
       '<small>'+esc(url)+'</small>';
-    const choice=await ask("Cài "+t.label,body,[["close","Đóng"],["copy","Sao chép lệnh kiểm tra"],["open","Mở trang chính thức",true]]);
+    const choice=await ask(wsT("Cài ")+t.label,body,[["close",wsT("Đóng")],["copy",wsT("Sao chép lệnh kiểm tra")],["open",wsT("Mở trang chính thức"),true]]);
     if(choice==="open")await call("open_external",{target:url});
-    if(choice==="copy"){await CM.copy(verify);toast("Đã sao chép lệnh kiểm tra.");}
+    if(choice==="copy"){await CM.copy(verify);toast(wsT("Đã sao chép lệnh kiểm tra."));}
   }
   function paintDoctor(){
     const list=[...tools.values()], missing=list.filter(t=>!t.version).length;
-    text("doctor-summary",toolsKnown?`${list.length-missing}/${list.length} sẵn sàng`:"Chưa kiểm tra");
+    text("doctor-summary",toolsKnown?`${list.length-missing}/${list.length} ${wsT("sẵn sàng")}`:wsT("Chưa kiểm tra"));
     $("tools").innerHTML=list.map(t=>{
       const ps=[...projects.values()].filter(p=>t.id==="git"||requirements(p).includes(t.id));
       const logo=({cargo:"rust",dotnet:"dotnetcore",node:"nodejs",mvn:"maven"})[t.id]||t.id;
       return `<div class="tool" data-tool="${esc(t.id)}"><img class="tool-logo" alt="" src="vendor/tool-icons/${esc(logo)}.svg"><div><b>${esc(t.label)}</b>
-        <small>${esc(t.version||"Không phát hiện trong PATH")}</small>
-        <small>Dùng cho: ${esc(ps.map(p=>p.name).join(", ")||"Chưa có project tương ứng")}</small></div>
-        <div class="rhs actions">${t.version?'<span class="badge running"><i class="dot"></i>Sẵn sàng</span>':
-          `<button data-guide="${esc(t.id)}">Hướng dẫn cài</button>`+
-          (t.wingetId?`<button data-install="${esc(t.id)}" class="amber" ${installing.has(t.id)?"disabled":""}>${icon("down")}${installing.has(t.id)?"Đang cài…":"Cài đặt"}</button>`:"")}</div></div>`;
-    }).join("")||'<div class="empty">Chưa có kết quả kiểm tra công cụ.</div>';
+        <small>${esc(t.version||wsT("Không phát hiện trong PATH"))}</small>
+        <small>${wsT("Dùng cho:")} ${esc(ps.map(p=>p.name).join(", ")||wsT("Chưa có project tương ứng"))}</small></div>
+        <div class="rhs actions">${t.version?`<span class="badge running"><i class="dot"></i>${wsT("Sẵn sàng")}</span>`:
+          `<button data-guide="${esc(t.id)}">${wsT("Hướng dẫn cài")}</button>`+
+          (t.wingetId?`<button data-install="${esc(t.id)}" class="amber" ${installing.has(t.id)?"disabled":""}>${icon("down")}${installing.has(t.id)?wsT("Đang cài…"):wsT("Cài đặt")}</button>`:"")}</div></div>`;
+    }).join("")||`<div class="empty">${wsT("Chưa có kết quả kiểm tra công cụ.")}</div>`;
     $("check-tools").disabled=!!doctorPromise;
   }
   function checkTools(){
@@ -2150,37 +2211,37 @@
   }
   async function install(id,upgrade=false){
     const t=tools.get(id);
-    if(!t)throw Error("Doctor chưa xác định công cụ cần cài.");
-    if(installing.has(id))throw Error(`${t.label} đang được cài; đợi kiểm tra lại.`);
+    if(!t)throw Error(wsT("Doctor chưa xác định công cụ cần cài."));
+    if(installing.has(id))throw Error(`${t.label} ${wsT("đang được cài; đợi kiểm tra lại.")}`);
     installing.add(id);paintDoctor();
-    $("install-panel").hidden=false;text("install-output",`Đang cài ${t.label} (${t.wingetId})…`);
+    $("install-panel").hidden=false;text("install-output",`${wsT("Đang cài")} ${t.label} (${t.wingetId})…`);
     try{
       const out=await call("install_tool",{id,upgrade});
-      text("install-output",`${t.label}\n${out||"Trình cài không trả nội dung."}`);
-      toast(`${t.label}: trình cài đã hoàn tất.`);
+      text("install-output",`${t.label}\n${out||wsT("Trình cài không trả nội dung.")}`);
+      toast(`${t.label}${wsT(": trình cài đã hoàn tất.")}`);
     }catch(e){text("install-output",errorText(e));throw e;}
     finally{
       installing.delete(id);
       if(doctorPromise)await doctorPromise.catch(()=>{});
       await checkTools();
     }
-    if(!tools.get(id)?.version)throw Error(`Chưa thấy ${t.label} sau khi cài. Có thể cần mở lại WorkSpace để nhận PATH mới.`);
+    if(!tools.get(id)?.version)throw Error(`${wsT("Chưa thấy")} ${t.label} ${wsT("sau khi cài. Có thể cần mở lại WorkSpace để nhận PATH mới.")}`);
   }
   $("tools").onclick=act(async e=>{
     const guide=e.target.closest("[data-guide]");
     if(guide)return toolHelp(tools.get(guide.dataset.guide));
     const b=e.target.closest("[data-install]");if(!b)return;
     const t=tools.get(b.dataset.install);if(!t||t.version)return;
-    if(await ask("Cho phép cài toolchain?",`${t.label}\nGói winget: ${t.wingetId}\n\nWorkSpace sẽ yêu cầu winget tải và cài gói này. Windows có thể hỏi quyền riêng.`,
-      [["cancel","Hủy"],["yes","Cho phép cài",true]])==="yes")await install(t.id);
+    if(await ask(wsT("Cho phép cài toolchain?"),`${t.label}\n${wsT("Gói winget:")} ${t.wingetId}\n\n${wsT("WorkSpace sẽ yêu cầu winget tải và cài gói này. Windows có thể hỏi quyền riêng.")}`,
+      [["cancel",wsT("Hủy")],["yes",wsT("Cho phép cài"),true]])==="yes")await install(t.id);
   });
-  click("check-tools",async()=>{await checkTools();toast("Đã cập nhật trạng thái toolchain.");});
+  click("check-tools",async()=>{await checkTools();toast(wsT("Đã cập nhật trạng thái toolchain."));});
 
   function stateChanged(){
     paintTable();paintInspector(false);
   }
   async function start(p,fromRestart=false){
-    if(activeBuild===p)return toast("Đợi tác vụ build kết thúc trước khi chạy.",true);
+    if(activeBuild===p)return toast(wsT("Đợi tác vụ build kết thúc trước khi chạy."),true);
     if(!p||projects.get(p.id)!==p||busy(p)||p.commandBusy||p.stopToken)return;
     p.health=null;p.nextHealth=0;p.startTime=Date.now();p.waitForPort=false;
     Object.assign(p,{iisPort:null,probing:false,retryAt:0,httpReady:false,httpError:null});
@@ -2192,7 +2253,7 @@
       try{r=await call("start_project",args);}
       catch(e){
         // Chỉ thử lại lỗi trùng id đã biết, sau một exit được xác nhận.
-        if(!fromRestart||!errorText(e).includes("đang chạy rồi")||p.gen!==gen)throw e;
+        if(!fromRestart||!errorText(e).includes(wsT("đang chạy rồi"))||p.gen!==gen)throw e;
         await sleep(140);r=await call("start_project",args);
       }
       // Process cực ngắn có thể exit trước khi Promise start resolve.
@@ -2213,10 +2274,10 @@
     p.ports=[];p.gen++;p.stopToken=null;p.code=z.code;p.st=intentional||z.code===0?"stopped":"crashed";
     p.met=blankMetric();
     for(const done of [...p.waiters])done(true);
-    if(p.st==="crashed")dev.event(p,"Dừng do lỗi");
-    if(p.st==="crashed")toast(`${p.name}: process bị crash (exit code ${z.code}).`,true);
-    else if(intentional)toast(`Đã dừng ${p.name}.`);
-    putLog({id:p.id,line:`[WorkSpace] Process thoát · code ${z.code}`,
+    if(p.st==="crashed")dev.event(p,wsT("Dừng do lỗi"));
+    if(p.st==="crashed")toast(`${p.name}${wsT(": process bị crash (exit code")} ${z.code}).`,true);
+    else if(intentional)toast(`${wsT("Đã dừng")} ${p.name}.`);
+    putLog({id:p.id,line:`${wsT("[WorkSpace] Process thoát · code")} ${z.code}`,
       stream:p.st==="crashed"?"err":"out",ts:Date.now()});
     stateChanged();
   }
@@ -2242,7 +2303,7 @@
       const exited=await w.promise;
       if(!exited){
         if(stopError)throw stopError;
-        throw Error(`${p.name}: chưa nhận project-exit sau 4 giây. Không tự chạy lại; kiểm tra PID trước khi thử tiếp.`);
+        throw Error(`${p.name}${wsT(": chưa nhận project-exit sau 4 giây. Không tự chạy lại; kiểm tra PID trước khi thử tiếp.")}`);
       }
       // Event là tín hiệu xác nhận; vẫn báo lỗi IPC đến muộn nếu có.
       void request.then(ok=>{if(!ok&&stopError)toast(errorText(stopError),true);});
@@ -2252,36 +2313,76 @@
   async function stopMany(list){
     const targets=list.filter(p=>busy(p)&&!p.commandBusy&&!p.stopToken)
       .map(p=>({p,pid:p.met.pid,startedAt:p.startedAt,external:p.external,gen:p.gen}));
-    if(!targets.length)return toast("Không có process đủ điều kiện dừng.");
+    if(!targets.length)return toast(wsT("Không có process đủ điều kiện dừng."));
     const outside=targets.some(t=>t.external);
     if(outside||targets.length>1){
       const details=targets.map(({p,pid,external})=>p.name+(external?
-        " · phiên ngoài · PID "+pid+" · port "+p.ports.join(", "):"")).join("\n");
-      if(await ask("Dừng "+targets.length+" project?",details+(outside?
-        "\n\nPhiên ngoài sẽ bị buộc dừng theo PID. Thao tác đang xử lý có thể bị mất.":""),
-        [["cancel","Hủy"],["yes","Dừng",true]])!=="yes")return;
+        wsT(" · phiên ngoài · PID ")+pid+" · port "+p.ports.join(", "):"")).join("\n");
+      if(await ask(wsT("Dừng ")+targets.length+" project?",details+(outside?
+        wsT("\n\nPhiên ngoài sẽ bị buộc dừng theo PID. Thao tác đang xử lý có thể bị mất."):""),
+        [["cancel",wsT("Hủy")],["yes",wsT("Dừng"),true]])!=="yes")return;
     }
-    await pool(targets,3,async ({p,pid,startedAt,external,gen})=>{
-      try{
-        if(projects.get(p.id)!==p||p.gen!==gen||p.external!==external||p.met.pid!==pid||
-           p.stopToken||p.commandBusy||!busy(p)||(external&&p.startedAt!==startedAt))
-          throw Error(p.name+": phiên đã thay đổi, vui lòng kiểm tra lại.");
-        if(!external)return await stop(p);
-        p.stopToken={};p.gen++;stateChanged();
-        try{
-          await call("stop_external",{id:p.id,pid,startedAt});
-          p.st="stopped";p.met=blankMetric();p.external=false;p.ports=[];
-          toast(p.name+": đã dừng PID "+pid);
-        }finally{p.gen++;p.stopToken=null;stateChanged();schedulePoll(0);}
-      }catch(e){toast(errorText(e),true);}
+    await pool(targets,3,async target=>{
+      try{await stopTarget(target)}catch(e){toast(errorText(e),true)}
     });
   }
-  async function restart(p){
-    if(activeBuild===p)return toast("Đợi tác vụ build kết thúc trước khi khởi động lại.",true);
-    if(!p||p.external||p.commandBusy||p.stopToken)return;
-    const wasRunning=busy(p);
-    if(wasRunning && !await stop(p))return;
-    if(!busy(p))await launchBatch([p],wasRunning);
+  async function stopTarget({p,pid,startedAt,external,gen}){
+    if(projects.get(p.id)!==p||p.gen!==gen||p.external!==external||p.met.pid!==pid||
+       p.stopToken||p.commandBusy||!busy(p)||(external&&p.startedAt!==startedAt))
+      throw Error(p.name+wsT(": phiên đã thay đổi, vui lòng kiểm tra lại."));
+    if(!external)return stop(p);
+    p.stopToken={};p.gen++;stateChanged();
+    try{
+      await call("stop_external",{id:p.id,pid,startedAt});
+      p.st="stopped";p.met=blankMetric();p.external=false;p.ports=[];p.startedAt=null;
+      toast(p.name+wsT(": đã dừng PID ")+pid);
+      return true;
+    }finally{p.gen++;p.stopToken=null;stateChanged();schedulePoll(0);}
+  }
+  function restart(p){
+    if(p)return restartGroup([p],false);
+  }
+  async function restartGroup(list,group=true){
+    if(batchBusy)return toast(wsT("Đang chạy nhóm."));
+    if(!list.length)return;
+    batchBusy=true;stateChanged();
+    try{
+      if(!toolsKnown)await checkTools();
+      const targets=[],skipped=[];
+      for(const p of new Set(list)){
+        if(projects.get(p.id)!==p||p.stopToken||p.commandBusy||activeBuild===p||lacks(p)||
+           (p.external&&(!p.met.pid||!p.startedAt||!busy(p)))){
+          skipped.push(p.name+(lacks(p)?" · "+needed(p):""));continue;
+        }
+        targets.push({p,pid:p.met.pid,startedAt:p.startedAt,external:p.external,gen:p.gen,
+          running:busy(p),command:p.runCommand,path:p.path,port:p.override,group:p.group});
+      }
+      const skippedText=skipped.length?wsT("Bỏ qua project bận hoặc thiếu công cụ")+": "+skipped.join(", "):"";
+      if(!targets.length)return toast(skippedText,true);
+      const outside=targets.some(t=>t.external);
+      if(group||outside){
+        const lines=targets.map(t=>t.p.name+(t.external?
+          wsT(" · phiên ngoài · PID ")+t.pid+" · port "+t.p.ports.join(", "):
+          " · "+wsT(t.running?"Khởi động lại":"Chạy project"))+"\n    "+t.command);
+        if(skippedText)lines.push("\n"+skippedText);
+        if(outside)lines.push(wsT("\n\nPhiên ngoài sẽ bị buộc dừng theo PID. Thao tác đang xử lý có thể bị mất.")+"\n"+wsT("WorkSpace sẽ chạy lại bằng lệnh đã lưu."));
+        if(await ask(wsT(group?"Khởi động lại nhóm":"Khởi động lại"),lines.join("\n"),
+          [["cancel",wsT("Hủy")],["yes",wsT("Khởi động lại"),true]])!=="yes")return;
+      }
+      await pool(targets,2,async t=>{
+        const {p}=t;
+        const valid=()=>projects.get(p.id)===p&&p!==activeBuild&&!p.stopToken&&!p.commandBusy&&
+          p.runCommand===t.command&&p.path===t.path&&p.override===t.port&&p.group===t.group;
+        try{
+          if(!valid()||p.gen!==t.gen||busy(p)!==t.running||p.external!==t.external)
+            throw Error(wsT(": phiên đã thay đổi, vui lòng kiểm tra lại."));
+          if(t.running&&!await stopTarget(t))return;
+          if(!valid()||busy(p)||p.external||p.gen!==t.gen+(t.running?(t.external?2:1):0))
+            throw Error(wsT(": phiên đã thay đổi, vui lòng kiểm tra lại."));
+          await start(p,t.running);
+        }catch(e){toast(p.name+" · "+errorText(e),true)}
+      });
+    }finally{batchBusy=false;stateChanged()}
   }
   function groupProjects(){
     const group=$("group-filter").value;
@@ -2291,9 +2392,9 @@
     return groupProjects().filter(p=>selected.has(p.id));
   }
   async function launchBatch(list,fromRestart=false){
-    if(batchBusy)return toast("Một yêu cầu Run đang được xử lý.");
+    if(batchBusy)return toast(wsT("Một yêu cầu Run đang được xử lý."));
     const ps=list.filter(p=>!busy(p)&&!p.commandBusy&&!p.stopToken);
-    if(!ps.length)return toast("Không có project cần khởi động.");
+    if(!ps.length)return toast(wsT("Không có project cần khởi động."));
     batchBusy=true;paintTable();
     const runList=xs=>pool(xs,3,async p=>{
       try{await start(p,fromRestart);}catch(e){toast(`${p.name}: ${errorText(e)}`,true);}
@@ -2306,12 +2407,12 @@
         if(blocked.length){
           const ids=[...new Set(blocked.map(needed))].filter(id=>tools.get(id)?.wingetId);
           const detail=blocked.map(p=>`${p.name} → ${needed(p)}`).join("\n");
-          if(!ids.length){await ask("Thiếu công cụ trong PATH",detail,[["ok","Đóng",true]]);return;}
-          const answer=await ask("Một số project thiếu toolchain",
-            `${ready.length} project đủ điều kiện được chạy ngay.\n\n${detail}\n\n`+
-            `“Chạy tất cả” cho phép cài ${ids.map(id=>tools.get(id)?.wingetId||id).join(", ")} bằng winget, kiểm tra lại rồi chạy phần còn thiếu.\n`+
-            "“Chạy phần đủ điều kiện” và “Hủy” không cài gì, không dừng project đã khởi động.",
-            [["cancel","Hủy"],["ready","Chạy phần đủ điều kiện"],["all","Chạy tất cả",true]]);
+          if(!ids.length){await ask(wsT("Thiếu công cụ trong PATH"),detail,[["ok",wsT("Đóng"),true]]);return;}
+          const answer=await ask(wsT("Một số project thiếu toolchain"),
+            `${ready.length} ${wsT("project đủ điều kiện được chạy ngay.")}\n\n${detail}\n\n`+
+            `${wsT("“Chạy tất cả” cho phép cài")} ${ids.map(id=>tools.get(id)?.wingetId||id).join(", ")} ${wsT("bằng winget, kiểm tra lại rồi chạy phần còn thiếu.")}\n`+
+            wsT("“Chạy phần đủ điều kiện” và “Hủy” không cài gì, không dừng project đã khởi động."),
+            [["cancel",wsT("Hủy")],["ready",wsT("Chạy phần đủ điều kiện")],["all",wsT("Chạy tất cả"),true]]);
           if(answer==="all"){
             for(const id of ids){
               if(!tools.get(id)?.version){
@@ -2325,12 +2426,14 @@
     }finally{batchBusy=false;paintTable();}
   }
   async function smartRun(list){
-    if(batchBusy)return toast("Đang chạy nhóm.");
+    if(batchBusy)return toast(wsT("Đang chạy nhóm."));
     batchBusy=true;
     try{await extra.run(list,start,portOf,sleep)}finally{batchBusy=false;paintTable()}
   }
   click("smart-run",()=>smartRun(selectedProjects()));
   click("run-group",()=>launchBatch(selectedProjects()));
+  click("restart-group",()=>restartGroup(selectedProjects()));
+  click("restart-filter",()=>{if($("group-filter").value.startsWith("g:"))return restartGroup(groupProjects())});
   click("stop-group",()=>stopMany(selectedProjects()));
   click("inspect-restart",()=>restart(getCurrent()));
 
@@ -2349,11 +2452,11 @@
   function paintTermTabs(){
     $("term-tabs").innerHTML=[...terms.values()].map(t=>`<span class="term-tab">
       <button data-term="${esc(t.id)}" class="${t.id===currentTerm?"active":""}" aria-pressed="${t.id===currentTerm}">
-      ${icon("terminal")}<span class="tab-label" title="${esc(t.name)} · ${esc(t.shell)}">${esc(t.name)} · ${esc(t.shell)}${t.exited?" (đã thoát)":""}</span></button>
-      <button class="close-tab" data-close="${esc(t.id)}" title="Đóng tab" aria-label="Đóng tab ${esc(t.name)}">×</button></span>`).join("");
+      ${icon("terminal")}<span class="tab-label" title="${esc(t.name)} · ${esc(t.shell)}">${esc(t.name)} · ${esc(t.shell)}${t.exited?wsT(" (đã thoát)"):""}</span></button>
+      <button class="close-tab" data-close="${esc(t.id)}" title="${wsT("Đóng tab")}" aria-label="${wsT("Đóng tab")} ${esc(t.name)}">×</button></span>`).join("");
     $("empty-term").hidden=!!terms.size;
     const t=terms.get(currentTerm);
-    text("term-status",t?`${t.path} · ${t.exited?"Shell đã thoát":t.ready?"PTY đang mở":"Đang mở PTY"}`:"Chưa mở terminal");
+    text("term-status",t?`${t.path} · ${t.exited?wsT("Shell đã thoát"):t.ready?wsT("PTY đang mở"):wsT("Đang mở PTY")}`:wsT("Chưa mở terminal"));
     paintNav();
   }
   function selectTerm(id){
@@ -2422,13 +2525,13 @@
     const t=terms.get(id);if(!t||t.exited)return;
     if(t.closing){disposeTerm(t);return;}
     t.exited=true;t.ready=false;t.term.options.disableStdin=true;
-    t.term.write("\r\n[WorkSpace] Shell đã thoát.\r\n");paintTermTabs();
+    t.term.write(wsT("\r\n[WorkSpace] Shell đã thoát.\r\n"));paintTermTabs();
   }
   async function terminalClipboard(t,copy){
-    if(!t||t.dead)return toast("Mở một phiên terminal trước.");
+    if(!t||t.dead)return toast(wsT("Mở một phiên terminal trước."));
     if(copy){
       const selection=t.term.getSelection();
-      if(!selection)return toast("Chọn nội dung cần copy.");
+      if(!selection)return toast(wsT("Chọn nội dung cần copy."));
       await navigator.clipboard.writeText(selection);
     }else{
       const data=await navigator.clipboard.readText();
@@ -2438,8 +2541,8 @@
     t.term.focus();
   }
   async function openTerminal(p,shell){
-    if(!p)throw Error("Chọn project trước khi mở terminal.");
-    if(typeof window.Terminal!=="function")throw Error("Không nạp được global Terminal. Kiểm tra ui/vendor/xterm.js.");
+    if(!p)throw Error(wsT("Chọn project trước khi mở terminal."));
+    if(typeof window.Terminal!=="function")throw Error(wsT("Không nạp được global Terminal. Kiểm tra ui/vendor/xterm.js."));
     $("term-project").value=p.id;$("term-shell").value=shell;
     const id=globalThis.crypto?.randomUUID?.()||`term-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const host=document.createElement("div");host.className="term-host";
@@ -2480,7 +2583,7 @@
   }
   async function closeTerminal(id){
     const t=terms.get(id);if(!t||t.closing)return;
-    if(!t.ready&&!t.exited)return toast("PTY đang mở. Đợi mở xong rồi đóng tab.");
+    if(!t.ready&&!t.exited)return toast(wsT("PTY đang mở. Đợi mở xong rồi đóng tab."));
     t.closing=true;
     try{
       if(!t.exited)await call("term_close",{id});
@@ -2507,6 +2610,23 @@
     schedulePoll(0);scheduleGit(2000);
     if(page==="projects"){paintTable();paintInspector(false);tickStartup();}
   }
+  const syncStartup=act(async enabled=>{
+    const toggle=$("startup-enabled");
+    if(toggle.dataset.busy)return;
+    toggle.dataset.busy="1";
+    toggle.disabled=true;
+    try{
+      toggle.checked=await call("startup_mode",{enabled});
+      toggle.disabled=false;
+    }catch(e){
+      if(enabled!==null){
+        toggle.checked=!enabled;
+        toggle.disabled=false;
+      }
+      throw e;
+    }finally{delete toggle.dataset.busy;}
+  });
+  $("startup-enabled").onchange=e=>syncStartup(e.target.checked);
   $("tray-enabled").onchange=act(async()=>{
     const enabled=$("tray-enabled").checked;
     if(await call("background_mode",{enabled})){
@@ -2533,10 +2653,10 @@
   $("root-form").onsubmit=e=>{
     e.preventDefault();const value=$("default-root").value.trim();
     if(value&&!/^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/i.test(value)){
-      toast("Nhập đường dẫn tuyệt đối, ví dụ D:\\Dev.",true);return;
+      toast(wsT("Nhập đường dẫn tuyệt đối, ví dụ D:\\Dev."),true);return;
     }
     prefs.root=value;if(!prefs.activeRoot&&!demo)activeRoot=value;
-    savePrefs();paintTable();toast("Đã lưu thư mục mặc định.");
+    savePrefs();paintTable();toast(wsT("Đã lưu thư mục mặc định."));
   };
   click("browse-default",async()=>{
     const path=await call("pick_folder");if(!path)return;
@@ -2544,7 +2664,7 @@
   });
   $("default-shell").onchange=e=>{
     prefs.shell=e.target.value;$("term-shell").value=prefs.shell;savePrefs();
-    toast("Đã lưu shell mặc định cho tab mới.");
+    toast(wsT("Đã lưu shell mặc định cho tab mới."));
   };
   $("rate").onchange=e=>{
     prefs.rate=Number(e.target.value);savePrefs();paintNav();schedulePoll(0);
@@ -2555,7 +2675,7 @@
       $(id).replaceChildren(...shells.map(s=>new Option(s,s)));$(id).value=prefs.shell;
     }
     $("preview-banner").hidden=!demo;
-    text("session-label",demo?"Phiên xem giao diện · không truy cập máy":"Phiên WorkSpace cục bộ");
+    text("session-label",demo?wsT("Phiên xem giao diện · không truy cập máy"):wsT("Phiên WorkSpace cục bộ"));
     if(demo){
       demoRows.slice(0,5).forEach(addProject);
       for(const [i,p] of [...projects.values()].entries()){
@@ -2578,11 +2698,11 @@
           try{
             const {command}=await tauri.core.invoke("project_defaults",{path:p.path,stack:p.stack});
             if(command && command!==p.runCommand) repairs[p.id]={...p,runCommand:command};
-          }catch(e){toast("Không kiểm tra được lệnh Go của "+p.name+": "+errorText(e),true);}
+          }catch(e){toast(wsT("Không kiểm tra được lệnh Go của ")+p.name+": "+errorText(e),true);}
         }
         if(dotnet.length){
           try{Object.assign(repairs,await tauri.core.invoke("repair_dotnet",{saved:dotnet}));}
-          catch(e){toast("Không kiểm tra được cấu hình .NET: "+errorText(e),true);}
+          catch(e){toast(wsT("Không kiểm tra được cấu hình .NET: ")+errorText(e),true);}
         }
         for(const p of valid){
           const fixed=repairs[p.id];
@@ -2596,7 +2716,7 @@
     if(!demo){
       try{
         if(typeof tauri?.core?.invoke!=="function"||typeof tauri?.event?.listen!=="function")
-          throw Error("Thiếu API Tauri 2. Kiểm tra withGlobalTauri và quyền event.");
+          throw Error(wsT("Thiếu API Tauri 2. Kiểm tra withGlobalTauri và quyền event."));
         const handlers={
           "phone-quick-share":act(phoneLink.quick),
           "workspace-hidden":trayVisibility,
@@ -2607,22 +2727,29 @@
         for(const [name,fn] of Object.entries(handlers))
           releases.push(await tauri.event.listen(name,event=>fn(event.payload)));
         connected=true;
+        syncLanguage();
         void act(phoneLink.quick)();
         $("tray-setting").hidden=!await call("background_mode",{enabled:prefs.background});
       }catch(e){
         for(const off of releases.splice(0))off();
-        const b=$("bridge-error");b.hidden=false;b.textContent=`Không kết nối được backend: ${errorText(e)} Không dùng dữ liệu giả.`;
+        const b=$("bridge-error");b.hidden=false;b.textContent=`${wsT("Không kết nối được backend:")} ${errorText(e)} ${wsT("Không dùng dữ liệu giả.")}`;
         return;
       }
     }
     paintInspector(true);
     void act(async()=>{
       const info=await call("app_info");text("platform",info.os);
+      if(demo){
+        $("startup-setting").hidden=false;
+      }else if(info.os==="windows"){
+        $("startup-setting").hidden=false;
+        void syncStartup(null);
+      }
       if(!demo){
         $("updates").hidden=false;
-        click("show-license",()=>ask("Giấy phép MIT",info.license,[["ok","Đóng"]]));
+        click("show-license",()=>ask(wsT("Giấy phép MIT"),info.license,[["ok",wsT("Đóng")]]));
 
-        text("update-status","Tự kiểm tra sau khi mở và mỗi 6 giờ.");
+        text("update-status",wsT("Tự kiểm tra sau khi mở và mỗi 6 giờ."));
         setTimeout(()=>checkUpdate(),5000);
         setInterval(()=>checkUpdate(),6*60*60*1000);
       }
@@ -2643,10 +2770,10 @@
   async function checkUpdate(manual=false){
     if(disposed||hiddenToTray||updateBusy||!connected||demo)return;
     updateControls(true);
-    text("update-status","Đang kiểm tra phiên bản…");
+    text("update-status",wsT("Đang kiểm tra phiên bản…"));
     try{
       release=await call("check_update");
-      const label=release?"Có WorkSpace "+release.version:"Bạn đang dùng bản mới nhất.";
+      const label=release?wsT("Có WorkSpace ")+release.version:wsT("Bạn đang dùng bản mới nhất.");
       text("update-status",label);text("update-title",label);
       $("update-banner").hidden=!release||(!manual&&dismissed===release.version);
       $("install-update").hidden=!release;
@@ -2659,12 +2786,12 @@
     const target=release;
     updateControls(true);
     try{
-      if(await ask("Cập nhật WorkSpace "+target.version+"?",
-        "Lưu ghi chú và bản nháp SQL trước khi tiếp tục. WorkSpace sẽ tải EXE từ GitHub, xác minh chữ ký phát hành và SHA-256 rồi tự mở lại.",
-        [["cancel","Hủy"],["yes","Cập nhật và mở lại"]])!=="yes")return;
+      if(await ask(wsT("Cập nhật WorkSpace ")+target.version+"?",
+        wsT("Lưu ghi chú và bản nháp SQL trước khi tiếp tục. WorkSpace sẽ tải EXE từ GitHub, xác minh chữ ký phát hành và SHA-256 rồi tự mở lại."),
+        [["cancel",wsT("Hủy")],["yes",wsT("Cập nhật và mở lại")]])!=="yes")return;
       const d=$("dialog");
-      text("dialog-title","Đang cập nhật WorkSpace "+target.version);
-      text("dialog-body","Đang tải và kiểm tra bản phát hành. Vui lòng giữ cửa sổ này mở.");
+      text("dialog-title",wsT("Đang cập nhật WorkSpace ")+target.version);
+      text("dialog-body",wsT("Đang tải và kiểm tra bản phát hành. Vui lòng giữ cửa sổ này mở."));
       $("dialog-actions").replaceChildren();
       d.oncancel=e=>e.preventDefault();
       d.showModal();
@@ -2684,5 +2811,16 @@
     // Không dựa vào invoke bất đồng bộ trong unload để bảo đảm kill process.
     for(const t of terms.values()){t.observer?.disconnect();clearTimeout(t.fitTimer);}
   });
-  init().catch(e=>toast(`Không khởi tạo được WorkSpace: ${errorText(e)}`,true));
+  function syncLanguage(){
+    if(!demo&&connected)void act(()=>call("set_language",{language:document.documentElement.lang}))();
+  }
+  window.addEventListener("workspace-language",()=>{
+    syncLanguage();
+    translatePages();
+    paintNav();
+    paintSettings();
+    text("session-label",demo?wsT("Phiên xem giao diện · không truy cập máy"):wsT("Phiên WorkSpace cục bộ"));
+    groupOptions();projectOptions();paintTable();paintDoctor();
+  });
+  init().catch(e=>toast(`${wsT("Không khởi tạo được WorkSpace:")} ${errorText(e)}`,true));
 })();
