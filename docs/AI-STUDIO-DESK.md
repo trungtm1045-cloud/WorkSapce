@@ -48,3 +48,27 @@ Chọn model rồi kéo thanh mức suy luận nếu nhà cung cấp trả nhi�
 ## Giới hạn
 
 Chat chỉ gửi văn bản. Auto approve và Full action chưa cấp quyền thực thi. Enter gửi, Shift+Enter xuống dòng. Có thể đổi sang Ctrl+Enter trong menu tiêu đề.
+
+
+## Grok Build và DeepSeek Harness (native)
+
+AI Studio nhận diện ứng dụng/CLI được cài cục bộ, không hiện trạng thái đăng nhập hoặc hạn mức giả. Khi chọn mở, ứng dụng chạy client chính hãng trong thư mục dữ liệu riêng, không tự gửi prompt, không cài đặt hay đọc credential. Chưa hỗ trợ chat thống nhất, model picker, quota hoặc bàn giao context cho hai hãng này.
+
+- Grok Build: [hướng dẫn cài đặt](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/01-getting-started.md). Mở CLI, đăng nhập OAuth trình duyệt nếu client yêu cầu. WorkSpace dùng GROK_HOME riêng để tránh đổi session Grok đang có.
+- DeepSeek Harness: [bản cài chính hãng](https://github.com/deepseek-ai/deepseek-harness/releases). Ưu tiên app desktop; nếu chỉ có CLI, mở Harness bằng profile web cục bộ. Điền API key trong client chính hãng nếu được yêu cầu; các lượt gọi model có thể tính phí.
+
+Cả hai hỗ trợ ACP (`grok agent stdio`, `dsh --profile acp`), nhưng cần adapter có xác minh danh tính, từ chối quyền mặc định, cấu hình giới hạn tool và kiểm thử trên tài khoản được cho phép trước khi gắn với luồng chat Studio.
+
+## Nhận diện nhà cung cấp
+
+WorkSpace là ứng dụng độc lập, không thuộc các nhà cung cấp AI và không tuyên bố được tài trợ hoặc bảo trợ. Tên sản phẩm chỉ nhận diện client tương ứng. Biểu tượng ứng dụng được lấy từ client đã cài trên chính máy Windows người sử dụng; không nhúng hình nhái, không tải URL logo khi chạy. Nếu chưa cài hoặc không lấy được icon, giao diện hiện nhãn chữ trung tính. Quyền đối với nhãn hiệu và icon thuộc các chủ sở hữu tương ứng. Khi phát hành công khai, kiểm tra quy định và xin phép nếu cần: [OpenAI](https://openai.com/brand/), [Google](https://about.google/brand-resource-center/guidance/), [DeepSeek](https://github.com/deepseek-ai/awesome-deepseek-integration/blob/main/docs/_logo%20svg/guidelines.md), [Anthropic](https://www.anthropic.com/legal), [xAI](https://x.ai/).
+
+## Bot Chat (hồ sơ trình duyệt)
+
+Đặt tên và thêm nhiều hồ sơ Bot Chat riêng. Dot, Claude Duet, Gemini Spark và Meta Muse được mở bằng cửa sổ Chrome hoặc Edge thông thường, tại địa chỉ chính hãng. Spark cần chọn Agent trong Gemini. Mỗi ID hồ sơ và hãng có thư mục dữ liệu trình duyệt riêng dưới dữ liệu ứng dụng cục bộ. Hai hồ sơ khác nhau không tự dùng chung phiên đăng nhập; đăng nhập ở trình duyệt do người dùng thực hiện. WorkSpace không đọc cookie, token, mật khẩu, lịch sử hay nội dung chat. Xóa tên hồ sơ trong giao diện chỉ bỏ liên kết, **không xóa dữ liệu trình duyệt**. Cần quản lý dữ liệu này trên máy nếu không dùng nữa.
+
+Grok Bot là ứng dụng khác Grok chat. Nếu có Bot ID phù hợp và giao thức chính hãng đã đăng ký, WorkSpace mở URL deep link tạo bản nháp trống, không tự gửi. Nếu không, mở [trang thiết lập Grok Bot](https://grok.com/product/bot). Native app quản lý tài khoản riêng: phải chọn đúng tài khoản thủ công, không đảm bảo tách nhiều tài khoản. Bot Chat không đưa nội dung vào luồng chat SQLite/CLI của Studio, không báo quota hoặc tự gửi prompt.
+
+## Logo hãng AI
+
+Studio hiển thị icon chính hãng trích từ ứng dụng đã cài khi có thể. Khi Claude, DeepSeek hoặc Grok chưa có icon app, owner có thể đặt PNG logo cá nhân đã có quyền sử dụng vào `%LOCALAPPDATA%\com.modozu.workspace\provider-icons\claude.png`, `deepseek.png`, `grok.png` (chính xác tên này; launcher dựa trên thư mục app local của Tauri tại runtime). File PNG tối đa 256 KiB, mỗi chiều từ 1 đến 512 pixel, không symlink/reparse point; hình sai chuẩn bị bỏ qua. Không tải icon từ mạng tự động, không kèm logo bên thứ ba trong Git hay bộ cài. Logo là nhãn nhận diện hãng, không xác nhận quan hệ hợp tác; các quyền đối với nhãn hiệu thuộc chủ sở hữu tương ứng. Chỉ dùng artwork có nguồn hợp lệ và không phân phối bản cá nhân nếu chưa được phép.

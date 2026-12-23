@@ -52,6 +52,19 @@ pub struct Studio {
     root: PathBuf,
     lock: Mutex<Inner>,
 }
+// Logout may mutate authentication but must never delete local sessions, memo
+// or bindings. Holding the journal mutex through the bounded auth operation
+// prevents a new turn from starting between this check and logout.
+fn check_profile_logout(inner:&Inner,label:&str,confirm_shared:bool)->Res<()>{
+    let _=logout_target(label,confirm_shared).map_err(String::from)?;
+    for (index,target) in LABELS.iter().enumerate(){
+        let affected=if label=="G"{!codex_label(target)}else{*target==label};
+        if !affected {continue}
+        let active:bool=db(inner.conn.query_row("SELECT EXISTS(SELECT 1 FROM turn t JOIN session s ON s.id=t.sid WHERE s.profile=?1 AND t.status IN ('running','queued','paused','uncertain','scheduled'))",[index],|r|r.get(0)))?;
+        if active || inner.live[index].is_some(){return Err("busy".into())}
+    }
+    Ok(())
+}
 struct Job {
     id: String,
     sid: String,
@@ -86,6 +99,7 @@ fn models(p: &str, root: &Path) -> Probe<Value> {
     let google = !codex_label(p);
     let path = program(if google { "agy" } else { "codex" })?;
     let data = if google {
+        let scope=initialized_scope(p)?;
         let dir = root.join("catalog");
         std::fs::create_dir_all(&dir).map_err(|_| "storage")?;
         let mut server = Server::start(spawn_scoped(
@@ -98,7 +112,7 @@ fn models(p: &str, root: &Path) -> Probe<Value> {
                 "--include-default-customizations=false",
             ],
             &dir,
-            None,isolated(p)?.as_deref(),
+            None,scope.as_deref(),
         )?)?;
         server.rpc(1,"initialize",json!({"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"workspace_studio","version":"1"}}))?;
         server.rpc(2, "session/new", json!({"cwd":dir,"mcpServers":[]}))?["models"]
@@ -106,7 +120,9 @@ fn models(p: &str, root: &Path) -> Probe<Value> {
             .clone()
     } else {
         let mut server = connect_codex(&path, p, None)?;
-        server.rpc(2, "model/list", json!({"limit":100,"includeHidden":false}))?["data"].clone()
+        let info=server.rpc(2,"account/read",json!({"refreshToken":false}))?;
+        codex_account_identity(&info)?.ok_or("signedOut")?;
+        server.rpc(3, "model/list", json!({"limit":100,"includeHidden":false}))?["data"].clone()
     };
     let mut result = vec![];
     for entry in data.as_array().ok_or("protocol")?.iter().take(100) {
@@ -125,7 +141,7 @@ fn account_owner(label: &str, root: &Path) -> Res<String> {
     let email = if codex_label(label) {
         codex(&program("codex")?, label)?.1.ok_or("signedOut")?
     } else {
-        let scope = isolated(label)?;
+        let scope = initialized_scope(label)?;
         let raw = scoped_output(&program("agy")?, &["login","--status"], root, scope.as_deref())?;
         raw.trim().strip_prefix("Signed in as ")
             .and_then(|v|v.strip_suffix(" (Google OAuth)."))
@@ -251,6 +267,13 @@ impl Studio {
         }))
     }
     pub fn handle(self: &Arc<Self>, v: Value) -> Res<Value> {
+        if v["op"]=="logoutProfile"{
+            let label=field(&v,"profile")?;
+            let confirmed=v["confirmShared"].as_bool()==Some(true);
+            let inner=self.lock.lock().map_err(|_|"storage")?;
+            check_profile_logout(&inner,label,confirmed)?;
+            return logout_profile(label,confirmed).map_err(String::from)
+        }
         if v["op"] == "refreshPrices" {return self.refresh_prices()}
         if v["op"] == "models" {
             return models(field(&v, "profile")?, &self.root).map_err(String::from);
@@ -543,7 +566,7 @@ impl Studio {
     }
 
     fn google(&self, j: &Job, path: &Path, dir: &Path) -> Probe<Answer> {
-        let scope=isolated(LABELS[j.profile])?;
+        let scope=initialized_scope(LABELS[j.profile])?;
         let login = scoped_output(path, &["login", "--status"], dir,scope.as_deref())?;
         let email = login
             .trim()
@@ -717,15 +740,7 @@ impl Studio {
         }
         let mut server = connect_codex(&path, LABELS[j.profile], Some(&dir))?;
         let info = server.rpc(2, "account/read", json!({"refreshToken":false}))?;
-        let acc = &info["account"];
-        if acc["type"] != "chatgpt" {
-            return Err("signedOut");
-        }
-        let email = acc["email"]
-            .as_str()
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .ok_or("signedOut")?;
+        let email=codex_account_identity(&info)?.ok_or("signedOut")?;
         let owner = Sha256::digest(email.as_bytes())
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -1013,6 +1028,37 @@ mod tests {
         for op in ["operations","lab","resources","connect","dispatch"] {
             assert!(app.handle(json!({"op":op})).is_err());
         }
+    }
+    #[test]
+    fn logout_blocks_active_jobs_and_preserves_local_rows(){
+        let dir=tempfile::tempdir().unwrap();
+        let app=Studio::open(dir.path().into()).unwrap();
+        for p in ["A","B","G","GB"]{
+            app.handle(json!({"op":"create","id":p,"profile":p,"title":p})).unwrap();
+        }
+        app.handle(json!({"op":"saveMemo","session":"A","count":0,"from":"A","note":"keep this"})).unwrap();
+        {
+            let inner=app.lock.lock().unwrap();
+            inner.conn.execute("UPDATE session SET owner='owner-a',thread='thread-a' WHERE id='A'",[]).unwrap();
+            for (id,sid) in [("one","A"),("two","GB")] {
+                inner.conn.execute("INSERT INTO turn(id,sid,prompt,status,created) VALUES(?1,?2,?3,'running',0)",params![id,sid,seal("private fixture").unwrap()]).unwrap();
+            }
+            for state in ["running","queued","paused","uncertain","scheduled"]{
+                inner.conn.execute("UPDATE turn SET status=?1",[state]).unwrap();
+                assert_eq!(check_profile_logout(&inner,"A",false),Err("busy".into()));
+                assert_eq!(check_profile_logout(&inner,"G",true),Err("busy".into()));
+                assert_eq!(check_profile_logout(&inner,"B",false),Ok(()));
+                assert_eq!(check_profile_logout(&inner,"GB",true),Err("sharedAuthScope".into()));
+            }
+            inner.conn.execute("UPDATE turn SET status='completed'",[]).unwrap();
+            assert_eq!(check_profile_logout(&inner,"A",false),Ok(()));
+            assert_eq!(check_profile_logout(&inner,"G",false),Err("sharedAuthScope".into()));
+            assert_eq!(check_profile_logout(&inner,"G",true),Ok(()));
+            assert_eq!(inner.conn.query_row("SELECT count(*) FROM turn",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+            assert_eq!(inner.conn.query_row("SELECT thread FROM session WHERE id='A'",[],|r|r.get::<_,String>(0)).unwrap(),"thread-a");
+            assert_eq!(memo_text(&inner.conn,"A",false).unwrap(),"keep this");
+        }
+        // No fixture invokes the provider logout executable.
     }
     #[test]
     fn additional_profiles_and_local_delete() {

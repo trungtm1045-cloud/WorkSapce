@@ -30,6 +30,9 @@ mod local_data;
 mod powertoy;
 mod locale;
 mod studio_probe;
+mod studio_external;
+mod studio_provider_icon;
+mod studio_bots;
 mod studio_web;
 mod quick_share;
 mod phonelink;
@@ -2001,6 +2004,22 @@ fn studio_service(app:&tauri::AppHandle)->Result<std::sync::Arc<studio_probe::se
 async fn studio_task(payload: serde_json::Value, app: tauri::AppHandle,window:tauri::WebviewWindow) -> Result<serde_json::Value,String>{
     if window.label()!="main"{return Err("denied".into())}
     tauri::async_runtime::spawn_blocking(move||{
+        if payload["op"]=="openBotProfile" {
+            let root=app.path().app_local_data_dir().map_err(|_|"storage")?.join("studio-v2");
+            if !payload["botId"].is_null() && !payload["botId"].is_string(){return Err("invalid".into())}
+            return studio_bots::open(payload["provider"].as_str().unwrap_or(""),payload["id"].as_str().unwrap_or(""),payload["botId"].as_str(),&root);
+        }
+        if payload["op"]=="providerIcon" {
+            let root=app.path().app_local_data_dir().map_err(|_|"storage")?;
+            return studio_provider_icon::info(payload["vendor"].as_str().unwrap_or(""),&root);
+        }
+        if payload["op"]=="externalCliInfo" {
+            return studio_external::info(payload["vendor"].as_str().unwrap_or(""));
+        }
+        if payload["op"]=="launchExternalCli" {
+            let root=app.path().app_local_data_dir().map_err(|_|"storage")?.join("studio-v2");
+            return studio_external::launch(payload["vendor"].as_str().unwrap_or(""), &root);
+        }
         if payload["op"]=="profileInfo" {
             return studio_probe::profile_info(payload["profile"].as_str().unwrap_or("")).map_err(String::from);
         }
