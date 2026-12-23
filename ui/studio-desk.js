@@ -150,6 +150,31 @@ dialog h2{font-size:18px;margin:0}dialog p{color:var(--muted)}dialog input,dialo
 #memo{color:var(--accent);padding:2px 7px;font-size:12px}
 #model span{overflow:hidden;text-overflow:ellipsis}
 #menu .applyModel{justify-content:center;background:var(--sel)}
+
+.secHead{display:flex;align-items:center;width:100%;gap:8px;padding:8px 9px;font-weight:600;font-size:13.5px;border-radius:8px}
+.secHead:hover{background:var(--panel)}
+.secHead .chev{margin-left:auto;color:var(--mut);transition:transform .15s}
+.secHead.open .chev{transform:rotate(90deg)}
+.assist,.botRow{display:flex;align-items:center;gap:10px;width:100%;padding:7px 9px;border-radius:8px;text-align:left}
+.assist:hover,.botRow:hover{background:var(--panel)}
+.assist .ava,.botRow .ava{width:28px;height:28px;border-radius:8px;flex:none;display:grid;place-items:center;background:var(--inset);border:1px solid var(--line);overflow:hidden}
+.assist .ava svg,.botRow .ava svg{width:22px;height:22px}
+.assist .ava img{width:100%;height:100%;object-fit:cover}
+.assist b,.botRow b{font-weight:550;font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.assist small,.botRow small{display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.onDot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.offDot{width:7px;height:7px;border-radius:50%;background:var(--mut);flex:none}
+.assist .ren{opacity:0;padding:4px}
+.assist:hover .ren{opacity:.75}
+.vendorRow{display:flex;align-items:center;gap:10px;width:100%;padding:9px;border-radius:8px;text-align:left}
+.vendorRow:hover{background:var(--sel)}
+.vendorRow .ava{width:26px;height:26px;border-radius:7px;flex:none;display:grid;place-items:center;background:var(--inset);border:1px solid var(--line);overflow:hidden}
+.vendorRow .ava svg{width:18px;height:18px}
+.vendorRow .ava img{width:100%;height:100%;object-fit:cover}
+.accCount{margin-left:auto;font-size:11.5px;color:var(--sub);background:var(--sel);border-radius:99px;padding:1px 8px;white-space:nowrap}
+.accRow{display:flex;align-items:center;gap:9px;width:calc(100% - 18px);margin-left:18px;padding:7px 9px;border-radius:8px;text-align:left}
+.accRow:hover{background:var(--sel)}
+.accRow.sel{background:var(--sel)}
 </style><div id="tip" hidden></div>
 <div id="shell">
 <aside id="sidebar">
@@ -297,9 +322,75 @@ function decorate(b,name,items){
  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();hide();menu.hidden=true;popup(b,name,items,235)}
 }
 
+
+// ---- Trợ lý / Bot chat / Tài khoản theo hãng (Kuma, branch Kuma) ----
+state.assistants??={};state.openSec??={assist:true,bots:true};state.openVendor??={};
+const KUMA_IMG="data:image/jpeg;base64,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";
+const rawIcon=(inner,extra="")=>'<svg viewBox="0 0 24 24" aria-hidden="true" '+extra+'>'+inner+'</svg>';
+const brandIcons={
+ dot:rawIcon('<path fill="#f4f4f6" d="M12 2.6c1.7-1.5 4.4-1.1 5.8.6 1.9-.3 3.9 1 4.2 2.9 1.6.8 2.3 2.8 1.4 4.4.9 1.6.2 3.7-1.4 4.5-.3 1.9-2.3 3.2-4.2 2.9-1.4 1.7-4.1 2.1-5.8.6-1.7 1.5-4.4 1.1-5.8-.6-1.9.3-3.9-1-4.2-2.9-1.6-.8-2.3-2.8-1.4-4.5C1.7 8.9 2.4 6.9 4 6.1 4.3 4.2 6.3 2.9 8.2 3.2 9.6 1.5 12.3 1.1 12 2.6z"/><ellipse cx="9.4" cy="10.6" rx="1.05" ry="1.65" fill="#141414"/><ellipse cx="14.6" cy="10.6" rx="1.05" ry="1.65" fill="#141414"/>'),
+ duet:rawIcon('<circle cx="12" cy="12" r="9.5" fill="#d97757"/><path d="M2.5 15.5c2.8-5.6 5.2-5.4 5.2-1.8 0 2.8-2.9 3.6-1.2 4.6 1.8 1 4.8-.6 4.8-4.4 0-3.2 3.4-4.2 3.9-1.2.4 2.6-1.8 4.6 1 4.8 2 .2 4-1.4 5.3-3" fill="none" stroke="#1a1a1a" stroke-width="1.9" stroke-linecap="round"/>'),
+ grokbot:rawIcon('<circle cx="12" cy="12" r="10" fill="#101010" stroke="#3a3a3a"/><rect x="13.2" y="6.4" width="2.1" height="4.6" rx="1.05" fill="#fff" transform="rotate(18 14.2 8.7)"/><rect x="16.6" y="5.6" width="2.1" height="4.6" rx="1.05" fill="#fff" transform="rotate(18 17.6 7.9)"/>'),
+ gemini:rawIcon('<defs><linearGradient id="gmG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4796e3"/><stop offset=".55" stop-color="#9177c7"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><path fill="url(#gmG)" d="M12 1.8c.8 5.9 4.3 9.4 10.2 10.2-5.9.8-9.4 4.3-10.2 10.2C11.2 16.3 7.7 12.8 1.8 12 7.7 11.2 11.2 7.7 12 1.8z"/>'),
+ gpt:rawIcon('<g fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.2 19.6 7.6v8.8L12 20.8 4.4 16.4V7.6z"/><path d="M12 3.2v8.8m0 0 7.6-4.4M12 12 4.4 7.6M12 12v8.8m0-8.8 7.6 4.4M12 12l-7.6 4.4"/></g>'),
+ claude:rawIcon('<g stroke="#d97757" stroke-width="2.4" stroke-linecap="round">'+[0,30,60,90,120,150].map(a=>'<path d="M12 3.5v17" transform="rotate('+a+' 12 12)"/>').join("")+'</g>'),
+ google:rawIcon('<path fill="#4285f4" d="M21.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.1h5.4a4.6 4.6 0 0 1-2 3v2.6h3.2c1.9-1.7 3-4.3 3-7.5z"/><path fill="#34a853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.6c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#fbbc05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.1a10 10 0 0 0 0 9z"/><path fill="#ea4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z"/>'),
+ grok:rawIcon('<rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="#101010" stroke="#3a3a3a"/><path d="M7 17.5 17.5 7M13.5 6.5h4v4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+ deepseek:rawIcon('<circle cx="12" cy="12" r="9.5" fill="#4d6bfe"/><path d="M6 15.5c2.5 1.8 6 2 9 .4 1.8-1 3-2.6 3.4-4.6-1 .8-2.2 1-3.4.6.4-1.2.2-2.6-.6-3.7C12.6 6.4 9.7 6 7.4 7.2 5.3 8.3 4.6 10.8 5.4 13c-.8.2-1.6 0-2.2-.6.4 1.3 1.4 2.4 2.8 3.1z" fill="#fff"/>'),
+ muse:'<img src="'+KUMA_IMG+'" alt="">'
+};
+const vendorOf=p=>isClaude(p)?"claude":isAnti(p)?"google":"gpt";
+const VENDORS=[
+ {id:"gpt",name:"GPT",logo:brandIcons.gpt},
+ {id:"claude",name:"Claude",logo:brandIcons.claude},
+ {id:"google",name:"Google",logo:brandIcons.google},
+ {id:"muse",name:"Muse",logo:brandIcons.muse},
+ {id:"grok",name:"Grok",logo:brandIcons.grok}
+];
+const ASSISTANT_DEF={gpt:{icon:brandIcons.dot,name:"Dot"},claude:{icon:brandIcons.duet,name:"Duet"},google:{icon:brandIcons.gemini,name:"Agent"}};
+function assistantRows(){
+ const rows=state.accounts.map(p=>{
+  const v=vendorOf(p),def=ASSISTANT_DEF[v],key=p;
+  return {key,profile:p,icon:def.icon,title:provider(p).replace(/\s+/g,"")+" - "+(state.assistants[key]||def.name),sub:VENDORS.find(x=>x.id===v).name+" · "+provider(p),online:true};
+ });
+ rows.push({key:"muse",profile:null,icon:brandIcons.muse,title:"Muse - "+(state.assistants.muse||"Kuma"),sub:"Muse AI",online:true});
+ rows.push({key:"grok",profile:null,icon:brandIcons.grokbot,title:"Grok - "+(state.assistants.grok||"GrokBot"),sub:"xAI",online:false});
+ return rows;
+}
+const BOTS=[
+ {name:"ChatGPT",url:"https://chatgpt.com",logo:brandIcons.gpt,sub:"chatgpt.com"},
+ {name:"Claude",url:"https://claude.ai",logo:brandIcons.claude,sub:"claude.ai"},
+ {name:"Gemini",url:"https://gemini.google.com",logo:brandIcons.google,sub:"gemini.google.com"},
+ {name:"Grok",url:"https://grok.com",logo:brandIcons.grok,sub:"grok.com"},
+ {name:"DeepSeek",url:"https://chat.deepseek.com",logo:brandIcons.deepseek,sub:"chat.deepseek.com"}
+];
+function sectionHead(n,key,label){
+ const b=btn(n,'<span class="grow">'+label+'</span><span class="chev">'+icon("arrow")+'</span>',()=>{state.openSec[key]=!state.openSec[key];save();nav()},"secHead"+(state.openSec[key]?" open":""));
+ return state.openSec[key];
+}
+function renderAssistants(n){
+ if(!sectionHead(n,"assist","Trợ lý"))return;
+ for(const a of assistantRows()){
+  const row=line(n,"row");
+  const b=btn(row,'<span class="ava">'+a.icon+'</span><span class="grow" style="min-width:0"><b>'+esc(a.title)+'</b><small>'+esc(a.sub)+'</small></span><span class="'+(a.online?"onDot":"offDot")+'"></span>',
+   action(async()=>{if(!a.profile)return notify(a.title+" chưa kết nối trong WorkSpace");await create("",a.profile);notify("Đã mở chat với "+a.title)}),"assist grow",a.title);
+  btn(row,icon("edit"),()=>form("Đổi tên trợ lý",a.title,'<input name="name" required maxlength="40" value="'+esc(state.assistants[a.key]||a.title.split(" - ")[1])+'">',"Lưu",d=>{
+   if(!d.name.trim())return false;state.assistants[a.key]=d.name.trim();save();nav()
+  }),"i ren","Đổi tên trợ lý");
+ }
+}
+function renderBots(n){
+ if(!sectionHead(n,"bots","Bot chat"))return;
+ for(const bot of BOTS){
+  btn(n,'<span class="ava">'+bot.logo+'</span><span class="grow" style="min-width:0"><b>'+esc(bot.name)+'</b><small>'+esc(bot.sub)+' · nhúng trong app</small></span><span class="onDot"></span>',
+   action(()=>{openTab({name:bot.name,web:true,url:bot.url});notify("Đã mở "+bot.name+" trong app")}),"botRow",bot.name);
+ }
+}
+
 function nav(){
  $("tip").hidden=true;
  const n=$("nav"),q=$("search").value.trim().toLowerCase();n.replaceChildren();
+ renderAssistants(n);renderBots(n);
  const h=line(n,"cap row");h.innerHTML='<span class="grow">Projects</span>';
  const add=btn(h,icon("plus"),()=>popup(add,"Gắn thư mục",[
  ["Chọn thư mục…","",action(async()=>{const path=await call("pick_folder");if(path)link(path)}),false,"folder"],
@@ -320,8 +411,6 @@ function nav(){
  btn(row,icon("plus"),action(()=>create(path)),"i","Chat mới trong "+name);
  if(q||!folded.has(path))items.forEach(item)
  }
- line(n,"cap").textContent="Gần đây";
- sessions.filter(c=>!state.folders.includes(pathOf(c))&&matches(c)).forEach(item)
 }
 $("new").onclick=action(()=>create());
 $("hide").onclick=()=>side(false);$("expand").onclick=()=>side(true);
@@ -347,9 +436,9 @@ function reset(w){
 }
 function rings(){
  const p=profile();
- $("account").innerHTML='<span class="avatar">'+esc(Array.from(provider(p))[0])+'</span><span class="grow cut" id="who"><b>'+esc(provider(p))+'</b></span>';
+ $("account").innerHTML='<span class="avatar" style="background:var(--inset);border:1px solid var(--line);overflow:hidden">'+(VENDORS.find(v=>v.id===vendorOf(p))?.logo||"")+'</span><span class="grow cut" id="who"><b>'+esc(provider(p))+'</b></span>';
  const rows=[...windowsFor(p).filter(Boolean),...extraWindows(p)];
- const parts=rows.length>1?[[207,35,rows[0]],[-9,55,rows[1]]]:[[-90,100,rows[0]]];
+ const parts=rows.length>1?[[215,28,rows[0]],[-35,48,rows[1]]]:[[-90,100,rows[0]]];
  $("quota").innerHTML='<svg viewBox="0 0 36 36"><path fill="currentColor" opacity=".4" d="M18 11l7 7-7 7-7-7z"/>'+parts.map(([angle,size,w])=>{
  const arc=n=>'<circle cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+n+' 100"/>';
  return '<g transform="rotate('+angle+' 18 18)" fill="none" stroke-width="2.5" stroke-linecap="round"><g stroke="var(--line)">'+arc(size)+'</g><g stroke="currentColor">'+(left(w)>0?arc(left(w)*size/100):"")+'</g></g>'
@@ -473,13 +562,27 @@ function accountContext(e,p){
  popup($("account"),provider(p),[["Đổi tên tài khoản","",()=>renameAccount(p),false,"edit"]])
 }
 $("account").oncontextmenu=e=>accountContext(e,profile());
-$("account").onclick=e=>{
- popup(e.currentTarget,"Tài khoản",[
- ...state.accounts.map(p=>[provider(p),isClaude(p)?"Chỉ hỗ trợ kết nối":"",action(()=>switchAccount(p)),profile()===p,"user"]),
- ["Thêm tài khoản","",login,false,"plus"]
- ]);
- state.accounts.forEach((p,i)=>{menu.querySelectorAll("button")[i].oncontextmenu=ev=>accountContext(ev,p)})
-};
+function accountPanel(anchor){
+ if(menu.anchor===anchor&&!menu.hidden){menu.hidden=true;return}
+ menu.anchor=anchor;menu.replaceChildren();menu.style.width=Math.min(320,host.clientWidth-16)+"px";
+ line(menu,"cap").textContent="Tài khoản theo hãng";
+ for(const v of VENDORS){
+  const accs=state.accounts.filter(p=>vendorOf(p)===v.id);
+  const open=!!state.openVendor[v.id];
+  btn(menu,'<span class="ava">'+v.logo+'</span><span class="grow"><b>'+v.name+'</b></span><span class="accCount">'+accs.length+' acc</span><span class="chev" style="transform:rotate('+(open?90:0)+'deg)">'+icon("arrow")+'</span>',
+   ()=>{state.openVendor[v.id]=!open;save();accountPanel(anchor);menu.hidden=false;position(menu,anchor)},"vendorRow",v.name);
+  if(!open)continue;
+  if(!accs.length)line(menu,"cap").textContent="Chưa kết nối tài khoản "+v.name;
+  for(const p of accs){
+   const b=btn(menu,'<span class="'+(profile()===p?"onDot":"offDot")+'"></span><span class="grow">'+esc(provider(p))+(isClaude(p)?'<small>Chỉ hỗ trợ kết nối</small>':"")+'</span>'+(profile()===p?icon("check"):""),
+    action(()=>{menu.hidden=true;return switchAccount(p)}),"accRow"+(profile()===p?" sel":""),provider(p));
+   b.oncontextmenu=ev=>accountContext(ev,p);
+  }
+ }
+ btn(menu,icon("plus")+'<span class="grow">Thêm tài khoản</span>',()=>{menu.hidden=true;login()},"vendorRow","Thêm tài khoản");
+ menu.hidden=false;position(menu,anchor);
+}
+$("account").onclick=e=>accountPanel(e.currentTarget);
 const auto=document.getElementById("studio-auto-models");
 try{auto.checked=localStorage.getItem("studio.autoModels")==="1"}catch{}
 auto.onchange=()=>{try{localStorage.setItem("studio.autoModels",auto.checked?"1":"0")}catch{}};
