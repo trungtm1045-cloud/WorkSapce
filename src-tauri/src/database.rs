@@ -452,6 +452,7 @@ fn connect(p: &Profile) -> Result<(postgres::Client, String), String> {
         .user(&p.user)
         .password(pgpass::password(p)?)
         .dbname(&p.database)
+        .keepalives(true).keepalives_idle(Duration::from_secs(60))
         .connect_timeout(Duration::from_secs(5))
         .application_name("WorkSpace");
     let mut client = if ssl == "disable" {
@@ -527,6 +528,7 @@ impl Pool {
 #[derive(Default)]
 struct Sources {
     pg_parent: BTreeMap<String,String>,
+    transactions: std::collections::HashSet<String>,
     locked: std::collections::HashSet<String>,
     drafts: Profiles,
     live: BTreeMap<String, (Profile, Session, String)>,
@@ -538,6 +540,7 @@ impl Sources {
         for key in children.iter().map(String::as_str).chain(std::iter::once(id)){
             self.live.remove(key);
             self.locked.remove(key);
+            self.transactions.remove(key);
             self.pg_parent.remove(key);
         }
     }
@@ -602,6 +605,7 @@ fn execute(
         if let Some(key)=s.pg_parent.iter().find_map(|(key,parent)|{
             (parent==root && s.live.get(key).is_some_and(|(p,_,_)|p.database==name)).then_some(key)
         }){return Ok(json!(key))}
+        if s.live.len()>=12{return Err("Tối đa 12 kết nối. Hãy ngắt một kết nối trước.".into())}
         profile.database=name.to_owned();
         let (client,info)=drivers::open(&profile)?;
         s.seq+=1;
@@ -621,7 +625,19 @@ fn execute(
     }
     if action == "browse" {
         let id = input["id"].as_str().ok_or("Thiếu phiên.")?;
+        let tx=s.transactions.contains(id);
+        if let Some(op @ ("begin"|"rollback"|"finish"|"export_table"))=input["op"].as_str(){
+            if op!="export_table" && s.locked.contains(id){return Err("Read-only".into())}
+            if (op=="begin" && tx)||(matches!(op,"rollback"|"finish")&&!tx){return Err("Transaction state changed".into())}
+            let (_,session,_)=s.live.get_mut(id).ok_or("Phiên đã đóng.")?;
+            let result=session.control(op,input);
+            if op=="begin" && result.is_ok(){s.transactions.insert(id.into());}
+            if matches!(op,"rollback"|"finish") && result.is_ok(){s.transactions.remove(id);}
+            return result
+        }
+        if tx&&matches!(input["op"].as_str(),Some("plan"|"commit")){return Err("Commit / rollback".into())}
         if input["op"]=="lock" {
+            if tx&&input["enabled"]==true{return Err("Commit / rollback".into())}
             if input["enabled"]==true {s.locked.insert(id.into());}else{s.locked.remove(id);}
             return Ok(Value::Null);
         }
@@ -764,6 +780,7 @@ fn execute(
         return Err("Thao tác không hợp lệ.".into());
     }
     if action=="connect" && s.live.contains_key(&key){return Err("Ngắt phiên hiện tại trước khi kết nối lại.".into())}
+    if action=="connect"&&s.live.len()>=12{return Err("Tối đa 12 kết nối. Hãy ngắt một kết nối trước.".into())}
     let (client, info) = match drivers::open(&p) {
         Err(e) if p.engine==Engine::Postgres && p.show_all && p.database!="postgres" && e.contains("Database không tồn tại")=>{
             p.database="postgres".into();

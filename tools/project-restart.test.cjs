@@ -11,7 +11,7 @@ function fixture(){
    const p={id,name:id,path:id,st:type==="off"?"stopped":"running",external:type==="external",met:{pid:100+projects.size},startedAt:200,ports:[443],gen:1,waiters:new Set(),runCommand:"dotnet run"};
    projects.set(id,p);return p
  }
- const ctx=vm.createContext({projects,events,dialogs,activeBuild:null,batchBusy:false,toolsKnown:true,
+ const ctx=vm.createContext({prefs:{parallel:2},projects,events,dialogs,activeBuild:null,batchBusy:false,toolsKnown:true,
    setTimeout,clearTimeout,blankMetric:()=>({pid:null}),stateChanged(){},schedulePoll(){},putLog(){},
    extra:{record(){},get:()=>({})},portOf:()=>0,toast:()=>{},wsT:t=>t,errorText:e=>e.message,
    lacks:p=>p.missing,needed:()=>"dotnet",busy:p=>["running","starting"].includes(p.st),

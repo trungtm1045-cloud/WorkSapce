@@ -23,6 +23,11 @@ include!("phone_events.rs");
 include!("phone_dev.rs");
 include!("phone_screen.rs");
 include!("phone_pad.rs");
+include!("phone_desktop.rs");
+#[path="phone_away.rs"]
+mod phone_away;
+#[path="phone_projects.rs"]
+mod phone_projects;
 include!("phone_video.rs");
 include!("phone_apk.rs");
 const KIND: &str = "_phonelink._tcp.local.";
@@ -35,6 +40,9 @@ pub struct Link(Mutex<Option<Arc<Session>>>, AtomicBool);
 struct Data {
     moves: u32,
     pad: PhonePad,
+    desktop: DesktopView,
+    away: phone_away::Lease,
+    projects: phone_projects::Share,
     media_scope: String,
     media_cmd: Option<(Instant,String)>,
     catalog: Value,
@@ -90,6 +98,9 @@ struct Session {
     data: Mutex<Data>,
 }
 impl Link {
+    pub(crate) fn revoke_away(&self){
+        if let Some(s)=self.0.lock().unwrap().as_ref(){phone_away::revoke(&mut s.data.lock().unwrap());}
+    }
     pub(crate) fn begin_update(&self) -> Result<()> {
         let slot = self.0.lock().unwrap();
         if slot.as_ref().is_some_and(|s| s.active()) || self.1.swap(true, Relaxed) {
@@ -112,8 +123,10 @@ impl Data {
         }
     }
     fn stop_interactive(&mut self) {
+        self.projects=Default::default();
         self.screen = Screen::default();
         self.pad = PhonePad::default();
+        self.desktop = DesktopView::default();
         self.sleep_request = None;
         self.media_cmd = None;
         self.center.cancel();
@@ -145,7 +158,7 @@ impl Session {
         let mut d = self.data.lock().unwrap();
         d.expire_library();
         let (connection,age)=presence(&d);
-        json!({"liveMode":d.live_mode(),"receivedBytes":d.bytes,"pad":d.pad.view(),"replyStatus":d.center.status(),"catalogId":d.catalog["id"],"mediaEnabled":!d.media_scope.is_empty(),"libraryBusy":!d.library_cmd.is_null(),"clipsId":d.clip_version,"stats":d.stats.view(!d.socket.is_empty()),"connection":connection,"lastSeenSeconds":age,"session":d.dev_session,"pulse":d.pulse.view(),"offers":offers(&d),"uploads":unfinished(&d),"android":d.trust.as_ref().map(Trust::public),"online":matches!(connection,"online"|"sleeping"),"moves":d.moves,"url":d.trust.as_ref().map(|t|format!("https://{}:{}",t.ip,t.port)).unwrap_or_else(||self.url.clone()),"qr":if d.peer.is_empty()&&!d.approved{&self.qr}else{""},"fingerprint":self.fp,"remaining":TTL.saturating_sub(self.start.elapsed().as_secs()),"peer":d.peer,"code":d.code,"approved":d.approved,"file":d.file.as_ref().map(|x|&x.1),"incoming":d.incoming,"received":d.received,"folder":self.folder})
+        json!({"liveMode":d.live_mode(),"desktop":d.desktop.info(),"away":d.away.info(),"receivedBytes":d.bytes,"pad":d.pad.view(),"replyStatus":d.center.status(),"catalogId":d.catalog["id"],"mediaEnabled":!d.media_scope.is_empty(),"libraryBusy":!d.library_cmd.is_null(),"clipsId":d.clip_version,"stats":d.stats.view(!d.socket.is_empty()),"connection":connection,"lastSeenSeconds":age,"session":d.dev_session,"pulse":d.pulse.view(),"offers":offers(&d),"uploads":unfinished(&d),"android":d.trust.as_ref().map(Trust::public),"online":matches!(connection,"online"|"sleeping"),"moves":d.moves,"url":d.trust.as_ref().map(|t|format!("https://{}:{}",t.ip,t.port)).unwrap_or_else(||self.url.clone()),"qr":if d.peer.is_empty()&&!d.approved{&self.qr}else{""},"fingerprint":self.fp,"remaining":TTL.saturating_sub(self.start.elapsed().as_secs()),"peer":d.peer,"code":d.code,"approved":d.approved,"file":d.file.as_ref().map(|x|&x.1),"incoming":d.incoming,"received":d.received,"folder":self.folder})
     }
 }
 fn overlay(ip:std::net::Ipv4Addr)->bool{
@@ -394,9 +407,41 @@ pub(crate) async fn phone_action(
         if matches!(action.as_str(),"quick_offer"|"drop"|"apk_send"){return Err("Phiên đã đóng. Hãy kết nối lại.".into())}
         return Ok(Value::Null);
     };
+    if action.starts_with("projects_"){return Ok(phone_projects::command(&s,&action,&v))}
+    if action.starts_with("away_"){
+        if matches!(action.as_str(),"away_arm"|"away_tick") && !app.get_webview_window("main").is_some_and(|w|w.is_visible().unwrap_or(false)){
+            phone_away::revoke(&mut s.data.lock().unwrap());
+            return Ok(json!(false))
+        }
+        let result=phone_away::command(&s,&action,&v);
+        if action=="away_arm" && result==true {
+            let owner=s.clone();
+            thread::spawn(move||{
+                let mut previous=0;
+                loop{
+                    let status={
+                        let d=owner.data.lock().unwrap();
+                        if !owner.active()||!d.away.active(){0}
+                        else if d.desktop.away&&d.desktop.valid()&&d.desktop.reader{2}else{1}
+                    };
+                    if status!=previous||status==0{
+                        if let Some(tray)=app.tray_by_id("workspace"){
+                            let _=tray.set_tooltip(Some(match status{1=>"WorkSpace · Remote Desktop · ON",2=>"WorkSpace · Remote Desktop · LIVE",_=>"WorkSpace"}));
+                        }
+                        previous=status;
+                    }
+                    if status==0{break}
+                    thread::sleep(Duration::from_millis(500));
+                }
+            });
+        }
+        return Ok(result)
+    }
+    if action.starts_with("desktop_"){return desktop_command(&s,&action,&v)}
     if action=="stop_live" {
         let mut d=s.data.lock().unwrap();
         if !d.approved || v.is_empty() || d.dev_session!=v {return Err("Phiên đã thay đổi.".into())}
+        phone_away::revoke(&mut d);
         d.stop_interactive();
     }
     if matches!(action.as_str(),"pad_allow"|"pad_stop"|"pad_alive"){
@@ -626,7 +671,15 @@ fn start(ip: &str, folder: PathBuf) -> Result<Arc<Session>> {
     launch(ip, folder, None)
 }
 fn launch(ip: &str, folder: PathBuf, mut trust: Option<Trust>) -> Result<Arc<Session>> {
-    let port = trust.as_ref().map_or(0, |t| t.port);
+    // Keep the last successful VPN port separate from LAN, even after fallback bind.
+    let port = trust.as_ref().map_or(0, |t| {
+        if ip.parse().is_ok_and(overlay) {
+            if let Some((host, port)) = &t.vpn_endpoint {
+                if host == ip { return *port; }
+            }
+        }
+        t.port
+    });
     let mut listener = TcpListener::bind((ip, port))
         .or_else(|_| TcpListener::bind((ip, 0)))
         .map_err(|e| e.to_string())?;
@@ -650,6 +703,7 @@ fn launch(ip: &str, folder: PathBuf, mut trust: Option<Trust>) -> Result<Arc<Ses
         t.adapter = lan_routes().into_iter().find(|(address,_)|address==ip).map(|(_,name)|name).unwrap_or_default();
         t.ip = ip.to_string();
         t.port = addr.port();
+        if vpn { t.vpn_endpoint = Some((ip.to_owned(), t.port)); }
         if persistent { t.remember_lan_choice(); }
         t.enabled = !vpn;
     }
@@ -736,6 +790,7 @@ fn launch(ip: &str, folder: PathBuf, mut trust: Option<Trust>) -> Result<Arc<Ses
         while owner.active() {
             if sweep.elapsed().as_secs() >= 2 {
                 let mut d = owner.data.lock().unwrap();
+                phone_away::sweep(&mut d);
                 if d.screen.expired() { d.screen=Screen::default(); }
                 if d.pulse.at.is_some() && !d.pulse.fresh() {
                     d.pulse = Pulse::default()
@@ -881,6 +936,8 @@ fn serve(
     }
     let len = h("content-length").parse::<u64>().unwrap_or(u64::MAX);
     let auth = h("x-phone");
+    if path=="/projects/action"{return phone_projects::request(&mut r,s,auth,&ip,len)}
+    if path.starts_with("/desktop/"){return desktop_request(&mut r,s,auth,&ip,path,len)}
     if path.starts_with("/screen/") { return screen_request(&mut r,s,path,auth,len); }
     if path == "/pulse" {
         return pulse_request(&mut r, s, auth, len);
@@ -939,7 +996,7 @@ fn serve(
             d.expire_library();
             let result = if d.approved {
                 let media=take_media(&mut d,h("x-media"));
-                json!({"allowScreen":d.trust.as_ref().is_some_and(|t| !t.block_screen),"pad":d.pad.view(),"media":media,"apkVersion":if apk_allowed(&d){env!("CARGO_PKG_VERSION")}else{""},"library":if files{&d.library_cmd}else{&Value::Null},"source":if text{d.source.as_str()}else{""},"web":text&&d.web,"event":if dev_allowed(&d){&d.build_event}else{&Value::Null},"notifications":d.trust.as_ref().is_some_and(|t|t.notifications),"offers":if files{offers(&d)}else{vec![]},"approved":true,"allowText":text,"allowFiles":files,"text":if text{d.outgoing.as_str()}else{""},"fileBytes":d.file.as_ref().filter(|_|files).map(|x|x.2),"file":d.file.as_ref().filter(|_|files).map(|x|&x.1)})
+                json!({"projects":phone_projects::mobile(&d),"away":if desktop_allowed(&d){d.away.mobile()}else{Value::Null},"desktopV2":true,"desktopView":desktop_allowed(&d),"allowScreen":d.trust.as_ref().is_some_and(|t| !t.block_screen),"pad":d.pad.view(),"media":media,"apkVersion":if apk_allowed(&d){env!("CARGO_PKG_VERSION")}else{""},"library":if files{&d.library_cmd}else{&Value::Null},"source":if text{d.source.as_str()}else{""},"web":text&&d.web,"event":if dev_allowed(&d){&d.build_event}else{&Value::Null},"notifications":d.trust.as_ref().is_some_and(|t|t.notifications),"offers":if files{offers(&d)}else{vec![]},"approved":true,"allowText":text,"allowFiles":files,"text":if text{d.outgoing.as_str()}else{""},"fileBytes":d.file.as_ref().filter(|_|files).map(|x|x.2),"file":d.file.as_ref().filter(|_|files).map(|x|&x.1)})
             } else {
                 json!({"approved":false})
             };
@@ -1253,6 +1310,72 @@ mod tests {
         s.enqueue(tap).unwrap();
         assert!(s.accept_frame(frame(),1).unwrap().contains("gesture"));
         assert!(s.accept_frame(frame(),1).is_none());
+    }
+    #[test]
+    fn phone_project_requests_require_a_live_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = start("127.0.0.1",dir.path().to_owned()).unwrap();
+        let key=secret();
+        let id=secret();
+        let body=format!("{id}:start");
+        let path="projects/action";
+        call(&s,path,&key,body.as_bytes(),403);
+        let session={
+            let mut d=s.data.lock().unwrap();
+            d.approved=true;
+            d.peer="127.0.0.1".into();
+            d.key=key.clone();
+            d.trust=Some(Trust{digest:digest("android"),..Default::default()});
+            d.dev_session.clone()
+        };
+        let grant=json!({"session":session,"items":[{"id":id,"actions":["start"]}]}).to_string();
+        call(&s,path,&key,body.as_bytes(),403);
+        assert!(phone_projects::command(&s,"projects_sync",&grant).is_null());
+        call(&s,path,"bad",body.as_bytes(),403);
+        call(&s,path,&key,format!("{id}:shell").as_bytes(),409);
+        call(&s,path,&key,format!("{id}:stop").as_bytes(),409);
+        call(&s,path,&key,body.as_bytes(),200);
+        call(&s,path,&key,body.as_bytes(),409);
+        let mut ticket=phone_projects::command(&s,"projects_sync",&grant);
+        assert_eq!(ticket["op"],"start");
+        ticket["session"]=json!(session);
+        ticket["approve"]=json!(false);
+        assert_eq!(phone_projects::command(&s,"projects_decide",&ticket.to_string()),false);
+        assert!(phone_projects::command(&s,"projects_sync",&grant).is_null());
+        call(&s,path,&key,body.as_bytes(),409);
+        phone_projects::command(&s,"projects_clear",&grant);
+        call(&s,path,&key,body.as_bytes(),403);
+    }
+    #[test]
+    fn desktop_requires_android_and_explicit_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = start("127.0.0.1", dir.path().to_owned()).unwrap();
+        let key = secret();
+        call(&s, "desktop/request", &key, b"1", 403);
+        {
+            let mut d = s.data.lock().unwrap();
+            d.approved = true;
+            d.peer = "127.0.0.1".into();
+            d.key = key.clone();
+            d.trust = Some(Trust { digest: digest("android"), block_screen:true, ..Default::default() });
+        }
+        call(&s, "desktop/request", &key, b"1", 403);
+        s.data.lock().unwrap().trust.as_mut().unwrap().block_screen=false;
+        call(&s, "desktop/request", "wrong", b"1", 403);
+        call(&s, "desktop/request", &key, b"6", 409);
+        let body = call(&s, "desktop/request", &key, b"0", 200);
+        let info:Value = serde_json::from_slice(&body).unwrap();
+        let id = info["id"].as_str().unwrap();
+        assert_eq!(info["seconds"], 0);
+        assert_eq!(info["ready"], false);
+        call(&s, "desktop/request", &key, b"0", 409);
+        call(&s, "desktop/view", &key, b"wrong", 409);
+        call(&s, "desktop/quality", &key, format!("{id}:5").as_bytes(), 200);
+        assert_eq!(s.data.lock().unwrap().desktop.quality, 5);
+        call(&s, "desktop/stop", &key, id.as_bytes(), 200);
+        call(&s, "desktop/view", &key, id.as_bytes(), 409);
+        assert!(s.data.lock().unwrap().desktop.info().is_null());
+        s.stop.store(true,Relaxed);
     }
     #[test]
     fn screen_consent_limits_and_stop() {

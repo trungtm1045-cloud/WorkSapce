@@ -1,8 +1,8 @@
-require("../ui/locales/vi.js");require("../ui/locales/en.js");require("../ui/i18n.js");
+require("../ui/locales/vi.js");require("../ui/locales/en.js");require("../ui/core/i18n.js");
 "use strict";
 const assert=require("node:assert/strict"),test=require("node:test");
 global.window=global;
-require("../ui/support.js");require("../ui/request-book.js");require("../ui/project-tools.js");
+require("../ui/support.js");require("../ui/request-book.js");require("../ui/features/projects/project-tools.js");
 test("cURL · text only, preview and quoting",()=>{
  const r=RequestBook.parse("curl -X POST 'https://example.invalid/v1?q=a' -H 'X-Foo: abc' --data-raw '{\"text\":\"xin chào\"}'");
  for(const shell of ["Bash","PowerShell","CMD"])assert.deepEqual(RequestBook.parse(RequestBook.format(r,shell)),r);

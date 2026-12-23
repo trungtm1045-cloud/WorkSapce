@@ -59,17 +59,34 @@
     const stored=JSON.parse(localStorage.getItem(key)||"[]");
     return Array.isArray(stored)?stored:[];
   }
+  let saving,dirty=false;
+  function queueSave(){
+    clearTimeout(saving);dirty=true;saving=setTimeout(save,400)
+  }
+  const flush=()=>{if(dirty)save()};
+  window.addEventListener("pagehide",flush);
+  window.addEventListener("blur",flush);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)flush()});
   function save(){
+    clearTimeout(saving);dirty=false;
     active.date=$("note-date").value;
     active.title=title.value;
     active.html=body.innerHTML;
     try{
-      const others=readLatest().filter(n=>n.id!==active.id);
+      const latest=readLatest(),other=latest.find(n=>n.id===active.id);
+      const conflict=(other?.revision||0)!==(active.revision||0);
+      if(conflict){
+        active={...active,id:crypto.randomUUID(),pinned:false,title:active.title+" · "+wsT("Bản xung đột")};
+        title.value=active.title
+      }
+      active.revision=crypto.randomUUID();
+      const others=latest.filter(n=>n.id!==active.id);
       const index=Math.max(0,notes.findIndex(n=>n.id===active.id));
       others.splice(index,0,active);
       notes=others;
-      localStorage.setItem(key,JSON.stringify(notes));
-      $("note-saved").textContent=wsT("Đã lưu trên máy");
+      localStorage.setItem(key,JSON.stringify(notes));persistLocal(key);
+      if(conflict)refresh();
+      $("note-saved").textContent=conflict?wsT("Ghi chú đã đổi ở cửa sổ khác. Đã giữ cả hai bản."):wsT("Đã lưu trên máy");
     }catch{$("note-saved").textContent=wsT("Không lưu được. Kiểm tra dung lượng.");}
     const option=list.selectedOptions[0];
     if(option)option.textContent=label(active);
@@ -86,6 +103,7 @@
     $("note-corner").classList.toggle("has-pin",notes.some(n=>n.pinned));
   }
   function select(n){
+    flush();
     closeConfirm();closeOptions();
     active=n;
     title.value=n.title;
@@ -103,7 +121,7 @@
   for(const id of ["note-corner","note-close"])$(id).onclick=toggle;
   $("note-help").onclick=()=>{$("note-shortcuts").hidden=!$("note-shortcuts").hidden;};
   $("note-new").onclick=()=>{
-    const note=create();notes.unshift(note);select(note);save();title.focus();
+    flush();const note=create();notes.unshift(note);select(note);save();title.focus();
   };
   async function setPin(open){
     if(!bridge){$("note-saved").textContent=wsT("Mở trong WorkSpace để ghim lên màn hình.");return;}
@@ -142,14 +160,15 @@
   window.addEventListener("blur",closeConfirm);
   $("note-remove").onclick=()=>{
     if(popup.hidden)return;
+    flush();
     closeConfirm();
     if(active.pinned)void setPin(false);
     notes=readLatest().filter(n=>n.id!==active.id);
-    localStorage.setItem(key,JSON.stringify(notes));
+    localStorage.setItem(key,JSON.stringify(notes));persistLocal(key);
     if(!notes.length)notes.push(create());
     select(notes.find(n=>n.pinned)||notes[0]);save();
   };
-  list.onchange=()=>select(notes.find(n=>n.id===list.value));
+  list.onchange=()=>{const id=list.value;flush();select(notes.find(n=>n.id===id)||active)};
   const currentItem=()=>{
     const node=getSelection().anchorNode;
     if(!node||!body.contains(node))return null;
@@ -243,9 +262,9 @@
   body.ondrop=e=>e.preventDefault();
   body.oninput=e=>{
     if(e.inputType==="insertParagraph")currentItem()?.classList.remove("done");
-    save();
+    queueSave();
   };
-  title.oninput=save;
+  title.oninput=queueSave;
   const date=$("note-date"),picker=$("note-picker"),settings=$("note-settings");
   const hideDone=$("note-hide-done"),font=$("note-font"),opacity=$("note-opacity"),hover=$("note-hover");
   const prefPrefix="workspace.note.";
@@ -298,7 +317,7 @@
     if(!e.key||e.key.startsWith(prefPrefix+"note-"))applyPreferences();
   });
   applyPreferences();
-  let month,trigger;
+  let trigger;
   const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
   function updateDate(){
     $("note-date-text").textContent=date.value?date.value.split("-").reverse().join("/"):wsT("Chọn ngày");
@@ -319,34 +338,7 @@
       panel.scrollTop+panel.clientHeight-box.offsetHeight-8))+"px";
     box.querySelector('[aria-pressed=true],select,.today')?.focus({preventScroll:true});
   }
-  function choose(value){
-    date.value=value;updateDate();save();closeOptions();$("note-calendar").focus();
-  }
-  function drawMonth(){
-    const y=month.getFullYear(),m=month.getMonth(),days=$("note-days"),today=iso(new Date());
-    $("month-title").textContent=month.toLocaleDateString(wsT("vi-VN"),{month:"long",year:"numeric"});
-    days.replaceChildren();
-    for(const text of document.documentElement.lang==="ja"?[..."月火水木金土日"]:document.documentElement.lang==="zh"?[..."一二三四五六日"]:document.documentElement.lang==="en"?["Mo","Tu","We","Th","Fr","Sa","Su"]:["T2","T3","T4","T5","T6","T7","CN"]){
-      const el=document.createElement("span");el.textContent=text;days.append(el);
-    }
-    for(let i=0;i<(month.getDay()+6)%7;i++)days.append(document.createElement("span"));
-    for(let d=1;d<=new Date(y,m+1,0).getDate();d++){
-      const value=iso(new Date(y,m,d)),btn=document.createElement("button");
-      btn.textContent=d;btn.setAttribute("aria-pressed",value===date.value);
-      btn.setAttribute("aria-label",value.split("-").reverse().join("/"));
-      if(value===today)btn.className="today";
-      btn.onclick=()=>choose(value);days.append(btn);
-    }
-  }
-  $("note-calendar").onclick=e=>{
-    month=date.value?new Date(date.value+"T12:00:00"):new Date();
-    month.setDate(1);drawMonth();showOptions(e.currentTarget,picker);
-  };
-  for(const [id,delta] of [["month-prev",-1],["month-next",1]]){
-    $(id).onclick=()=>{month.setMonth(month.getMonth()+delta);drawMonth();};
-  }
-  $("note-today").onclick=()=>choose(iso(new Date()));
-  $("note-clear").onclick=()=>choose("");
+  UI.datePicker({$,date,iso,save,updateDate,closeOptions,showOptions,picker});
   $("spell-control").onclick=e=>showOptions(e.currentTarget,settings);
   document.addEventListener("pointerdown",e=>{
     if(trigger&&![trigger,settings,picker].some(el=>el.contains(e.target)))closeOptions();
@@ -368,6 +360,7 @@
   panel.hidden=!floating;
   window.addEventListener("storage",event=>{
     if(event.key!==key||!event.newValue)return;
+    if(dirty){save();return}
     const incoming=readLatest();
     if(!incoming.length)return;
     const next=incoming.find(n=>n.id===active.id);
@@ -381,11 +374,12 @@
   });
   if(!floating&&bridge){
     bridge.event.listen("note-closed",({payload:id})=>{
+      flush();
       const latest=readLatest();
       const note=latest.find(n=>n.id===id);
       if(!note)return;
       note.pinned=false;
-      localStorage.setItem(key,JSON.stringify(latest));
+      localStorage.setItem(key,JSON.stringify(latest));persistLocal(key);
       notes=latest;
       if(active.id===id)select(note);
       else refresh();

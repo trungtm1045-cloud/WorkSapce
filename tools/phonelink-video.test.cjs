@@ -41,7 +41,7 @@ async function test(){
       }
       await enc.flush();enc.close();
       for(let i=0;i<60&&(queue.length||canvas.width!==width||timings.size);i++)await wait(20);
-      check(drawn===prior+n,"painted "+(drawn-prior)+" of "+n+" encoded "+count);
+      check(drawn===prior+n,"painted "+(drawn-prior)+" of "+n+" encoded "+count+" drops "+drops+" jpeg "+switched+" queue "+queue.length+" pending "+timings.size);
       const rgb=ctx.getImageData(20,10,1,1).data;
       check(canvas.width===width&&canvas.height===height&&!canvas.hidden&&!switched&&rgb[color==="red"?0:2]>190,"decode "+width+" "+rgb+" "+$("stats").textContent);
     }
@@ -78,6 +78,10 @@ async function test(){
 const html=fs.readFileSync(path.join(root,"ui/screen.html"),"utf8").replace(/poll\(\);\s*<\/script>/,()=>"("+test+")();</script><img hidden src='/hold'>");
 let release,result='';
 const server=http.createServer((req,res)=>{
+  if(['/core/i18n.js','/locales/vi.js','/locales/en.js','/locales/zh.js','/locales/ja.js','/app.css','/appearance.css'].includes(req.url)){
+    res.setHeader('Content-Type',req.url.endsWith('.js')?'text/javascript; charset=utf-8':'text/css');
+    return res.end(fs.readFileSync(path.join(root,'ui',req.url)));
+  }
   if(req.url==='/hold'){release=()=>res.end();setTimeout(release,26000).unref();return}
   if(req.url==='/result'){req.on('data',b=>result+=b);req.on('end',()=>{res.end();release?.()});return}
   if(req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html)}

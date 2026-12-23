@@ -18,7 +18,7 @@
   const uptime = s => !finite(s) ? "—" : [
     Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60
   ].map(v => String(v).padStart(2, "0")).join(":");
-  const timeFormats = new Map(["vi-VN","en-US"].map(lang=>[lang,new Intl.DateTimeFormat(lang, {
+  const timeFormats = new Map(["vi-VN","en-US","zh-CN","ja-JP"].map(lang=>[lang,new Intl.DateTimeFormat(lang, {
     hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
   })]));
   const clock = ts => timeFormats.get(wsT("vi-VN")).format(new Date(ts));
@@ -31,6 +31,7 @@
     toolbox:'<path d="M3 7h18v14H3zM8 7V3h8v4M3 12h18M10 11h4v3h-4z"/>',
     port:'<path d="M2 5h20v14H2zM6 8v4m4-4v4m4-4v4m4-4v4M9 16h6"/>',
     star:'<path d="m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z"/>',
+    spark:'<path d="M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9M19 2v6m-3-3h6"/>',
     build:'<path d="M13 5a6 6 0 0 0-2 7l-8 7 2 2 8-7a6 6 0 0 0 7-7l-4 4-3-3 4-4a6 6 0 0 0-4 1Z"/>',
     api:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
     phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/>',
@@ -80,7 +81,7 @@
     api:["API Client","api"],
     phonelink:["PhoneLink","phone"],
     utilities:["Công cụ","toolbox"],support:["Hỗ trợ","support"],
-    studio:["AI Studio","star"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
+    studio:["AI Studio","spark"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const pages={};
   function translatePages(){
     for(const [id,[name,icon]] of Object.entries(pageSources))pages[id]=[wsT(name),icon];
@@ -103,29 +104,8 @@
   const KEY_PREF = "workspace-prefs-v1", KEY_PROJ = "workspace-projects-v1";
   const DEMO_ROOT = "D:\\Dev\\viet-stack";
 
-  function toast(message,bad=false){
-    const host=$("toasts"),box=document.createElement("div");
-    box.className=bad?"toast error":"toast";
-    box.innerHTML=`<div class="toast-text" tabindex="0"></div>
-      <button aria-label="${wsT("Đóng thông báo")}" title="${wsT("Đóng")}">${icon("x")}</button>`;
-    const content=box.firstElementChild;
-    content.textContent=String(message);
-    const timer=setTimeout(()=>box.remove(),5000);
-    box.querySelector("button").onclick=()=>{clearTimeout(timer);box.remove();};
-    for(const old of [...host.children]){
-      if(host.children.length<5)break;
-      if(!old.matches(":hover,:focus-within")&&!getSelection().containsNode(old,true))old.remove();
-    }
-    host.append(box);
-  }
-  function readLocal(key, fallback) {
-    try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
-    catch { toast(`${wsT("Không đọc được")} ${key}${wsT("; dùng mặc định cho phiên này.")}`, true); return fallback; }
-  }
-  function writeLocal(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch { toast(wsT("Không ghi được lưu trữ cục bộ. Thay đổi chỉ có hiệu lực trong phiên này."), true); }
-  }
+  const toast=createToast($,icon);
+  const {readLocal,writeLocal}=createStorage(toast);
   const rawPrefs = readLocal(KEY_PREF, {}) || {};
   const prefs = {
     background:rawPrefs.background!==false,
@@ -133,7 +113,11 @@
     root:typeof rawPrefs.root === "string" ? rawPrefs.root : "",
     activeRoot:typeof rawPrefs.activeRoot === "string" ? rawPrefs.activeRoot : "",
     shell:shells.includes(rawPrefs.shell) ? rawPrefs.shell : "PowerShell",
-    rate:[1,2,5,10].includes(rawPrefs.rate) ? rawPrefs.rate : 2,
+    rate:[1,2,5,10].includes(rawPrefs.rate) ? rawPrefs.rate : 0,
+    mode:["eco","fast"].includes(rawPrefs.mode)?rawPrefs.mode:"balanced",
+    fetchMinutes:[0,1,5,10,15,30].includes(rawPrefs.fetchMinutes)?rawPrefs.fetchMinutes:5,
+    parallel:[1,2,3,4,6].includes(rawPrefs.parallel)?rawPrefs.parallel:3,
+    trayEco:rawPrefs.trayEco!==false,motion:!!rawPrefs.motion,lazy:rawPrefs.lazy!==false,releaseTabs:rawPrefs.releaseTabs!==false,
     folded:typeof rawPrefs.folded==="boolean"?rawPrefs.folded:null
   };
   const savePrefs = () => writeLocal(KEY_PREF, prefs);
@@ -179,13 +163,15 @@
     if (!v || typeof v.id !== "string" || !v.id ||
         !Object.hasOwn(stacks, v.stack) ||
         !["name","path","runCommand"].every(k => typeof v[k] === "string" && v[k].length)) return null;
+    const groups=[...new Set((Array.isArray(v.groups)?v.groups:[v.group])
+      .filter(g=>typeof g==="string").map(g=>g.trim()).filter(Boolean))];
     return {
       id:v.id, name:v.name, path:v.path, stack:v.stack,
       buildCommands:Array.isArray(v.buildCommands)?v.buildCommands.slice(0,4).map(x=>typeof x==="string"?x:""):[],
       stackLabel:String(v.stackLabel || v.stack), runCommand:v.runCommand,
       previousCommand:typeof v.previousCommand==="string"?v.previousCommand:null,
       previousRoutes:Array.isArray(v.previousRoutes)?v.previousRoutes:null,
-      group:typeof v.group==="string"?v.group:"", routes:Array.isArray(v.routes)?v.routes:null,
+      groups, group:groups[0]||"", alwaysVisible:v.alwaysVisible===true, routes:Array.isArray(v.routes)?v.routes:null,
       port:validPort(v.port), override:validPort(v.override), gitBranch:typeof v.gitBranch === "string" ? v.gitBranch : null,
       gitDirty:finite(v.gitDirty) ? v.gitDirty : null
     };
@@ -227,7 +213,7 @@
     await sleep(35);
     switch (cmd) {
       case "phone": return a.action==="ips"?[]:a.action==="scan"?{}:null;
-      case "app_info": return {version:"1.2.0 · preview",os:wsT("Windows mẫu")};
+      case "app_info": return {version:"1.2.2 · preview",os:wsT("Windows mẫu")};
       case "pick_folder": return DEMO_ROOT;
       case "scan_root": return demoRows.map(x => ({...x}));
       case "doctor": return sampleTools.map(x => ({...x}));
@@ -315,15 +301,7 @@
     term_open:wsT("mở terminal"),term_write:wsT("ghi terminal"),term_resize:wsT("đổi kích thước terminal"),
     term_close:wsT("đóng terminal"),open_external:wsT("mở đích"),app_info:wsT("đọc thông tin app")
   });
-  async function call(cmd, args = {}) {
-    try {
-      if (demo) return await demoCall(cmd,args);
-      if (!connected) throw Error(wsT("Kết nối Tauri chưa sẵn sàng."));
-      return await tauri.core.invoke(cmd,args);
-    } catch (err) {
-      throw Error(`${wsT("Không thể")} ${verbs()[cmd] || cmd}: ${wsError(errorText(err))}`);
-    }
-  }
+  const call=createIPC(demo,demoCall,tauri,verbs,errorText,()=>connected);
   function act(fn) {
     return (...args) => Promise.resolve().then(() => fn(...args)).catch(e => toast(errorText(e),true));
   }
@@ -336,29 +314,7 @@
   }
 
   // Một dialog tại một thời điểm, kể cả khi nhiều tác vụ bất đồng bộ cùng hỏi.
-  let dialogQueue = Promise.resolve();
-  function ask(title, body, choices, prepare) {
-    const run = () => new Promise((resolve,reject) => {
-      const d = $("dialog"), buttons = $("dialog-actions");
-      text("dialog-title",title); $("dialog-body").textContent = ""; buttons.replaceChildren();
-      if (typeof body === "string") $("dialog-body").textContent = body;
-      else $("dialog-body").append(body);
-      d.returnValue = "";
-      for (const [key,label,primary] of choices) {
-        const b = document.createElement("button"); b.type = "button";
-        b.dataset.choice = key; b.textContent = label;
-        if (primary) b.className = "primary";
-        b.onclick = () => d.close(key); buttons.append(b);
-      }
-      const done = () => resolve(d.returnValue || "cancel");
-      try {
-        prepare?.(buttons); d.addEventListener("close",done,{once:true}); d.showModal();
-      } catch (e) { d.removeEventListener("close",done); reject(e); }
-    });
-    const pending = dialogQueue.then(run,run);
-    dialogQueue = pending.catch(() => {});
-    return pending;
-  }
+  const ask=createModal($,text);
   const CM=window.ContextMenu;
   CM.error=e=>toast(errorText(e),true);
   const confirmMenu=async(title,details)=>await ask(title,details,[["cancel",wsT("Hủy")],["yes",wsT("Xác nhận"),true]])==="yes";
@@ -401,13 +357,14 @@
     ]];
   }
   function groupMenu(group){
-    const list=[...projects.values()].filter(p=>p.group===group);
+    const list=[...projects.values()].filter(p=>p.groups.includes(group));
     function rename(name){
-      for(const p of list)p.group=name;
+      for(const p of list)p.groups=p.groups.map(g=>g===group?name:g).filter(Boolean);
+      selected.clear();
       saveProjects();groupOptions();$("group-filter").value=name?"g:"+name:"";paintTable();
     }
     return [group||wsT("Nhóm project"),[
-      ["grid",wsT("Gán project vào nhóm"),()=>{selected.clear();$("group-filter").value=group?"g:"+group:"";paintTable();return editGroup();}],
+      ["grid",wsT("Gán project vào nhóm"),()=>{selected.clear();$("group-filter").value=group?"g:"+group:"";paintTable();return editGroup(null,group);}],
       ["settings",wsT("Đổi tên nhóm"),async()=>{const n=await menuName(wsT("Đổi tên nhóm"),group);if(n&&n!==group){if(groupOptions().includes(n))throw Error(wsT("Tên nhóm đã tồn tại"));rename(n);}},!group],
       null,["play",wsT("Chạy nhóm"),()=>launchBatch(list),!group||!list.some(p=>!busy(p))],
       ["play",wsT("Chạy theo phụ thuộc"),()=>smartRun(list),!group||batchBusy],
@@ -559,7 +516,7 @@
         <span class="nav-label">${label}</span><span class="nav-short" aria-hidden="true">${({database:"DB",api:"API",phonelink:"PhoneLink"})[k]||label}</span>${n===null?"":`<span class="nav-number">${n}</span>`}</button>`;
     }).join("");
     paintSidebar();
-    text("crumb", pages[page][0]); text("sample-label",`${wsT("Lấy mẫu:")} ${prefs.rate} s`);
+    text("crumb", pages[page][0]); text("sample-label",`${wsT("Lấy mẫu:")} ${prefs.rate?prefs.rate+" s":wsT("Tự động")}`);
   }
   const narrowSidebar=matchMedia("(max-width:1100px)");
   const header=document.querySelector("main>.topbar"),main=header.parentElement;
@@ -616,36 +573,36 @@
   });
   const dev=window.devShare=window.PhoneDev.setup({call,ask,toast,portOf,defaultsFor});
   click("inspect-phone",()=>dev.project(getCurrent()));
-  const api=window.setupApi({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor});
-  const utilities=window.setupUtilities({$,call,CM,confirmMenu,toast,esc,act,projects,clock,levelOf,getCurrent,
+  let api;const setupapi=()=>api??=window.setupApi({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor});
+  let utilities;const setuputilities=()=>utilities??=window.setupUtilities({$,call,CM,confirmMenu,toast,esc,act,projects,clock,levelOf,getCurrent,
     active:()=>page==="utilities"&&!hiddenToTray,openPort,stopMany,
     assign:(p,port)=>{p.override=port;saveProjects();paintTable();paintInspector(false);},
     inspect:p=>{selectProject(p.id);showPage("projects");}
   });
   click("inspect-api",()=>showPage("api",inspectId));
-  const phoneLink=window.setupPhoneLink({call,act,toast,confirmMenu,open:()=>showPage("phonelink"),active:()=>page==="phonelink"&&!hiddenToTray});
-  const support=Support.init({act,CM,toast});
-  click("inspect-jwt",()=>{
-    showPage("support");support.select("jwt");$("jwt-input").value=$("api-token").value;$("jwt-read").click();
+  const phoneLink=window.setupPhoneLink({projectApi:{projects,start,stop,refreshGit,locked:p=>batchBusy||activeBuild===p||p.commandBusy||p.stopToken,environment:p=>extra.get(p)?.env},call,act,toast,confirmMenu,open:()=>showPage("phonelink"),active:()=>page==="phonelink"&&!inTray});
+  let support;const setupsupport=()=>support??=Support.init({act,CM,toast,call,ask,projects,icon});
+  click("inspect-jwt",async()=>{
+    if(await showPage("support")===false)return;support.select("jwt");$("jwt-input").value=$("api-token").value;$("jwt-read").click();
   });
-  const studioChat=window.setupStudioChat({call,demo,act,projects});
-  function powerPage(target){
-    if(target==="restart-watch"){
-      const p=projects.get(window.powerRestartId?.());
-      if(p?.st==="running"&&!batchBusy)act(()=>restart(p))();
-      return;
-    }
+  let studioChat;const setupstudioChat=()=>studioChat??=window.setupStudioChat({call,demo,act,projects});
+  window.powerPage=powerPage;
+  async function powerPage(target){
+    if(target==="power"){if(await showPage("support")!==false)support.select("power");return}
     if(target==="ports"||target==="logs"){
-      showPage("utilities");document.querySelector('[data-ut="'+target+'"]').click();return;
+      if(await showPage("utilities")===false)return;document.querySelector('[data-ut="'+target+'"]').click();return;
     }
     if(target!=="launcher"||document.querySelector("dialog[open]"))return;
     const dialog=document.createElement("dialog"),query=document.createElement("input"),results=document.createElement("div");
     dialog.className="pt-launch";query.placeholder="Quick Launcher";
     dialog.append(query,results);document.body.append(dialog);
     const commands=Object.entries(pages).map(([id,[title]])=>[wsT(title)+" · "+id,()=>showPage(id)]);
+    for(const [key,name] of Object.entries({smart:"Smart Input",calc:"Quick Calculator",json:"JSON Editor",class:"JSON to Class",time:"Timestamp Converter",image:"Image Resizer",clean:"Project Cleaner"})){
+      commands.push([name,async()=>{if(await showPage("support")!==false)support.open(key)}])
+    }
     commands.push(["Windows · Apps & files",()=>window.powerFiles()],
       ["Port Manager",()=>powerPage("ports")],["Log Viewer",()=>powerPage("logs")],
-      ["PowerToy",()=>{showPage("support");support.select("power");}]);
+      ["PowerToy",async()=>{if(await showPage("support")===false)return;support.select("power");}]);
     for(const p of projects.values()){
       commands.push(["Run · "+p.name,()=>start(p)],["Restart · "+p.name,()=>restart(p)],
         ["Folder · "+p.name,()=>call("open_external",{target:p.path})],
@@ -654,6 +611,9 @@
     let index=0;
     function paint(){
       results.replaceChildren();
+      if(window.ToolConvert&&/^[\d.+*/%()^ -]+$/.test(query.value.trim()))try{
+        const answer=ToolConvert.calc(query.value),b=UI.button("= "+answer,act(async()=>{await CM.copy(answer);dialog.close()}));results.append(b)
+      }catch{}
       const tokens=query.value.toLowerCase().trim().split(/\s+/);
       for(const [name,run] of commands.filter(([n])=>tokens.every(t=>n.toLowerCase().includes(t))).slice(0,10)){
         const b=document.createElement("button");b.textContent=name;
@@ -661,7 +621,7 @@
       }
       index=0;results.firstChild?.classList.add("selected");
     }
-    query.oninput=paint;
+    query.oninput=paint;void loadFeature("calc").then(paint).catch(CM.error);
     query.onkeydown=e=>{
       const rows=results.children;if(!rows.length)return;
       if(e.key==="Enter")rows[index].click();
@@ -673,11 +633,22 @@
     };
     dialog.onclose=()=>dialog.remove();paint();dialog.showModal();query.focus();
   }
-  function showPage(next,projectId) {
+  let navSeq=0;
+  async function ensureFeature(next){
+    await loadFeature(next);
+    ({api:setupapi,database:setupexplorer,utilities:setuputilities,studio:setupstudioChat,support:setupsupport})[next]?.()
+  }
+  async function showPage(next,projectId) {
+    const seq=++navSeq;
+    if(["studio","database","utilities","support","api"].includes(next)){
+      try{await ensureFeature(next)}catch(e){toast(errorText(e),true);return false}
+      if(seq!==navSeq)return false
+    }
     if(page==="support"&&next!=="support")$("jwt-clear").click();
     if (!pages[next]) return;
     if(page==="database"){$("db-password").value=$("db-raw").value="";dbRevision++;}
     page = next;
+    if(connected&&next==="projects"){rediscover=true;schedulePoll(0)}
     Object.keys(pages).forEach(k => { $("page-"+k).hidden = k !== next; });
     paintNav();
     if (next === "projects") { paintTable(); paintInspector(false); projectOptions(); selectTerm(currentTerm);void act(checkBranches)(); }
@@ -686,9 +657,10 @@
     phoneLink.navigate();
     if (next === "api") act(api.show)(projectId,inspectId);
     if (next === "utilities") utilities.show();
-    studioChat.navigate(next==="studio");
+    studioChat?.navigate(next==="studio");
     if (next === "doctor") { paintDoctor(); if (!toolsKnown) act(checkTools)(); }
     if (next === "settings") {
+      void perfStats();
       $("default-root").value = prefs.root;
       paintSettings();
       if(!demo&&!$("startup-setting").hidden)void syncStartup(null);
@@ -737,10 +709,14 @@
     if(mongo)$("db-user").placeholder=wsT("Tùy chọn nếu không xác thực");
     $("db-apply").hidden=engine!=="postgres";
   }
+  window.releaseInactiveResults=()=>prefs.releaseTabs;
+  $("db-env").onchange=()=>{
+    if(dbCurrent.id){localStorage.setItem("db.env."+(dbCurrent.parentId||dbCurrent.id),$("db-env").value);renderSources()}
+  };
   const dbProject=()=>projects.get($("db-project").value);
   const dbRequest=(action,input={})=>call("db_action",{action,input});
   const dbSession=()=>dbLive.find(x=>x.profile.id===dbCurrent.id);
-  const explorer=window.createExplorer({request:dbRequest,ask,esc,live:()=>dbLive,select:selectDb,switchPg,disconnect:disconnectSource});
+  let explorer;const setupexplorer=()=>explorer??=window.createExplorer({request:dbRequest,ask,esc,live:()=>dbLive,select:selectDb,switchPg,disconnect:disconnectSource});
   async function switchPg(source,database){
     const key=await dbRequest("pg_open",{id:source.parentId||source.id,database});
     await refreshSources();
@@ -772,6 +748,7 @@
         const addr=dbTypes[row.engine||"postgres"]+" · "+row.host+(row.host.includes("\\")?"":":"+row.port)+" / "+row.database;
         if(!(row.name+" "+addr+" "+row.user).toLowerCase().includes(filter))continue;
         const button=document.createElement("button");
+        button.dataset.env=localStorage.getItem("db.env."+(row.parentId||row.id))||"";
         button.title=row.name+" · "+addr;
         button.classList.toggle("active",row===dbCurrent||!!row.id&&row.id===dbCurrent.id);
         button.innerHTML='<img class="db-logo" alt="" src="'+dbLogo(row.engine)+'"><span>'+esc(row.name)+"<small>"+esc(addr)+"</small></span>";
@@ -799,6 +776,7 @@
   function selectDb(row={}){
     explorer.close();
     dbCurrent=row;
+    $("db-env").value=localStorage.getItem("db.env."+(row.parentId||row.id))||"";
     const live=dbSession();
     $("db-browse").hidden=!live;
     const engine=row.engine||"postgres",sql=engine==="sqlserver",redis=engine==="redis";
@@ -941,6 +919,7 @@
       }
       if(action==="test"){dbMessage(wsT("Kiểm tra thành công · ")+data.info+wsT(" · Đã đóng phiên thử"),"good");return;}
       await refreshSources();selectDb(data.profile||data);
+      if(data?.profile?.id&&$("db-env").value)localStorage.setItem("db.env."+data.profile.id,$("db-env").value);
       if(action==="connect"){await explorer.forget(data.profile.id);await explorer.open(data.profile.id);}
       dbMessage(action==="save"?wsT("Đã lưu bằng Windows DPAPI."):wsT("Đã kết nối · ")+data.info,"good");
     });
@@ -960,7 +939,7 @@
   }
   function groupOptions(){
     const filter=$("group-filter"),old=filter.value;
-    const names=[...new Set([...projects.values()].map(p=>p.group).filter(Boolean))].sort();
+    const names=[...new Set([...projects.values()].flatMap(p=>p.groups))].sort();
     filter.replaceChildren(new Option(wsT("Tất cả nhóm"),""),new Option(wsT("Chưa nhóm"),"-"),
       ...names.map(name=>new Option(name,"g:"+name)));
     filter.value=old;
@@ -968,37 +947,90 @@
     return names;
   }
   $("group-filter").onchange=()=>{selected.clear();paintTable();};
-  async function editGroup(project){
+  function belongsToFilter(p,filter){
+    if(!filter)return true;
+    return filter==="-"?!p.groups.length:p.groups.includes(filter.slice(2));
+  }
+  function visibleInGroup(p,filter){
+    return p.alwaysVisible||belongsToFilter(p,filter);
+  }
+  async function editGroup(project,assign=""){
+    const filter=$("group-filter").value;
+    const chosen=new Set(project?.id?[project.id]:selected);
+    if(!chosen.size&&filter.startsWith("g:")){
+      for(const p of projects.values())if(belongsToFilter(p,filter))chosen.add(p.id);
+    }
     const box=document.createElement("div");
     box.className="group-editor";
-    box.innerHTML=`<input placeholder="${wsT("Tên nhóm hoặc để trống để bỏ nhóm")}" aria-label="${wsT("Tên nhóm")}" maxlength="60" list="names"><datalist id="names"></datalist><input type="search" placeholder="${wsT("Tìm project hoặc nhóm")}" aria-label="${wsT("Tìm project hoặc nhóm")}"><div class="scan-list"></div>`;
-    const [name,search]=box.querySelectorAll("input");
-    box.querySelector("datalist").append(...groupOptions().map(g=>new Option(g,g)));
-    const list=box.querySelector(".scan-list");
-    const group=$("group-filter").value;
-    const chosen=new Set(project?.id?[project.id]:selected);
-    if(project?.id)name.value=project.group;
-    if(!chosen.size && group.startsWith("g:")){
-      name.value=group.slice(2);
-      for(const p of projects.values())if(p.group===name.value)chosen.add(p.id);
+    box.innerHTML=`<section><strong class="group-count"></strong>
+      <input type="search" placeholder="${esc(wsT("Tìm project hoặc nhóm"))}" aria-label="${esc(wsT("Tìm project hoặc nhóm"))}">
+      <div class="group-projects"></div></section>
+      <section><strong>${esc(wsT("Nhóm project"))}</strong>
+      <div class="group-new"><input type="text" maxlength="60" placeholder="${esc(wsT("Tên nhóm mới"))}" aria-label="${esc(wsT("Tên nhóm mới"))}">
+      <button type="button">${esc(wsT("Thêm"))}</button></div>
+      <div class="group-choices"></div>
+      <label class="group-always"><input type="checkbox">${esc(wsT("Luôn hiện khi lọc nhóm"))}</label>
+      <small>${esc(wsT("Chỉ thay đổi hiển thị. Lệnh chạy, dừng và khởi động lại nhóm chỉ áp dụng cho thành viên."))}</small></section>`;
+    const find=q=>box.querySelector(q);
+    const list=find(".group-projects"),choices=find(".group-choices"),search=find("[type=search]");
+    const name=find("[type=text]"),always=find(".group-always input");
+    const checks=new Map(),edits=new Map();
+    if(assign)edits.set(assign,true);
+    let save,visibility;
+    function sync(){
+      const rows=[...chosen].map(id=>projects.get(id)).filter(Boolean);
+      find(".group-count").textContent=wsT("Projects")+" · "+rows.length+" "+wsT("đã chọn");
+      if(save)save.disabled=!rows.length;
+      function state(check,count,override){
+        check.indeterminate=override===undefined&&count>0&&count<rows.length;
+        check.checked=override??(count>0&&count===rows.length);
+      }
+      const totals=new Map();
+      for(const p of rows)for(const g of p.groups)totals.set(g,(totals.get(g)||0)+1);
+      for(const [g,check] of checks)state(check,totals.get(g)||0,edits.get(g));
+      state(always,rows.filter(p=>p.alwaysVisible).length,visibility);
     }
+    function addChoice(g){
+      const label=document.createElement("label"),check=document.createElement("input");
+      check.type="checkbox";check.value=g;
+      check.onchange=()=>edits.set(g,check.checked);
+      label.append(check,g);choices.append(label);checks.set(g,check);
+    }
+    function addName(){
+      const g=name.value.trim();
+      if(!g)return;
+      if(!checks.has(g))addChoice(g);
+      edits.set(g,true);name.value="";sync();
+      checks.get(g).scrollIntoView({block:"nearest"});
+    }
+    find(".group-new button").onclick=()=>{addName();name.focus();};
+    name.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();addName();}};
+    always.onchange=()=>{visibility=always.checked;};
+    for(const g of groupOptions())addChoice(g);
     for(const p of projects.values()){
-      const label=document.createElement("label");
-      const check=document.createElement("input");
-      check.type="checkbox";check.checked=chosen.has(p.id);
-      check.onchange=()=>check.checked?chosen.add(p.id):chosen.delete(p.id);
-      label.append(check,p.name+" · "+(p.group||wsT("Chưa nhóm")));
-      label.title=p.path;
-      list.append(label);
+      const label=document.createElement("label"),check=document.createElement("input");
+      check.type="checkbox";check.checked=chosen.has(p.id);check.value=p.id;
+      check.onchange=()=>{if(check.checked)chosen.add(p.id);else chosen.delete(p.id);sync();};
+      const content=document.createElement("span"),info=document.createElement("small");
+      info.textContent=[p.groups.join(", ")||wsT("Chưa nhóm"),p.alwaysVisible?wsT("Luôn hiện khi lọc nhóm"):""].filter(Boolean).join(" · ");
+      content.append(p.name,info);label.append(check,content);label.title=p.path;list.append(label);
     }
     search.oninput=()=>{
-      for(const item of list.children)item.hidden=!item.textContent.toLowerCase().includes(search.value.toLowerCase());
+      const q=search.value.trim().toLowerCase();
+      for(const item of list.children)item.hidden=!(item.textContent+" "+item.title).toLowerCase().includes(q);
     };
-    if(await ask(wsT("Gán nhóm cho project đã chọn"),box,[["cancel",wsT("Hủy")],["save",wsT("Lưu nhóm"),true]])!=="save")return;
-    if(!chosen.size)return toast(wsT("Chọn ít nhất một project."),true);
-    for(const id of chosen)if(projects.has(id))projects.get(id).group=name.value.trim();
-    selected.clear();saveProjects();groupOptions();$("group-filter").value="";
-    paintTable();
+    if(await ask(wsT("Gán nhóm cho project đã chọn"),box,[["cancel",wsT("Hủy")],["save",wsT("Lưu nhóm"),true]],buttons=>{
+      save=buttons.querySelector('[data-choice="save"]');sync();
+    })!=="save")return;
+    addName();
+    for(const id of chosen){
+      const p=projects.get(id);if(!p)continue;
+      const groups=new Set(p.groups);
+      for(const [g,on] of edits)if(on)groups.add(g);else groups.delete(g);
+      p.groups=[...groups];
+      if(visibility!==undefined)p.alwaysVisible=visibility;
+    }
+    selected.clear();saveProjects();groupOptions();paintTable();
   }
   click("manage-groups",editGroup);
   click("assign-group",editGroup);
@@ -1011,14 +1043,33 @@
     return p.behind>0?["danger-text","↓ "+p.behind]:p.synced||demo?["good",wsT("Đã cập nhật")]:["muted",wsT("Chờ fetch")];
   }
   const branchChecks=new Map(),repoChecked=new Map();
-  let checkingGit=false,hiddenToTray=false,lastCheck=0,gitTimer,rerunGit=false;
+  let inTray=false,checkingGit=false,hiddenToTray=false,lastCheck=0,gitTimer,rerunGit=false;
+  const gitRoots=new Map(),retryRemote=new Map();
+  function paintGitRows(rows){
+    if(page!=="projects")return;
+    if($("project-search").value.trim()){
+      const shown=viewList();
+      if(shown.length!==rowRefs.size||shown.some(p=>!rowRefs.has(p.id))){paintTable();return}
+    }
+    for(const p of rows){
+      const cell=rowRefs.get(p.id)?.cpu.closest("tr").querySelector(".branch")?.closest("td");
+      if(!cell)continue;
+      const [color,status]=gitLabel(p),b=cell.querySelector("button"),detail=cell.querySelector("small");
+      const signature=JSON.stringify([color,status,p.syncFailed,p.gitBranch,document.documentElement.lang]);
+      if(cell.dataset.state===signature)continue;cell.dataset.state=signature;
+      cell.className=detail.className=color;
+      cell.title=p.syncFailed?wsT("Fetch lỗi, đang xem dữ liệu cục bộ"):wsT("So với upstream sau lần fetch gần nhất");
+      b.title="Git · "+(p.gitBranch||wsT("Chưa rõ branch"));b.textContent=p.gitBranch||"—";
+      detail.innerHTML=status;
+    }
+  }
   const pauseGit=()=>hiddenToTray||disposed||gitBusy||scanning;
   function scheduleGit(delay=1500){
     clearTimeout(gitTimer);
     if(!hiddenToTray&&!disposed&&!demo)gitTimer=setTimeout(act(checkBranches),delay);
   }
   async function checkBranches(force=false){
-    if(force===true){repoChecked.clear();lastCheck=0;rerunGit=true;}
+    if(force===true){gitRoots.clear();retryRemote.clear();repoChecked.clear();lastCheck=0;rerunGit=true;}
     if(checkingGit||disposed||hiddenToTray||demo||!connected)return;
     if(gitBusy||scanning){scheduleGit(3000);return;}
     if(Date.now()-lastCheck<60000)return;
@@ -1026,13 +1077,18 @@
     checkingGit=true;
     try{
       const current=page==="git"?repoProject():getCurrent();
-      const ordered=[...new Set([current,...projects.values()])].filter(p=>p&&!p.pulling);
+      const ordered=[...new Set([current,...[...projects.values()].filter(busy),...projects.values()])].filter(p=>p&&!p.pulling);
       if(!ordered.length)return;
-      const roots=await call("git_roots",{paths:ordered.map(p=>p.path)});
+      const missing=ordered.filter(p=>(gitRoots.get(p.path)?.until||0)<=Date.now());
+      if(missing.length){
+        const found=await call("git_roots",{paths:missing.map(p=>p.path)});
+        missing.forEach((p,i)=>gitRoots.set(p.path,{root:found[i],until:Date.now()+(found[i]?300000:60000)}))
+      }
+      const roots=ordered.map(p=>gitRoots.get(p.path)?.root);
       const groups=new Map();
       ordered.forEach((p,i)=>{
         const root=roots[i];
-        if(!root){p.gitBranch=p.behind=p.gitDirty=null;p.synced=p.syncFailed=false;return;}
+        if(!root){p.gitBranch=p.behind=p.gitDirty=null;p.synced=p.syncFailed=false;paintGitRows([p]);return;}
         if(!groups.has(root))groups.set(root,[]);
         groups.get(root).push(p);
       });
@@ -1043,7 +1099,7 @@
         first=false;
         if(pauseGit()||rerunGit)return;
         const g=await call("git_summary",{path:root});
-        if(!g){for(const p of rows){p.gitBranch=p.behind=p.gitDirty=null;p.synced=p.syncFailed=false;}continue;}
+        if(!g){for(const p of rows)gitRoots.delete(p.path);for(const p of rows){p.gitBranch=p.behind=p.gitDirty=null;p.synced=p.syncFailed=false;}paintGitRows(rows);continue;}
         const key=JSON.stringify([g.root,g.branch]);
         const prev=branchChecks.get(key);
         for(const p of rows){
@@ -1052,14 +1108,17 @@
           p.syncFailed=prev?.ok===false;
         }
         if(pauseGit()||rerunGit)return;
-        if(page==="projects")paintTable();
-        if(!g.tip)continue;
+        paintGitRows(rows);
+        if(!g.tip){repoChecked.set(root,Date.now());continue}
         let fresh=g,ok=prev?.ok;
-        const due=!prev||Date.now()-prev.time>=60000||prev.tip!==g.tip;
+        const retry=retryRemote.get(root);
+        const due=force===true||prefs.fetchMinutes>0&&navigator.onLine!==false&&(!retry||retry.until<Date.now())&&(!prev||Date.now()-prev.time>=prefs.fetchMinutes*60000);
         if(due){
           await sleep(350);
           if(pauseGit()||rerunGit)return;
-          ok=await call("git_sync",{path:g.root});
+          ok=await call("git_sync",{path:g.root}).catch(()=>false);
+          if(ok)retryRemote.delete(root);
+          else {const ms=Math.min(1800000,(retry?.ms||30000)*2);retryRemote.set(root,{until:Date.now()+ms,ms})}
           if(pauseGit()||rerunGit)return;
           fresh=await call("git_summary",{path:g.root});
           if(!fresh||fresh.branch!==g.branch||gitBusy)continue;
@@ -1069,15 +1128,15 @@
         const notify=ok&&fresh.behind>0&&fresh.tip!==prev?.notified;
         repoChecked.set(root,Date.now());
         branchChecks.set(key,{ok,tip:fresh.tip,behind:fresh.behind,
-          time:due?Date.now():prev.time,
+          time:due?Date.now():prev?.time||0,
           notified:fresh.behind===0?null:notify?fresh.tip:prev?.notified});
         for(const p of rows){
           if(projects.get(p.id)!==p||p.pulling)continue;
-          p.synced=ok;p.syncFailed=!ok;p.behind=fresh.behind;p.gitDirty=fresh.dirty;
+          p.synced=ok;p.syncFailed=ok===false;p.behind=fresh.behind;p.gitDirty=fresh.dirty;
         }
         if(notify)toast(visible.name+" · "+fresh.branch+wsT(" cần pull ")+fresh.behind+" commit");
         if(page==="projects"){
-          if(changed||prev?.ok!==ok)paintTable();
+          if(due||changed||prev?.ok!==ok)paintGitRows(rows);
           if(due&&tab==="git"&&getCurrent()===visible)await refreshGit(visible);
         }else if(page==="git"&&repoProject()===visible&&changed)await loadRepository();
       }
@@ -1085,7 +1144,7 @@
     }finally{
       checkingGit=false;
       if(rerunGit||gitBusy||scanning)scheduleGit(2000);
-      if(!hiddenToTray&&page==="projects")paintTable();
+
     }
   }
   const extra=window.projectTools({readLocal,writeLocal,ask,toast,call,act,projects,esc,paintTable,demo,active:()=>page==="projects"&&!hiddenToTray?getCurrent():null});
@@ -1095,8 +1154,8 @@
     const group=$("group-filter").value;
     const q = $("project-search").value.trim().toLowerCase(), f = $("project-filter").value;
     return Array.from(projects.values()).filter(p =>
-      (!group || group===(p.group?"g:"+p.group:"-")) &&
-      (!q || `${p.group} ${p.name} ${p.stackLabel} ${p.gitBranch||""} ${p.path}`.toLowerCase().includes(q)) &&
+      visibleInGroup(p,group) &&
+      (!q || `${p.groups.join(" ")} ${p.name} ${p.stackLabel} ${p.gitBranch||""} ${p.path}`.toLowerCase().includes(q)) &&
       (f === "all" || p.st === f || (f === "attention" && (p.st === "crashed" || lacks(p))))).sort((a,b)=>Number(!!extra.get(b).pin)-Number(!!extra.get(a).pin)||priority(a)-priority(b));
   }
   const rowButton = (k,label,ic,disabled) =>
@@ -1105,7 +1164,7 @@
     const [color,status]=gitLabel(p);
     return `<td class="check"><input type="checkbox" data-check aria-label="${wsT("Chọn")} ${esc(p.name)}" ${selected.has(p.id)?"checked":""}></td>
       <td><button data-do="select" class="name-button"><span class="stack ${p.stack}">${stacks[p.stack][0]}</span>
-      <span>${extra.get(p).pin?"★ ":""}${esc(p.name)}<small>${esc(p.stackLabel)}${p.group?' · <span class="project-group">'+esc(p.group)+"</span>":""}${lacks(p)?` · <span class="amber">${wsT("thiếu")} ${needed(p)}</span>`:""}</small></span></button></td>
+      <span>${extra.get(p).pin?"★ ":""}${esc(p.name)}<small title="${esc([p.stackLabel,...p.groups].join(" · "))}">${esc(p.stackLabel)}${p.alwaysVisible?'<span class="group-global" title="'+esc(wsT("Luôn hiện khi lọc nhóm"))+'"> · '+esc(wsT("Luôn hiện"))+'</span>':""}${p.groups.map(g=>' · <span class="project-group" data-group="'+esc(g)+'" title="'+esc(p.groups.join(", "))+'">'+esc(g)+'</span>').join("")}${lacks(p)?` · <span class="amber">${wsT("thiếu")} ${needed(p)}</span>`:""}</small></span></button></td>
       <td>${badge(p)}${extra.label(p)}${p.external?` <small>${wsT("Phiên ngoài")}</small>`:""}${p.stopToken?` <small>${wsT("đang dừng")}</small>`:""}${p.needsBuild&&p.build?.done!==false?`<button data-do="build" class="build-result amber">${wsT("Cần build")}</button>`:buildBadge(p)}</td>
       <td class="num" data-m="cpu"></td><td class="num" data-m="memMb"></td>
       <td>${p.ports.map(port=>`<button class="link-button good" data-do="port" data-port="${port}">${port}</button>`).join(" ") ||
@@ -1133,7 +1192,7 @@
     const checked = list.filter(p => selected.has(p.id)).length;
     $("check-all").checked = !!list.length && checked===list.length;
     $("check-all").indeterminate = checked>0 && checked<list.length;
-    $("bulk").hidden = !selected.size; text("selected-count",`${selected.size} ${wsT("đã chọn")}`);
+    $("bulk").hidden = !selected.size; text("selected-count",selected.size+" "+wsT("đã chọn")+(selected.size>checked?" · "+(selected.size-checked)+" "+wsT("đang ẩn"):""));
     text("active-root",activeRoot || wsT("Chưa chọn thư mục gốc"));
     const targets=selectedProjects();
     $("run-group").disabled=batchBusy||!targets.some(p=>!busy(p)&&!p.commandBusy&&!p.stopToken);
@@ -1196,7 +1255,8 @@
     if(!p)return;
     const port=e.target.closest("[data-port]")?.dataset.port;
     if(port)return portMenu(p,Number(port));
-    if(e.target.closest(".project-group"))return groupMenu(p.group);
+    const tag=e.target.closest(".project-group");
+    if(tag)return groupMenu(tag.dataset.group);
     openMenu(p,e.clientX,e.clientY);
   });
   $("table-wrap").addEventListener("scroll",()=>CM.close());
@@ -1237,7 +1297,7 @@
   $("empty-projects").onclick = act(e=>{
     const k=e.target.closest("button")?.dataset.empty;
     if(k==="scan") return scan(true);
-    if(k==="filter"){ $("project-search").value="";$("project-filter").value="all";paintTable(); }
+    if(k==="filter"){ $("group-filter").value="";selected.clear();$("project-search").value="";$("project-filter").value="all";paintTable(); }
   });
   document.addEventListener("keydown",e=>{
     if(e.key==="/" && !e.ctrlKey && !e.metaKey && page==="projects" && !$("dialog").open &&
@@ -1328,6 +1388,7 @@
     if(polling){pollAgain=true;return;}
     pollTimer=setTimeout(poll,delay);
   }
+  let rediscover=true,lastStartingDiscovery=0;
   async function poll(){
     if(disposed||hiddenToTray||!connected||polling) return;
     polling=true;
@@ -1335,7 +1396,10 @@
       const ps=[...projects.values()];
       if(ps.length){
         const gens=new Map(ps.map(p=>[p.id,p.gen]));
-        const rows=await call("project_metrics",{ids:ps.map(p=>p.id),paths:Object.fromEntries(ps.map(p=>[p.id,p.path]))});
+        const discover=rediscover||(Date.now()-lastStartingDiscovery>3000&&ps.some(p=>p.st==="starting"&&!p.ports.length));
+        if(discover)lastStartingDiscovery=Date.now();
+        rediscover=false;
+        const rows=await call("project_metrics",{discover,ids:ps.map(p=>p.id),paths:Object.fromEntries(ps.map(p=>[p.id,p.path]))});
         let structural=false;
         for(const m of rows){
           const p=projects.get(m.id);
@@ -1372,8 +1436,7 @@
       if(err!==lastMetricError){toast(err,true);lastMetricError=err;}
     }finally{
       polling=false;const immediate=pollAgain;pollAgain=false;
-      const starting=[...projects.values()].some(p=>p.st==="starting");
-      schedulePoll(immediate?60:starting?1000:prefs.rate*1000);
+      schedulePoll(immediate?60:WorkScheduler.delay({...prefs,page,projects:[...projects.values()]}));
     }
   }
 
@@ -1801,6 +1864,7 @@
     }
     if(tab==="git") paintGit(p);
     if(tab==="terminal"&&force){
+      void act(loadFeature)("terminal");
       $("term-project").value=p.id;
       const session=[...terms.values()].find(t=>t.pi===p.id&&!t.exited);
       selectTerm(terms.get(currentTerm)?.pi===p.id?currentTerm:session?.id);
@@ -2400,7 +2464,7 @@
           skipped.push(p.name+(lacks(p)?" · "+needed(p):""));continue;
         }
         targets.push({p,pid:p.met.pid,startedAt:p.startedAt,external:p.external,gen:p.gen,
-          running:busy(p),command:p.runCommand,path:p.path,port:p.override,group:p.group});
+          running:busy(p),command:p.runCommand,path:p.path,port:p.override,groups:p.groups});
       }
       const skippedText=skipped.length?wsT("Bỏ qua project bận hoặc thiếu công cụ")+": "+skipped.join(", "):"";
       if(!targets.length)return toast(skippedText,true);
@@ -2414,10 +2478,10 @@
         if(await ask(wsT(group?"Khởi động lại nhóm":"Khởi động lại"),lines.join("\n"),
           [["cancel",wsT("Hủy")],["yes",wsT("Khởi động lại"),true]])!=="yes")return;
       }
-      await pool(targets,2,async t=>{
+      await pool(targets,prefs.parallel,async t=>{
         const {p}=t;
         const valid=()=>projects.get(p.id)===p&&p!==activeBuild&&!p.stopToken&&!p.commandBusy&&
-          p.runCommand===t.command&&p.path===t.path&&p.override===t.port&&p.group===t.group;
+          p.runCommand===t.command&&p.path===t.path&&p.override===t.port&&p.groups===t.groups;
         try{
           if(!valid()||p.gen!==t.gen||busy(p)!==t.running||p.external!==t.external)
             throw Error(wsT(": phiên đã thay đổi, vui lòng kiểm tra lại."));
@@ -2431,17 +2495,17 @@
   }
   function groupProjects(){
     const group=$("group-filter").value;
-    return [...projects.values()].filter(p=>!group||group===(p.group?"g:"+p.group:"-"));
+    return [...projects.values()].filter(p=>belongsToFilter(p,group));
   }
   function selectedProjects(){
-    return groupProjects().filter(p=>selected.has(p.id));
+    return [...projects.values()].filter(p=>selected.has(p.id)&&visibleInGroup(p,$("group-filter").value));
   }
   async function launchBatch(list,fromRestart=false){
     if(batchBusy)return toast(wsT("Một yêu cầu Run đang được xử lý."));
     const ps=list.filter(p=>!busy(p)&&!p.commandBusy&&!p.stopToken);
     if(!ps.length)return toast(wsT("Không có project cần khởi động."));
     batchBusy=true;paintTable();
-    const runList=xs=>pool(xs,3,async p=>{
+    const runList=xs=>pool(xs,prefs.parallel,async p=>{
       try{await start(p,fromRestart);}catch(e){toast(`${p.name}: ${errorText(e)}`,true);}
     });
     try{
@@ -2464,7 +2528,7 @@
                 try{await install(id);}catch(e){toast(errorText(e),true);}
               }
             }
-            await runList(blocked.filter(p=>!lacks(p)));
+            await runningReady;await runList(blocked.filter(p=>!lacks(p)));
           }
         }
       }finally{await runningReady;}
@@ -2473,13 +2537,22 @@
   async function smartRun(list){
     if(batchBusy)return toast(wsT("Đang chạy nhóm."));
     batchBusy=true;
-    try{await extra.run(list,start,portOf,sleep)}finally{batchBusy=false;paintTable()}
+    try{await extra.run(list,start,portOf,sleep,prefs.parallel)}finally{batchBusy=false;paintTable()}
   }
-  click("smart-run",()=>smartRun(selectedProjects()));
-  click("run-group",()=>launchBatch(selectedProjects()));
-  click("restart-group",()=>restartGroup(selectedProjects()));
+  async function scoped(action){
+    const all=selectedProjects(),visible=new Set(viewList()),shown=all.filter(p=>visible.has(p));
+    if(all.length===shown.length)return action(all);
+    const choice=await ask(wsT("Phạm vi thao tác"),wsT("Project đã chọn đang ẩn")+"\n"+all.filter(p=>!visible.has(p)).map(p=>p.name).join("\n"),
+      [["cancel",wsT("Hủy")],["all",wsT("Tất cả đã chọn")],["shown",wsT("Chỉ dòng đang hiện"),true]]);
+    if(choice==="all")return action(all);
+    if(choice==="shown"&&shown.length)return action(shown)
+  }
+  click("smart-run",()=>scoped(smartRun));
+  click("run-group",()=>scoped(launchBatch));
+  click("restart-group",()=>scoped(restartGroup));
+
   click("restart-filter",()=>{if($("group-filter").value.startsWith("g:"))return restartGroup(groupProjects())});
-  click("stop-group",()=>stopMany(selectedProjects()));
+  click("stop-group",()=>scoped(stopMany));
   click("inspect-restart",()=>restart(getCurrent()));
 
   function projectOptions(){
@@ -2587,6 +2660,7 @@
   }
   async function openTerminal(p,shell){
     if(!p)throw Error(wsT("Chọn project trước khi mở terminal."));
+    await loadFeature("terminal");
     if(typeof window.Terminal!=="function")throw Error(wsT("Không nạp được global Terminal. Kiểm tra ui/vendor/xterm.js."));
     $("term-project").value=p.id;$("term-shell").value=shell;
     const id=globalThis.crypto?.randomUUID?.()||`term-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -2646,9 +2720,10 @@
 
 
   function trayVisibility(hidden){
-    hiddenToTray=hidden;
+    inTray=hidden;hiddenToTray=hidden&&prefs.trayEco;
+    rediscover=true;
     if(page==="phonelink")phoneLink.navigate();
-    if(hidden){
+    if(hiddenToTray){
       clearTimeout(gitTimer);clearTimeout(pollTimer);clearTimeout(startTimer);
       return;
     }
@@ -2715,7 +2790,19 @@
     prefs.rate=Number(e.target.value);savePrefs();paintNav();schedulePoll(0);
   };
 
+  const preload=()=>{if(!prefs.lazy||$("studio-auto-models").checked)void act(async()=>{
+    for(const name of (prefs.lazy?["studio"]:["terminal","api","database","support","utilities","studio"]))await ensureFeature(name)
+  })()};
+  const perfStats=setupPerformance({prefs,savePrefs,ask,toast,demo,call,refresh:id=>{
+    if(id==="lazy")preload();
+    if(id==="fetchMinutes"){repoChecked.clear();lastCheck=0;scheduleGit(50)}
+    if(id==="trayEco"&&inTray)trayVisibility(true);
+    schedulePoll(0)
+  }});
   async function init(){
+    WorkEvents.on("storage-failed",e=>toast(e.detail,true));
+    try{if(await restoreLocal())return}catch(e){toast(errorText(e),true)}
+    setTimeout(preload,1200);
     for(const id of ["term-shell","default-shell"]){
       $(id).replaceChildren(...shells.map(s=>new Option(s,s)));$(id).value=prefs.shell;
     }
@@ -2805,8 +2892,8 @@
       if(!hiddenToTray&&!disposed&&!toolsKnown)await checkTools();
       scheduleGit();
     })(),1500);
-    window.addEventListener("focus",()=>scheduleGit());
-    setInterval(act(checkBranches),5*60*1000);
+    window.addEventListener("focus",()=>{schedulePoll(0);scheduleGit()});
+    setInterval(()=>void act(checkBranches)(),60000);
   }
   let release=null, updateBusy=false, dismissed="";
   function updateControls(busy){

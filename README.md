@@ -1,8 +1,20 @@
-# WorkSpace 1.2.0
+# WorkSpace 1.2.1 · Preview
+
+[Hướng dẫn và kiểm thử 1.2.1](docs/PREVIEW-1.2.1.md) · [Bản đồ module và bộ UI dùng chung](docs/UI-COMPONENTS.md)
+
+Bản công khai bên dưới vẫn là 1.2.0.
+
+[PowerToy · Hướng dẫn bản thử 1.2.1](docs/POWERTOY.md)
 
 [Tải bản Windows](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.2.0) · [Ghi chú phát hành](docs/RELEASE-1.2.0.md) · [PhoneLink Android 1.1.1](https://github.com/trungtm1045-cloud/WorkSapce/releases/tag/v1.1.1)
 
 [AI Studio · Chat, tài khoản, project và tab Web](docs/AI-STUDIO-DESK.md)
+
+### Gán nhiều nhóm cho project
+
+- Nhấp chuột phải vào project → **Gán nhóm** hoặc mở **Nhóm** để chỉnh nhiều project cùng lúc. Tích các nhóm cần tham gia rồi nhấn **Lưu nhóm**. Project đã có nhóm vẫn giữ nhóm cũ khi nâng cấp.
+- Bật **Luôn hiện khi lọc nhóm** để project xuất hiện dù đang lọc nhóm nào, kể cả khi project chưa thuộc nhóm nào. Tìm kiếm và lọc trạng thái vẫn áp dụng.
+- Khi khởi động lại cả nhóm, WorkSpace chỉ xử lý thành viên của nhóm đó. Muốn chạy thêm project dùng chung, hãy tích chọn các dòng cần chạy.
 
 ### Khởi động lại project
 

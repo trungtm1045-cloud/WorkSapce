@@ -229,8 +229,11 @@ window.Support=(()=>{
     if(parts.some(v=>!v||/\s/.test(v)))throw Error(wsT("Điền đủ các trường, dùng * cho mọi giá trị"));
     return parts.join(" ");
   }
-  function init({act,CM,toast}){
+  function init({act,CM,toast,call,ask,projects,icon}){
+    const tools=window.setupTools({select,CM,call,ask,projects,act,icon});
     function select(name){
+      $("helper-work").hidden=name!=="work";
+      if(name==="tools")tools.render();
       if(name!=="jwt"&&!$("helper-jwt").hidden)$("jwt-clear").click();
       for(const b of document.querySelectorAll("[data-helper]")){
         const hit=b.dataset.helper===name;b.setAttribute("aria-pressed",hit);
@@ -265,7 +268,7 @@ window.Support=(()=>{
     $("cron-copy").onclick=act(()=>CM.copy($("cron-expr").value));
     initJwt({act,CM});
     CompareEditor.init({act,CM,toast});
-    return {select};
+    return {select,open:tools.open};
   }
   return {jwt,diff,draw,upcoming,init,encode,verify,cronExpression};
 })();

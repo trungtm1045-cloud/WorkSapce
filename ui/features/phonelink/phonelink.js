@@ -1,6 +1,8 @@
-window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
+window.setupPhoneLink=({call,act,toast,active,confirmMenu,open,projectApi})=>{
   const el=id=>document.getElementById("pl-"+id);
   const request=(action,value)=>call("phone",{action,value});
+  const remote=window.phoneProjects({request,el,active,act,api:projectApi});
+  const desktop=window.phoneDesktop({request,el,active,toast});
   let timer,lastQR="",session=null,revision=0;
   const bind=(id,fn)=>el(id).onclick=act(async()=>{
     const b=el(id);
@@ -65,6 +67,8 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
   }
   bind("screen",()=>request("screen"));
   bind("stop-live",async()=>{
+    remote.draw(null);
+    desktop.stop();
     if(session?.session)await update("stop_live",session.session);
   });
   bind("studio",()=>request("studio"));
@@ -182,6 +186,8 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
   el("read-all").onclick=()=>{for(const item of filtered)readIds.add(notificationKey(item));drawPulse(session)};
   for(const k of ["find-alert","app-filter","unread"])el(k).oninput=()=>drawPulse(session);
   function draw(s){
+    remote.draw(s);
+    desktop.draw(s);
     drawExtras(s);
     drawPulse(s);
     el("endpoint").textContent=s?.url?"PC · "+s.url.replace(/^https:\/\//,""):"";
@@ -199,7 +205,7 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
     el("studio").disabled=native?.screen===false;
     const pad=s?.pad;
     const mode={waiting:wsT("Đợi điện thoại"),screen:wsT("Trình chiếu"),control:wsT("Trình chiếu và chuột"),studio:"Camera / mic"}[s?.liveMode];
-    const activities=[mode,pad?.seconds?wsT("Chuột PC"):null].filter(Boolean);
+    const activities=[s?.desktop?.seconds?"Remote Desktop":null,mode,pad?.seconds?wsT("Chuột PC"):null].filter(Boolean);
     el("stop-live").hidden=!approved||!activities.length;
     el("session-health").hidden=!approved;
     el("sharing").textContent=activities.join(" · ")||wsT("Không phát trực tiếp");
@@ -266,6 +272,14 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
     if(!document.hidden&&active()&&session)act(()=>update("status"))();
   });
   let clipVersion="",clipItems=[];
+  let savedDevice=null,vpnCards={};
+  const tailscale=name=>typeof name==="string"&&/^tailscale(?:$|[ #_-])/i.test(name);
+  bind("navigate",async()=>{
+    if(session){await ips();await update("status");el("diagnose").scrollIntoView({block:"center"});return}
+    const target=el("vpn-box").hidden?el("pair"):el("vpn-box");
+    if(target===el("vpn-box"))target.open=true;
+    target.scrollIntoView({block:"center"});await ips();
+  });
   let vpnAddresses=[],network=[],page=null,loadingPage="",clipKey="",picturesKey="";
   const selected=new Set();
   let checkedAt=0;
@@ -273,6 +287,13 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
   function diagnose(s){
     const ip=s?.url?.split("//")[1]?.split(":")[0];
     const vpn=vpnIP(ip);
+    const device=s?.android||(!s?savedDevice:null);
+    el("peer-title").textContent=device?.name||"PhoneLink";
+    el("overview").classList.toggle("online",!!s?.online);
+    el("connection-state").textContent=s?.online?wsT("Đã kết nối"):s?wsT("Đang chờ thiết bị"):wsT("Chưa mở phiên");
+    const medium=vpn?(tailscale(vpnCards[ip])?"Tailscale":wsT("VPN riêng")):wsT("Mạng nội bộ");
+    el("route-summary").textContent=s?[medium,s.url?.replace(/^https:\/\//,""),s.stats?.stream?"WSS":"HTTPS",s.online&&Number.isFinite(s.stats?.rtt)?"RTT "+s.stats.rtt+" ms":""].filter(Boolean).join(" · "):[network.length?"LAN":"",...new Set(Object.values(vpnCards).map(name=>tailscale(name)?"Tailscale":wsT("VPN riêng")))].filter(Boolean).join(" · ")||wsT("Chưa thấy địa chỉ mạng");
+    el("navigate").textContent=s?wsT("Kiểm tra"):wsT("Kết nối");
     el("route").textContent=(vpn?wsT("VPN riêng"):wsT("Mạng nội bộ"))+" · "+(s?.stats?.stream?"WSS":"HTTPS");
     el("diagnose").textContent=vpn?(!vpnAddresses.includes(ip)?wsT("Không còn địa chỉ VPN đã chọn. Kết nối lại VPN, rồi mở lại phiên."):s.online?wsT("Đã liên lạc qua VPN riêng."):wsT("Kiểm tra VPN trên hai máy và nhập IP:cổng hiển thị trên PC.")) : !network.length?wsT("Chưa có IPv4 mạng nội bộ. Kiểm tra Wi-Fi hoặc USB."):!s?wsT("Mở phiên với địa chỉ cùng mạng điện thoại."):!network.includes(ip)?wsT("IP cũ không còn hoạt động. Android đã ghép sẽ thử lại trên cùng card mạng. Nếu có nhiều IP, đóng phiên và chọn lại IPv4."):!s.approved?wsT("Đang chờ quét QR và xác nhận hai phía."):!s.android?wsT("Phiên Quick Share đang mở."):!s.online?wsT("Kiểm tra Wi-Fi, quyền chạy nền và địa chỉ PC trên điện thoại."):wsT("Đã liên lạc qua ")+(s.stats?.stream?"WebSocket TLS":"HTTPS")+" · "+[s.android.text?wsT("Văn bản"):"",s.android.files?wsT("Tệp"):"",s.android.notifications?wsT("Thông báo"):""].filter(Boolean).join(", ");
     if(!s?.approved||!s.android)return;
@@ -587,7 +608,9 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
   });
   async function trusted(){
     const info=await request("trusted");
-    if(!session)privacy(info);
+    savedDevice=info;
+    el("vpn-last").textContent=info?.vpnEndpoint?wsT("VPN gần nhất")+" · "+info.vpnEndpoint:"";
+    if(!session){privacy(info);diagnose(null)}
     el("trusted").hidden=!info;
     el("vpn-box").hidden=!info||info.platform==="ios";
     el("pair").hidden=false;
@@ -613,6 +636,8 @@ window.setupPhoneLink=({call,act,toast,active,confirmMenu,open})=>{
     const routes=await request("vpn_routes").catch(()=>null);
     const vpn=el("vpn-ip"),oldVpn=vpn.value;
     const options=Object.entries(routes||{}).filter(([ip,name])=>vpnIP(ip)&&typeof name==="string");
+    vpnCards=Object.fromEntries(options);
+    el("vpn-status").textContent=options.some(([,name])=>tailscale(name))?wsT("Đã tìm thấy card Tailscale. Kiểm tra cả hai máy cùng mạng riêng."):options.length?wsT("Chưa xác định được Tailscale. Kiểm tra tên card trước khi mở."):wsT("Chưa thấy IPv4 VPN");
     vpnAddresses=options.map(([ip])=>ip);
     vpn.replaceChildren(new Option(options.length?wsT("Chọn card VPN"):wsT("Chưa thấy IPv4 VPN"),""),...options.map(([ip,name])=>new Option(ip+" · "+name,ip)));
     if(options.some(([ip])=>ip===oldVpn))vpn.value=oldVpn;

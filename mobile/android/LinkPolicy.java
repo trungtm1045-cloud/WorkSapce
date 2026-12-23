@@ -22,6 +22,7 @@ final class LinkPolicy {
         if(saver)return Math.max(30,delay);
         return sleeping?Math.max(15,delay):delay;
     }
+    static boolean vpnPaused(int failures){return failures>5;}
     static int retry(int failures){
         return Math.min(90,3<<Math.max(0,Math.min(5,failures-1)));
     }

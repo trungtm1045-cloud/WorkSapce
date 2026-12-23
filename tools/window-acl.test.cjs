@@ -13,7 +13,7 @@ const handlers = source.match(/tauri::generate_handler!\[([^\]]+)\]/)[1]
   .split(",").map(s => s.trim().split("::").pop()).filter(Boolean);
 const scopes = [
   ["default", "main", "workspace-main", handlers.filter(c => !["screen_frame","note_opacity"].includes(c))],
-  ["floating-note", "note-*", "floating-note", ["note_window", "note_opacity"]],
+  ["floating-note", "note-*", "floating-note", ["note_window", "note_opacity","local_data"]],
   ["phone-viewer", "screen-*", "phone-viewer", ["screen_frame"]],
 ];
 for (const [file, label, permission, expected] of scopes) {

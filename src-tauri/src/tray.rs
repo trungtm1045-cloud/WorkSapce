@@ -84,7 +84,9 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         true,
         None::<&str>,
     )?;
-    Menu::with_items(app, &[&open, &qr, &files, &dir, &quit])
+    let power=MenuItem::with_id(app,"power-toggle",crate::locale::text("Bật / tắt PowerToy","Toggle PowerToy"),true,None::<&str>)?;
+    let revoke=MenuItem::with_id(app,"away-stop",crate::locale::text("PhoneLink · Thu hồi truy cập khi vắng mặt","PhoneLink · Revoke away access"),true,None::<&str>)?;
+    Menu::with_items(app, &[&open, &qr, &files, &dir, &revoke, &power, &quit])
 }
 
 pub fn refresh_language(app: &AppHandle) -> tauri::Result<()> {
@@ -107,6 +109,8 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show-main" => restore(app),
+            "away-stop" => app.state::<crate::phonelink::Link>().revoke_away(),
+            "power-toggle" => {let _=app.emit_to("main","power-toggle",());},
             id @ ("quick-qr" | "quick-files" | "quick-folder") => crate::quick_share::tray(app, id),
             "quit-workspace" => {
                 if READY.load(Ordering::Relaxed) && app.get_webview_window("main").is_some() {
@@ -149,6 +153,7 @@ pub fn hide_to_tray(win: tauri::Window) -> bool {
     {
         return false;
     }
+    win.state::<crate::phonelink::Link>().revoke_away();
     let _ = win.emit("workspace-hidden", true);
     true
 }

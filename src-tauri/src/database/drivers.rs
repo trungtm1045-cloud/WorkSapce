@@ -35,6 +35,25 @@ impl Drop for Session {
     }
 }
 impl Session {
+    pub(super) fn control(&mut self,op:&str,input:&Value)->Result<Value,String>{
+        let Driver::Pg(client)=&mut self.0 else{return Err("PostgreSQL only".into())};
+        if op=="export_table"{
+            let quote=|key:&str| input[key].as_str().filter(|v| !v.is_empty() && !v.contains(char::from(0)))
+                .map(|v|format!(r#""{}""#,v.replace('"',r#""""#))).ok_or("Invalid identifier");
+            let sql=format!("COPY (SELECT * FROM {}.{}) TO STDOUT WITH CSV HEADER",quote("schema")?,quote("table")?);
+            let Some(path)=rfd::FileDialog::new().set_file_name("export.csv").add_filter("CSV",&["csv"]).save_file() else{return Ok(json!(null))};
+            let mut file=tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid path")?).map_err(|e|e.to_string())?;
+            let mut stream=client.copy_out(&sql).map_err(|e|e.to_string())?;
+            let bytes=std::io::copy(&mut stream,&mut file).map_err(|e|e.to_string())?;
+            file.as_file().sync_all().map_err(|e|e.to_string())?;
+            file.persist(path).map_err(|e|e.to_string())?;
+            return Ok(json!(bytes))
+        }
+        let sql=match op{"begin"=>"BEGIN","finish"=>"COMMIT","rollback"=>"ROLLBACK",_=>return Err("Invalid operation".into())};
+        if op=="finish"{client.simple_query("SELECT 1").map_err(|e|e.to_string())?;}
+        client.batch_execute(sql).map_err(|e|e.to_string())?;
+        Ok(Value::Null)
+    }
     pub(super) fn pg_schemas(&mut self)->Result<Value,String>{
         let Driver::Pg(client)=&mut self.0 else{return Err("Cần kết nối PostgreSQL.".into())};
         let rows=client.query("SELECT schema_name::text FROM information_schema.schemata WHERE schema_name <> 'information_schema' AND left(schema_name,3) <> 'pg_' ORDER BY 1",&[])

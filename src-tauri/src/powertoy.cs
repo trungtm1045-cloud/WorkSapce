@@ -14,9 +14,12 @@ public class Binding {
     public bool on;
 }
 public class Config {
-    public int launch=-1,minutes=60,zoom=2,history=30,frames=8;
-    public string snippets="",target="vi",record="GIF",watch="",url="http://localhost:8080",logFile="",restartId="";
-    public bool expand,launchFromSelection;
+    public int launch=-1,minutes=60,zoom=2,frames=8;
+    public string ocrDir,ocrWarning;
+    public string[] captions;
+    public Dictionary<string,string> words;
+    public string snippets="",record="GIF",logFile="";
+    public bool expand;
     public Binding[] tools;
     public string accent, mouse, format;
     public string pinColor;
@@ -45,7 +48,7 @@ public partial class PowerTools : Control {
     [DllImport(User)] static extern bool IsIconic(IntPtr h);
     [DllImport(User)] static extern bool ShowWindowAsync(IntPtr h,int cmd);
     [DllImport(User)] static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,int flags);
-    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out int value,int size);
+    [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(IntPtr h,int attr,out int value,int size);
     [DllImport(User)] static extern bool GetWindowRect(IntPtr h,out RECT rect);
     [DllImport(User)] static extern bool IsZoomed(IntPtr h);
     [DllImport(User)] static extern uint GetDpiForWindow(IntPtr h);
@@ -111,7 +114,7 @@ public partial class PowerTools : Control {
                     b=bindings[i];
                     if(!b.on || b.key!=NormalKey(k))continue;
                     if(b.action==0 && b.mods!=mods && !(i==0 && (b.mods|4)==mods))continue;
-                    if(i==16 && b.action==0 && !ExplorerActive())continue;
+                    if(b.action==0&&Retired(i))continue;
                     held[k]=b;
                     if(b.action>0)Replace(b,false);
                     else {
@@ -146,7 +149,7 @@ public partial class PowerTools : Control {
         if(overlay!=null)return;
         if(i==1){Pin(GetForegroundWindow());return;}
         if(i>=7){LaunchExtra(i);return;}
-        overlay=new CanvasTool(i,config);
+        overlay=i==5?(Form)new Spotlight(config):new CanvasTool(i,config);
         overlay.FormClosed+=delegate{overlay=null;};
         overlay.Show();overlay.Activate();
     }
@@ -205,7 +208,7 @@ public partial class PowerTools : Control {
         protected override CreateParams CreateParams {get{var cp=base.CreateParams;cp.ExStyle|=0x080800A0;return cp;}}
     }
     void Choose(){
-        if(list==null)return;
+        if(list==null||windows.Count==0)return;
         IntPtr h=windows[list.SelectedIndex];
         overlay.Close();
         if(IsIconic(h))ShowWindowAsync(h,9);
@@ -253,7 +256,12 @@ public partial class PowerTools : Control {
         }
         if(overlay!=null)overlay.Close();
     }
-    public static void Run(string json){
+    public static Icon Logo;
+    internal static uint AppPid;
+    internal static readonly uint HostPid=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+    public static void Run(string json,string logo,uint appPid){
+        AppPid=appPid;
+        using(var stream=new System.IO.MemoryStream(Convert.FromBase64String(logo)))Logo=new Icon(stream,32,32);
         try{SetProcessDpiAwarenessContext((IntPtr)(-4));}catch(EntryPointNotFoundException){}
         using(var host=new PowerTools()){
             host.config=new JavaScriptSerializer().Deserialize<Config>(json);
@@ -302,19 +310,24 @@ public partial class PowerTools : Control {
 
 class WindowGrid : Form {
     [StructLayout(LayoutKind.Sequential)]
-    struct Thumbnail {
+    internal struct Thumbnail {
         public uint flags;
         public int left,top,right,bottom;
         public int sourceLeft,sourceTop,sourceRight,sourceBottom;
         public byte opacity;
         public int visible,clientOnly;
     }
-    [DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr dest,IntPtr source,out IntPtr thumb);
-    [DllImport("dwmapi.dll")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
-    [DllImport("dwmapi.dll")] static extern int DwmQueryThumbnailSourceSize(IntPtr thumb,out Size size);
-    [DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb,ref Thumbnail props);
+    [DllImport("dwmapi.dll")] internal static extern int DwmRegisterThumbnail(IntPtr dest,IntPtr source,out IntPtr thumb);
+    [DllImport("dwmapi.dll")] internal static extern int DwmUnregisterThumbnail(IntPtr thumb);
+    [DllImport("dwmapi.dll")] internal static extern int DwmQueryThumbnailSourceSize(IntPtr thumb,out Size size);
+    [DllImport("dwmapi.dll")] internal static extern int DwmUpdateThumbnailProperties(IntPtr thumb,ref Thumbnail props);
     [DllImport("user32.dll",EntryPoint="GetClassLongPtrW")] static extern IntPtr ClassIcon(IntPtr h,int index);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h,uint msg,IntPtr param,IntPtr data,uint flags,uint timeout,out IntPtr result);
+    [DllImport("user32.dll",SetLastError=true)]static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam);
+    [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
+    readonly List<uint> owners=new List<uint>();
+    readonly Timer cleanup=new Timer{Interval=180};
+    int closeHover=-1;
     readonly List<IntPtr> handles;
     readonly List<string> titles;
     readonly Action choose;
@@ -324,7 +337,10 @@ class WindowGrid : Form {
     int first,hover=-1;
     public int SelectedIndex {get;private set;}
     public WindowGrid(Rectangle area,List<IntPtr> windows,List<string> names,int selected,Action accept){
+        Icon=PowerTools.Logo;
         handles=windows;titles=names;choose=accept;
+        foreach(var h in handles){uint pid;PowerTools.GetWindowThreadProcessId(h,out pid);owners.Add(pid);}
+        cleanup.Tick+=delegate{Prune();};
         SelectedIndex=selected;
         TopMost=true;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
         StartPosition=FormStartPosition.Manual;DoubleBuffered=true;
@@ -357,12 +373,22 @@ class WindowGrid : Form {
             20+row*tileHeight,tileWidth-8,tileHeight-8);
     }
     static Icon ReadIcon(IntPtr h){
-        IntPtr ptr;
-        SendMessageTimeout(h,0x7f,(IntPtr)1,IntPtr.Zero,2,15,out ptr);
+        uint pid;
+        PowerTools.GetWindowThreadProcessId(h,out pid);
+        if(pid==PowerTools.AppPid || pid==PowerTools.HostPid)return (Icon)PowerTools.Logo.Clone();
+        IntPtr ptr=IntPtr.Zero;
+        foreach(int size in new[]{1,2,0}){
+            SendMessageTimeout(h,0x7f,(IntPtr)size,IntPtr.Zero,2,25,out ptr);
+            if(ptr!=IntPtr.Zero)break;
+        }
         if(ptr==IntPtr.Zero&&IntPtr.Size==8)ptr=ClassIcon(h,-14);
         if(ptr!=IntPtr.Zero){
             try{return (Icon)Icon.FromHandle(ptr).Clone();}catch(ArgumentException){}
         }
+        try{using(var process=System.Diagnostics.Process.GetProcessById((int)pid)){
+            var icon=Icon.ExtractAssociatedIcon(process.MainModule.FileName);
+            if(icon!=null)return icon;
+        }}catch(Exception){}
         return (Icon)SystemIcons.Application.Clone();
     }
     void ClearPage(){
@@ -390,12 +416,34 @@ class WindowGrid : Form {
         }
         Invalidate();
     }
-    protected override void OnShown(EventArgs e){base.OnShown(e);LoadPage();}
-    protected override void OnFormClosed(FormClosedEventArgs e){ClearPage();base.OnFormClosed(e);}
+    protected override void OnShown(EventArgs e){base.OnShown(e);LoadPage();cleanup.Start();}
+    bool Current(int i){
+        uint pid;
+        return PowerTools.GetWindowThreadProcessId(handles[i],out pid)!=0&&pid==owners[i]&&IsWindowVisible(handles[i]);
+    }
+    void Prune(){
+        bool changed=false;
+        for(int i=handles.Count-1;i>=0;i--){
+            if(Current(i))continue;
+            if(i<SelectedIndex)SelectedIndex--;
+            handles.RemoveAt(i);titles.RemoveAt(i);owners.RemoveAt(i);changed=true;
+        }
+        if(!changed)return;
+        if(handles.Count==0){cleanup.Stop();Close();return;}
+        SelectedIndex=Math.Min(SelectedIndex,handles.Count-1);
+        first=SelectedIndex/capacity*capacity;hover=closeHover=-1;LoadPage();
+    }
+    Rectangle CloseBox(int i){var r=Tile(i);return new Rectangle(r.Right-32,r.Top+5,26,26);}
+    void RequestClose(int i){
+        if(!Current(i)){Prune();return;}
+        // WM_CLOSE preserves the application's save/cancel flow. Never kill a process.
+        if(!PostMessage(handles[i],0x10,IntPtr.Zero,IntPtr.Zero))System.Media.SystemSounds.Beep.Play();
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e){cleanup.Dispose();ClearPage();base.OnFormClosed(e);}
     protected override void OnDeactivate(EventArgs e){base.OnDeactivate(e);if(Visible&&!Disposing)Close();}
     public void MoveSelection(int step){
         SelectedIndex=(SelectedIndex+step+handles.Count)%handles.Count;
-        hover=-1;
+        hover=closeHover=-1;
         int page=SelectedIndex/capacity*capacity;
         if(first!=page){first=page;LoadPage();}
         else Invalidate();
@@ -404,6 +452,7 @@ class WindowGrid : Form {
         switch(keys&Keys.KeyCode){
             case Keys.Escape:Close();return true;
             case Keys.Enter:choose();return true;
+            case Keys.X:RequestClose(SelectedIndex);return true;
             case Keys.Left:MoveSelection(-1);return true;
             case Keys.Right:MoveSelection(1);return true;
             case Keys.Up:MoveSelection(-columns);return true;
@@ -417,11 +466,14 @@ class WindowGrid : Form {
     }
     protected override void OnMouseMove(MouseEventArgs e){
         int i=Hit(e.Location);
-        if(hover!=i){hover=i;Invalidate();}
+        int close=i>=0&&CloseBox(i).Contains(e.Location)?i:-1;
+        if(hover!=i||closeHover!=close){hover=i;closeHover=close;Cursor=close>=0?Cursors.Hand:Cursors.Default;Invalidate();}
     }
     protected override void OnMouseClick(MouseEventArgs e){
         int i=Hit(e.Location);
-        if(i>=0){SelectedIndex=i;choose();}
+        if(i<0||e.Button!=MouseButtons.Left)return;
+        if(CloseBox(i).Contains(e.Location)){RequestClose(i);return;}
+        SelectedIndex=i;choose();
     }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -435,7 +487,13 @@ class WindowGrid : Form {
                 g.DrawIcon(icon,new Rectangle(r.X+12,r.Y+9,20,20));
                 if(!previews.ContainsKey(i))g.DrawIcon(icon,new Rectangle(r.X+r.Width/2-24,r.Y+r.Height/2-12,48,48));
             }
-            TextRenderer.DrawText(g,titles[i],Font,new Rectangle(r.X+39,r.Y+3,r.Width-49,32),ForeColor,
+            var box=CloseBox(i);
+            if(closeHover==i)using(var path=Round(box,6))g.FillPath(Brushes.Firebrick,path);
+            using(var pen=new Pen(closeHover==i?Color.White:Color.Gainsboro,1.6f)){
+                g.DrawLine(pen,box.Left+8,box.Top+8,box.Right-8,box.Bottom-8);
+                g.DrawLine(pen,box.Left+8,box.Bottom-8,box.Right-8,box.Top+8);
+            }
+            TextRenderer.DrawText(g,titles[i],Font,new Rectangle(r.X+39,r.Y+3,r.Width-76,32),ForeColor,
                 TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
         }
     }
@@ -447,12 +505,12 @@ class CanvasTool:Form {
     readonly Bitmap desktop;
     readonly Config config;
     readonly Color accent;
-    readonly Timer clock=new Timer{Interval=16};
+
     Point mouse,start;
     Rectangle selection;
     bool dragging;
     int mode;
-    int pulse;
+
     string unit;
     static readonly string[] Units={"px","cm","mm","in"};
     static readonly Keys[] DrawKeys={Keys.P,Keys.R,Keys.O,Keys.S,Keys.A,Keys.T,Keys.K};
@@ -469,9 +527,9 @@ class CanvasTool:Form {
     List<Mark> marks=new List<Mark>();
     Mark draft;
     public CanvasTool(int kind,Config settings){
-        tool=kind;config=settings;
+        Icon=PowerTools.Logo;tool=kind;config=settings;
         unit=kind==3&&Units.Contains(settings.unit)?settings.unit:"px";
-        accent=ColorTranslator.FromHtml(kind==5?settings.mouse:settings.accent);
+        accent=ColorTranslator.FromHtml(settings.accent);
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
         TopMost=true;ShowInTaskbar=false;KeyPreview=true;DoubleBuffered=true;
         Bounds=SystemInformation.VirtualScreen;
@@ -481,16 +539,9 @@ class CanvasTool:Form {
         using(var g=Graphics.FromImage(desktop))g.CopyFromScreen(Location,Point.Empty,Size);
         if(kind==3)Toolbar();
         if(kind==12){selection=ClientRectangle;Toolbar();}
-        if(kind==5){
-            clock.Tick+=delegate{
-                if(pulse>0 && ++pulse>18){Close();return;}
-                if(pulse>0){Opacity=(19-pulse)/18.0;Invalidate();}
-            };
-            clock.Start();
-        }
     }
     protected override void Dispose(bool disposing){
-        if(disposing){clock.Dispose();hints.Dispose();if(desktop!=null)desktop.Dispose();}
+        if(disposing){hints.Dispose();if(desktop!=null)desktop.Dispose();}
         base.Dispose(disposing);
     }
     void Toolbar(){
@@ -639,7 +690,7 @@ class CanvasTool:Form {
             catch(ExternalException ex){MessageBox.Show(this,ex.Message);}
             return;
         }
-        if(tool==5){pulse=1;return;}
+
         if(tool==3 && mode>=1 && mode<=3){
             CopyMeasure(Measure());return;
         }
@@ -649,6 +700,7 @@ class CanvasTool:Form {
             draft.points.Add(start);
             if(mode==5){
                 using(var dialog=new Form{Text="Text",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(360,38),TopMost=true}){
+                    PowerTools.ThemePopup(dialog);
                     var input=new TextBox{Left=8,Top=8,Width=270};
                     var ok=new Button{Text="OK",Left=282,Top=6,DialogResult=DialogResult.OK};
                     dialog.Controls.Add(input);dialog.Controls.Add(ok);dialog.AcceptButton=ok;
@@ -660,7 +712,7 @@ class CanvasTool:Form {
         dragging=true;Capture=true;
     }
     protected override void OnMouseMove(MouseEventArgs e){
-        if(pulse!=0)return;
+
         mouse=Clamp(e.Location);
         if(dragging && draft!=null){draft.b=mouse;draft.points.Add(mouse);}
         else if(dragging){
@@ -750,27 +802,10 @@ class CanvasTool:Form {
                 var c=desktop.GetPixel(mouse.X,mouse.Y);
                 LabelAt(g,Code(c),c);return;
             }
-            if(tool==5||tool==4||Selected!=null){
-                int radius=config.radius+pulse*12;
-                int ry=config.spotShape=="ellipse"?radius*2/3:radius;
-                var circle=new Rectangle(mouse.X-radius,mouse.Y-ry,radius*2,ry*2);
-                using(var path=new GraphicsPath()){
-                    if(tool==4)path.AddRectangle(selection);
-                    else if(config.spotShape=="square")path.AddRectangle(circle);
-                    else if(config.spotShape=="diamond")path.AddPolygon(new[]{new Point(mouse.X,circle.Top),
-                        new Point(circle.Right,mouse.Y),new Point(mouse.X,circle.Bottom),new Point(circle.Left,mouse.Y)});
-                    else path.AddEllipse(circle);
-                    g.SetClip(path,CombineMode.Exclude);
-                    using(var shade=new SolidBrush(Color.FromArgb(tool==5?config.shade*255/100:165,Color.Black)))g.FillRectangle(shade,ClientRectangle);
-                    g.ResetClip();
-                    if(tool==5){
-                        g.SmoothingMode=SmoothingMode.AntiAlias;
-                        using(var fill=new SolidBrush(Color.FromArgb(config.tint*255/100,ColorTranslator.FromHtml(config.spotFill))))
-                            g.FillPath(fill,path);
-                        if(config.stroke>0){pen.Width=config.stroke;g.DrawPath(pen,path);}
-                        return;
-                    }
-                }
+            if(tool==4||Selected!=null){
+                g.SetClip(selection,CombineMode.Exclude);
+                using(var shade=new SolidBrush(Color.FromArgb(165,Color.Black)))g.FillRectangle(shade,ClientRectangle);
+                g.ResetClip();
             }
             bool automatic=tool==3&&mode>=1&&mode<=3;
             var r=automatic?Measure():selection;

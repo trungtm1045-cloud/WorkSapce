@@ -85,6 +85,7 @@
         let max=0;
         for(const row of table.rows){
           const cell=row.cells[i];
+          if(!cell||row.dataset.spacer)continue;
           if(!row.rowIndex||row.rowIndex===1)ctx.font=getComputedStyle(cell).font;
           max=Math.max(max,ctx.measureText(cell.textContent.slice(0,800)).width);
           if(max>=3000)break;
@@ -94,17 +95,42 @@
       th.append(grip);
     });
   }
-  function attach(table,columns,original,cut,{ask,input,jsonView,message,widths=[],server,actions}){
+  function attach(table,columns,original,cut,{base=0,ask,input,jsonView,message,widths=[],server,actions}){
     resizeColumns(table,widths);
     const el=id=>document.getElementById("ex-"+id);
-    const body=table.tBodies[0],lines=Array.from(body.rows);
-    const ids=lines.map((tr,i)=>{tr.dataset.index=i;return i;});
+    const body=table.tBodies[0],root=table.parentElement;
+    const ids=original.map((_,i)=>i),virtual=ids.length>150;
+    let frame=0;
+    function render(){
+      const height=30;
+      const start=virtual?Math.min(Math.max(0,visible.length-1),Math.max(0,Math.floor(root.scrollTop/height)-10)):0;
+      const end=virtual?Math.min(visible.length,start+Math.max(40,Math.ceil(root.clientHeight/height)+22)):visible.length;
+      const frag=document.createDocumentFragment();
+      function gap(count){
+        if(!count)return;
+        const line=document.createElement("tr");line.dataset.spacer="1";line.setAttribute("aria-hidden","true");
+        const cell=line.insertCell();cell.colSpan=columns.length+1;cell.style.cssText="padding:0;border:0;height:"+count*height+"px;pointer-events:none";frag.append(line)
+      }
+      gap(start);
+      for(let n=start;n<end;n++){
+        const i=visible[n],tr=document.createElement("tr");
+        tr.dataset.index=i;tr.classList.toggle("row-selected",selected.has(i));
+        if(virtual)tr.style.height=height+"px";
+        tr.insertCell().textContent=base+i+1;
+        for(const value of rows[i]){
+          const cell=tr.insertCell();cell.textContent=text(value);cell.classList.toggle("is-null",value===null)
+        }
+        frag.append(tr)
+      }
+      gap(visible.length-end);body.replaceChildren(frag)
+    }
+    if(virtual)root.onscroll=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(table.isConnected)render()})};
     const selected=new Set(),collator=new Intl.Collator(undefined,{numeric:true});
     let rows=original.slice(),visible=ids.slice(),anchor=-1,column=0,changed=false;
     table.tabIndex=0;
     el("selected").title=wsT("Ctrl + bấm để chọn thêm · Shift + bấm để chọn khoảng · Ctrl+A chọn tất cả · Ctrl+C sao chép TSV");
     function refresh(){
-      for(const i of ids)lines[i].classList.toggle("row-selected",selected.has(i));
+      for(const tr of body.rows)if(!tr.dataset.spacer)tr.classList.toggle("row-selected",selected.has(+tr.dataset.index));
       el("selected").textContent=(changed?wsT("Bản tạm · "):"")+(selected.size?wsT("Chọn ")+selected.size+" / ":"")+visible.length+wsT(" dòng");
     }
     function show(list,sortIndex=-1,dir=1){
@@ -113,7 +139,7 @@
       const keep=new Set(list);
       for(const i of selected)if(!keep.has(i))selected.delete(i);
       if(!keep.has(anchor))anchor=-1;
-      body.replaceChildren(...list.map(i=>lines[i]));
+      root.scrollTop=0;render();
       refresh();
       message(wsT("Hiển thị ")+list.length+"/"+ids.length+wsT(" dòng · Chuột phải tiêu đề để đặt lại"));
     }
@@ -191,9 +217,9 @@
       for(const i of found){
         rows[i]=rows[i].slice();
         rows[i][j]=text(rows[i][j]).replaceAll(q,()=>replacement.value);
-        lines[i].cells[j+1].textContent=rows[i][j];
+
       }
-      changed ||= !!found.length;refresh();message(wsT("Đã thay trên bản tạm · ")+found.length+wsT(" dòng"));
+      changed ||= !!found.length;render();refresh();message(wsT("Đã thay trên bản tạm · ")+found.length+wsT(" dòng"));
     }
     async function filter(j,initial=""){
       const q=await input(wsT("Lọc ")+columns[j]+wsT(" chứa"),initial);
@@ -202,7 +228,7 @@
     function reset(){
       if(changed){
         rows=original.slice();changed=false;
-        ids.forEach(i=>rows[i].forEach((v,j)=>lines[i].cells[j+1].textContent=text(v)));
+        render();
       }
       show(ids.slice());
     }
@@ -249,7 +275,7 @@
       if(key==="f")find(column).catch(CM.error);
       if(key==="f11")filter(column).catch(CM.error);
     };
-    refresh();
+    render();refresh();
   }
   window.DbResults={attach,serialize};
 })();

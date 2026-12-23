@@ -24,6 +24,7 @@ final class Live {
         if(c!=null)c.close();
     }
     static JSONObject exchange(Peer probe,JSONObject packet,boolean active,boolean testing)throws Exception{
+        if(!Peer.endpoint(probe.address)){closeStream();throw new java.io.IOException("route");}
         EventChannel c=channel;
         if(c!=null&&(c.done||!active||testing||!probe.address.equals(c.address)||!probe.secret.equals(c.secret)))closeStream();
         long now=SystemClock.elapsedRealtime();
@@ -58,13 +59,14 @@ final class Live {
     }
     static boolean busy,queued,announced,scheduled;
     static int failures;
+    static int vpnFailures;
     static long nextRetry;
     static String candidate;
     static void networkChanged(){
-        failures=0;nextRetry=0;candidate=null;main.removeCallbacks(task);scheduled=false;changed();
+        failures=0;vpnFailures=0;nextRetry=0;candidate=null;main.removeCallbacks(task);scheduled=false;changed();
     }
     static void tryAddress(String address){
-        if(visible||service==null||pc==null||!Peer.lan(address))return;
+        if(visible||service==null||pc==null||Peer.overlay(pc.address)||!Peer.lan(address))return;
         candidate=address;nextRetry=0;main.removeCallbacks(task);scheduled=false;changed();
     }
     static volatile long generation;
@@ -74,7 +76,7 @@ final class Live {
     static void attach(Context context,Peer p,boolean allowed){
         app=context.getApplicationContext();
         if(pc==null||!p.address.equals(pc.address)||!p.secret.equals(pc.secret)){
-            Peer copy=new Peer();copy.address=p.address;copy.pin=p.pin;copy.secret=p.secret;pc=copy;
+            Peer copy=new Peer();copy.address=p.address;copy.pin=p.pin;copy.secret=p.secret;copy.inheritRoutes(p);pc=copy;
             serverAllows=allowed;networkChanged();
         }else if(serverAllows!=allowed){serverAllows=allowed;changed();}
     }
@@ -107,14 +109,14 @@ final class Live {
         QuickReply.reset();
         context.getSystemService(android.app.NotificationManager.class).cancel(241);
         worker.execute(()->{closeStream();retryStreamAt=0;lastRtt=-1;});
-        Peer old=pc;pc=null;candidate=null;queued=false;scheduled=false;nextRetry=0;failures=0;announced=false;serverAllows=false;generation++;main.removeCallbacks(task);
+        Peer old=pc;pc=null;candidate=null;queued=false;scheduled=false;nextRetry=0;failures=0;vpnFailures=0;announced=false;serverAllows=false;generation++;main.removeCallbacks(task);
         settings(context).edit().clear().apply();
         context.stopService(new Intent(context,LinkService.class));
         if(old!=null)worker.execute(()->{try{old.pulse(new JSONObject());}catch(Exception ignored){}});
     }
     static void changed(){
         main.post(()->{
-            if(pc==null)return;
+            if(pc==null||nextRetry==Long.MAX_VALUE)return;
             if(!visible&&service!=null&&nextRetry>SystemClock.elapsedRealtime())return;
             generation++;
             if(busy){queued=true;return;}
@@ -133,12 +135,12 @@ final class Live {
         final Peer probe=new Peer();
         probe.address=bg&&candidate!=null?candidate:target.address;
         candidate=null;
-        probe.secret=target.secret;probe.pin=target.pin;
+        probe.secret=target.secret;probe.pin=target.pin;probe.inheritRoutes(target);
         final boolean testing=!probe.address.equals(target.address);
         busy=true;
         worker.execute(()->{
             Boolean permission=null;
-            int interval=30;boolean rejected=false;
+            int interval=30;boolean rejected=false,badCertificate=false;
             try{
                 LinkService current=service;
                 if(current!=null&&!LinkService.allowed(current)){
@@ -178,13 +180,19 @@ final class Live {
                         main.post(()->QuickReply.receive(command,target,sentAt));
                     main.post(()->{if(pc==target&&rev==generation&&active)showEvent(app,reply.optJSONObject("event"));});
                 }
-            }catch(Exception error){rejected="HTTP 403".equals(error.getMessage());}
-            final boolean denied=rejected;
+            }catch(Exception error){badCertificate=Peer.certificateError(error);rejected="HTTP 403".equals(error.getMessage());}
+            final boolean denied=rejected,invalidCertificate=badCertificate;
             final int cadence=interval;
             final Boolean response=permission;
             main.post(()->{
                 busy=false;
                 if(pc==null)return;
+                if(pc==target&&rev==generation&&!testing&&(invalidCertificate||Peer.overlay(target.address)&&response==null&&LinkPolicy.vpnPaused(++vpnFailures))){
+                    main.removeCallbacks(task);queued=false;scheduled=false;serverAllows=false;QuickReply.disable();
+                    nextRetry=Long.MAX_VALUE;
+                    if(service!=null)service.status(invalidCertificate?"Kiểm tra chứng chỉ PC":"VPN · Chờ thay đổi mạng hoặc mở lại ứng dụng");
+                    return;
+                }
                 if(pc==target&&denied&&service!=null&&!testing){
                     serverAllows=false;
                     queued=false;
@@ -209,7 +217,7 @@ final class Live {
                     }
                     main.postDelayed(task,seconds*1000L);return;
                 }
-                failures=0;nextRetry=0;
+                failures=0;vpnFailures=0;nextRetry=0;
                 if(testing){
                     if(current==null||visible)return;
                     // Save only after the pinned endpoint accepts this exact device secret.

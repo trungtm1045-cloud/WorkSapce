@@ -285,7 +285,29 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
       const tab=newTab(table);tab.server=server;activate(tab);return loadPage();
     },reload:loadPage,save:()=>{scheduleSave();updateLock();}
   });
+  function updateTransaction(){
+    const pg=session?.engine==="postgres";
+    for(const id of ["begin","finish","rollback"]){
+      show(id,pg&&(id==="begin"?!space?.tx:!!space?.tx));
+      el(id).disabled=!!(space?.locked||space?.tabs?.some(t=>t.pending)||space?.txBusy)
+    }
+    el("lock").disabled=!!space?.tx||!!space?.txBusy;
+    show("stream",pg&&!!active?.table&&!space?.tx);
+    el("stream").disabled=!!active?.pending||!!space?.txBusy
+  }
+  for(const op of ["begin","finish","rollback","stream"])el(op).onclick=async()=>{
+    const owner=space,id=session.id,source=active?.table;
+    const prompt=op==="stream"?wsT("Xuất tất cả dòng và cột của bảng, bỏ qua bộ lọc. Chỉ mở CSV từ nguồn tin cậy.")+" "+source?.slice(0,2).join("."):wsT("Áp dụng cho tất cả tab SQL của kết nối này.")+" "+session.name;
+    if(!await UI.confirm(ask,el(op).textContent,prompt)||space!==owner||session.id!==id||owner.txBusy||owner.tabs.some(t=>t.pending))return;
+    owner.txBusy=true;updateTransaction();
+    try{
+      const result=await request("browse",{id,op:op==="stream"?"export_table":op,schema:source?.[0],table:source?.[1]});
+      if(op!=="stream")owner.tx=op==="begin";
+      if(op==="stream"&&result&&owner===space)message("CSV · "+result+" B")
+    }catch(e){CM.error(e)}finally{owner.txBusy=false;if(owner===space)updateTransaction()}
+  }
   function updateLock(){
+    updateTransaction();
     if(!space)return;
     el("lock").classList.toggle("active",!!space.locked);
     el("lock").textContent=space.locked?wsT("🔒 Chỉ đọc"):wsT("Bật chỉ đọc");
@@ -480,7 +502,17 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
     editor.insert(name);
   }
   const sameTable=(a,b)=>a&&a[0]===b[0]&&a[1]===b[1];
+  function releaseInactive(){
+    if(!window.releaseInactiveResults?.())return;
+    for(const owner of spaces.values())for(const tab of owner.tabs){
+      if(tab!==active&&!tab.pending&&tab.data&&Date.now()-(tab.lastSeen||Date.now())>600000){
+        tab.data=null;tab.fields=null;tab.error=wsT("Đã giải phóng kết quả. Chạy lại để tải dữ liệu.")
+      }
+    }
+  }
+  setInterval(releaseInactive,60000);
   function saveTab(){
+    if(active)active.lastSeen=Date.now();
     if(!active)return;
     if(!active.table&&!mongo())active.snapshot=editor.capture();
     active.top=el("grid").scrollTop;active.left=el("grid").scrollLeft;
@@ -577,6 +609,7 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
     el("grid").scrollTo(tab.left||0,tab.top||0);
   }
   async function runTab(input){
+    if(space.txBusy)return;
     const ownerSession=session.id,owner=space,tab=active,seq=(tab.seq||0)+1,start=performance.now();
     Object.assign(tab,{seq,plan:input.op==="plan",job:crypto.randomUUID(),pending:true,error:null,data:null});
     drawTabs();paint(tab);
@@ -648,14 +681,7 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
       const th=document.createElement("th");th.textContent=col||wsT("(ẩn danh)");head.append(th);
     }
     const body=table.createTBody();
-    rows.forEach((row,i)=>{
-      const tr=body.insertRow();tr.insertCell().textContent=base+i+1;
-      row.forEach((v,j)=>{
-        const cell=tr.insertCell();
-        const value=v===null?"NULL":typeof v==="object"?JSON.stringify(v,null,2):String(v);
-        cell.textContent=value;cell.classList.toggle("is-null",v===null);
-      });
-    });
+    root.onscroll=null;
     const key=JSON.stringify([session.id,redis?"redis":active?.table||active?.name,columns]);
     const widths=widthCache.get(key)||[];
     if(widthCache.size>=100)widthCache.delete(widthCache.keys().next().value);
@@ -665,8 +691,8 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
       ["database",wsT("Mở dòng liên kết · FK"),()=>tools.related(source,columns,row,j)],
       ["settings",wsT("Sửa ô trong database…"),()=>tools.edit(source,columns,row,j),!!space.locked],null
     ]:null;
-    window.DbResults.attach(table,columns,rows,cut,{ask,input,jsonView,message,widths,actions,server:!mongo()&&!redis&&mode==="table"?serverOptions:null});
     root.append(table);root.scrollTop=root.scrollLeft=0;
+    window.DbResults.attach(table,columns,rows,cut,{base,ask,input,jsonView,message,widths,actions,server:!mongo()&&!redis&&mode==="table"?serverOptions:null});
     if(!rows.length){const p=document.createElement("p");p.textContent=wsT("Không có dòng nào.");root.append(p);}
   }
   function showSet(){
@@ -836,6 +862,8 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
   async function open(id,known=null){
     close();session=live().find(x=>x.profile.id===id)?.profile;
     if(!session)return;
+    const env=localStorage.getItem("db.env."+rootOf(session))||"";
+    el("engine").dataset.env=env;
     dbFolded=allPg()&&!known;pgSchemas=[];
     databases=allPg()?(known||[{name:session.database,allowed:true}]):[];
     if(allPg()&&!known)void refreshDatabases();
@@ -844,6 +872,8 @@ window.createExplorer=({request,ask,esc,live,select,switchPg,disconnect})=>{
     el("session").replaceChildren(...live().filter(x=>!x.profile.parentId||x.profile.id===id).map(x=>new Option(label(x.profile),x.profile.id)));
     el("session").value=id;el("disconnect").title=wsT("Ngắt toàn bộ kết nối ")+(live().find(x=>x.profile.id===rootOf(session))?.profile.name||session.name);el("heading").textContent=redis?"Redis keys":wsT("Database Explorer");
     el("engine").textContent=extra()?({oracle:"Oracle",mongodb:"MongoDB",mysql:"MySQL"})[session.engine]:redis?"Redis":session.engine==="sqlserver"?"SQL Server":"PostgreSQL";
+    if(env)el("engine").textContent+=" · "+env;
+    updateTransaction();
     expanded.clear();collapsed.clear();closedGroups.clear();columns.clear();
     columnRows=[];mode="table";target=null;
     el("search").value="";el("search").placeholder=redis?wsT("Tên key hoặc user:*"):mongo()?wsT("Tìm collection…"):wsT("Tìm schema, bảng, hàm…");

@@ -2,6 +2,7 @@
 identifier = "workspace-main"
 commands.allow = [
     "phone",
+    "project_cleaner",
     "powertoy_config",
     "quick_share",
     "background_mode",
@@ -18,6 +19,7 @@ commands.allow = [
     "db_action",
     "db_binding",
     "note_window",
+    "local_data",
     "pick_folder",
     "scan_root",
     "repair_dotnet",
@@ -65,5 +67,6 @@ commands.allow = [
 identifier = "floating-note"
 commands.allow = [
     "note_window",
+    "local_data",
     "note_opacity",
 ]

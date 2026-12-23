@@ -309,8 +309,25 @@ main:has(#page-projects:not([hidden])) {height:100dvh;overflow:hidden}
 #quick-open {max-width:22vw;overflow:hidden;white-space:nowrap}
 #links-form {margin-block:12px}
 #local-links {margin-top:6px}
-.group-editor {display:grid;gap:9px}
-.group-editor label {display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
+#dialog:has(.group-editor){width:min(780px,94vw)}
+.group-editor {display:grid;grid-template-columns:1fr 1fr;gap:18px;white-space:normal}
+.group-editor section {min-width:0;display:flex;flex-direction:column;gap:10px}
+.group-editor :is(.group-projects,.group-choices) {overflow:auto;min-height:0;flex:1;scrollbar-gutter:stable}
+.group-editor section {height:clamp(225px,46vh,460px)}
+.group-editor label {display:flex;gap:8px;align-items:center;overflow-wrap:anywhere;cursor:pointer;padding:8px;border-radius:7px}
+.group-editor label:hover {background:var(--sel)}
+.group-editor label:has(:checked) {background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.group-editor label:has(:checked):hover {background:color-mix(in srgb,var(--accent) 17%,transparent)}
+.group-editor input[type=checkbox] {flex:none;margin:0}
+.group-editor label small {display:block;margin-top:3px}
+.group-editor .group-always {font-weight:600}
+.group-editor .group-new {display:flex;gap:6px}
+.group-new input {min-width:0;flex:1}
+.group-editor section>small {line-height:1.45}
+.group-global {color:var(--accent)}
+.name-button small {text-overflow:ellipsis;overflow:hidden}
+@media(max-width:620px){.group-editor{grid-template-columns:1fr}.group-editor section{height:35vh}}
+
 #projects-panel .branch {color:inherit}
 @media(max-height:840px), (max-width:1100px) {
   #page-projects {gap:6px;padding:7px 10px}
@@ -386,10 +403,10 @@ main:has(#page-git:not([hidden])) {height:100dvh;overflow:hidden}
 #note-settings #spell-state:empty {display:none}
 #note-settings {row-gap:7px}
 #note-settings #spell-state {margin:0}
-#notes :is(#note-hide-done,#note-hover),#startup-setting #startup-enabled {appearance:none;justify-self:end;flex:none;width:34px;height:19px;border:0;border-radius:12px;background:var(--mut);padding:3px;margin:4px 0}
-:is(#note-hide-done,#note-hover,#startup-enabled)::before {content:"";display:block;width:13px;height:13px;border-radius:50%;background:var(--panel)}
-#notes :is(#note-hide-done,#note-hover):checked,#startup-setting #startup-enabled:checked {background:var(--accent)}
-:is(#note-hide-done,#note-hover,#startup-enabled):checked::before {transform:translateX(15px)}
+:is(#notes,#page-settings) input[role=switch] {appearance:none;justify-self:end;flex:none;width:34px;height:19px;border:0;border-radius:12px;background:var(--mut);padding:3px;margin:4px 0}
+:is(#notes,#page-settings) input[role=switch]::before {content:"";display:block;width:13px;height:13px;border-radius:50%;background:var(--panel)}
+:is(#notes,#page-settings) input[role=switch]:checked {background:var(--accent)}
+:is(#notes,#page-settings) input[role=switch]:checked::before {transform:translateX(15px)}
 #note-body.hide-done li.task.done {display:none}
 .note-alpha {display:flex;align-items:center;gap:5px;min-width:0}
 #notes #note-opacity {flex:1;width:0;min-width:0;padding:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
@@ -637,3 +654,45 @@ li.task.done {color:var(--good);text-decoration:line-through solid var(--good)}
 }
 
 #page-projects .bulk{flex-wrap:wrap;row-gap:4px}
+
+/* Chromium uses square native thumbs when scrollbar-width is set to thin. */
+@supports selector(::-webkit-scrollbar) {
+  :is(dialog,.context-menu,[role="menu"],[role="dialog"],[popover],#notes),
+  :is(dialog,.context-menu,[role="menu"],[role="dialog"],[popover],#notes) * {
+    scrollbar-width:auto;scrollbar-color:auto;
+    &::-webkit-scrollbar {width:10px;height:10px}
+    &::-webkit-scrollbar-thumb {
+      background:color-mix(in srgb,var(--text) 35%,transparent);
+      border:2px solid transparent;border-radius:999px;background-clip:padding-box;
+    }
+    &::-webkit-scrollbar-thumb:hover {background-color:color-mix(in srgb,var(--text) 55%,transparent)}
+    &::-webkit-scrollbar-corner {background:transparent}
+  }
+}
+
+#page-settings>h2 {font-size:14px;color:var(--mut);margin:16px 0 4px} #page-settings .setting select{min-width:155px} .reduce-motion *,.reduce-motion *::before,.reduce-motion *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+
+#helper-tools>input{width:100%;padding:11px 15px}
+#helper-tools h3{font-size:14px;margin:22px 0 9px;color:var(--sub)}
+.pt-shortcuts .setting{display:grid;grid-template-columns:42fr 34fr 24fr;justify-items:start;text-align:left;overflow-wrap:anywhere}
+.pt-shortcuts kbd{white-space:normal}
+.tool-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:10px}
+.tool-cards>.panel{position:relative;display:flex;align-items:stretch;padding:0;overflow:hidden}
+.tool-cards>.panel:hover{border-color:var(--accent);background:var(--sel)}
+.tool-cards button{background:transparent;border:0;white-space:normal;text-align:left}
+.tool-cards button:first-child>span:first-child{flex:0 0 20px;display:grid;place-items:center}
+.tool-cards button:first-child svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.tool-cards button:first-child{flex:1;min-width:0;overflow-wrap:anywhere;display:flex;justify-content:flex-start;align-items:start;gap:12px;padding:18px 48px 18px 15px;border-radius:inherit}
+.tool-cards button:last-child{position:absolute;top:6px;right:6px;width:34px;height:34px;padding:0;font-size:19px;color:var(--mut)}
+.tool-cards button[aria-pressed=true],.tool-cards svg{color:var(--accent)}
+.tool-cards button:last-child:is(:hover,:focus-visible){
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);
+}
+.tool-cards small{display:block;font-size:12px;color:var(--mut);line-height:1.55;margin-top:5px}
+#helper-work textarea{width:100%;height:24vh}
+#helper-work a{display:block;color:var(--accent);padding:10px}
+.tool-output{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:var(--inset);border-radius:10px;line-height:1.7;user-select:text}
+.tool-output details>*:not(summary){margin-left:20px}
+.tool-output summary{cursor:pointer;color:var(--accent)}
+#helper-work .actions{flex-wrap:wrap}

@@ -78,7 +78,7 @@ window.projectTools=({readLocal,writeLocal,ask,toast,call,act,projects,esc,paint
     const d=get(p),status=p.waitHealth||p.st==="running"&&d.route&&p.health;
     return (d.env?' <small>'+esc(d.env)+'</small>':"")+(status?' <small class="'+(status==="Ready"?"good":"amber")+'">'+esc(status)+'</small>':"");
   }
-  async function run(list,start,portOf,sleep){
+  async function run(list,start,portOf,sleep,parallel=2){
     const pending=new Map(),visiting=new Set(),failed=new Set();
     function visit(p){
       if(!p)throw Error(wsT("Thiếu project phụ thuộc. Kiểm tra lại cấu hình."));
@@ -92,6 +92,7 @@ window.projectTools=({readLocal,writeLocal,ask,toast,call,act,projects,esc,paint
     if(!pending.size)return;
     const intro=document.createElement("div");
     intro.innerHTML=`<pre class="output"></pre><label>${wsT("Chạy song song")} <select><option>1</option><option selected>2</option><option>3</option></select></label> <label><input type="checkbox"> ${wsT("Tiếp tục nhánh độc lập nếu lỗi")}</label>`;
+    if(typeof UI!=="undefined")UI.select(intro.querySelector("select"),[1,2,3,4,6].map(v=>[v,v]),parallel);
     intro.firstChild.textContent=[...pending].map(([p,deps])=>p.name+" · "+(get(p).env||wsT("mặc định"))+(deps.length?" ← "+deps.map(q=>q.name).join(", "):"")).join("\n");
     if(await ask(wsT("Chạy theo phụ thuộc"),intro,[["cancel",wsT("Hủy")],["go",wsT("Chạy"),true]])!=="go")return;
     const results=[];

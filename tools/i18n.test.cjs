@@ -8,7 +8,7 @@ function testFirstRun(){
   for(const dict of [scope.workSpaceChinese,scope.workSpaceJapanese]){
     for(const key of Object.keys({...scope.workSpaceEnglish,...scope.workSpaceVietnamese}))assert.ok(dict[key],key);
   }
-  const script=new vm.Script(source("i18n"));
+  const script=new vm.Script(source("core/i18n"));
   for(const [language,saved,expected] of [["zh-Hans-CN",null,"zh"],["ja-JP",null,"ja"],["vi-VN",null,"vi"],["en-US",null,"en"],["de-DE",null,"en"],[undefined,null,"en"],["ja-JP","vi","vi"],["en-US","zh","zh"]]){
     let stored=saved;
     Object.assign(scope,{navigator:{language},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v},
@@ -28,11 +28,11 @@ async function languageScenario(){
   try{
     await wait();
     const select=find("#ui-language"),note=find("#note-body"),sql=find("#sn-body");
-    const switchTo=value=>{select.value=value;select.dispatchEvent(new Event("change"));};
+    const switchTo=async value=>{select.value=value;select.dispatchEvent(new Event("change"));await wait();};
     const literal="Ghi chú · Settings · Đang chạy";
     note.textContent=literal;sql.value=literal;
     find("[data-page=settings]").click();
-    if(select.value!=="en")switchTo("en");
+    if(select.value!=="en")await switchTo("en");
     ok(document.documentElement.lang==="en","English locale");
     ok(find("#page-settings h1").textContent==="Settings","Settings");
     ok(wsError("Không thể · PostgreSQL không hỗ trợ TLS trên cổng này.").includes("PostgreSQL does not support TLS"),"Native diagnostic");
@@ -42,7 +42,8 @@ async function languageScenario(){
     for(const id of pages){
       find('[data-page="'+id+'"]').click();await wait();
       const root=find("#page-"+id);
-      ok(root&&!root.hidden,"page "+id);
+      for(let i=0;i<20&&root?.hidden;i++)await wait();
+      ok(root&&!root.hidden,"page "+id+" "+find("#toasts").textContent);
       const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
       while(w.nextNode()){
         const n=w.currentNode;
@@ -54,25 +55,9 @@ async function languageScenario(){
     }
     ok(!leftovers.size,"Untranslated: "+[...leftovers].join("|"));
     find('[data-page="studio"]').click();
-    ok(find("#studio-all").disabled && document.querySelectorAll(".studio-provider").length===3,"offline studio");
-    // Fixture only. Never start a CLI or request credentials during browser tests.
-    let calls=0;
-    const probe=window.setupStudio({demo:false,act:f=>f,call:async(cmd,{agent})=>{
-      calls++;
-      if(cmd!=="studio_check")throw Error("unexpected command");
-      if(agent==="claude")throw Error("fixture failure");
-      return agent==="codex"?{version:"0.1",details:{differentLogins:true,profiles:[
-        {label:"A",status:"local",windows:[{minutes:300,used:45},{minutes:10080,used:0}]},
-        {label:"B",status:"local",windows:[]}
-      ]}}:{version:"1.0",details:{status:"acp",usage:"usageRead",windows:[{minutes:10080,used:75,resetIso:"2026-12-29T03:03:27Z"}]}};
-    }});
-    probe.show();
-    ok(!calls,"no automatic provider probes");
-    await find("#studio-all").onclick();
-    const results=find("#studio-providers").textContent;
-    ok(calls===3&&find("#studio-providers progress").value===55&&results.includes("100%"),"quota");
-    ok(results.includes("25%")&&results.includes("2026"),"Antigravity usage and reset");
-    ok(results.includes("Quota unavailable")&&results.includes("Could not start")&&results.includes("ACP connected"),"provider states");
+    await wait();
+    const desk=find("#ai-desk").shadowRoot;
+    ok(desk?.querySelector("#prompt")?.disabled&&desk.querySelector("#send")?.disabled,"offline studio");
     find('[data-page="settings"]').click();
     const menu=find("#nav-style");
     for(const mode of ["rail","top","classic"]){
@@ -103,11 +88,11 @@ async function languageScenario(){
     ok(find("#note-pin").title==="Pin to screen","Pin");
     ok(find("#note-settings label").textContent==="Spell check","Spell check");
     for(const [code,title] of [["zh","设置"],["ja","設定"]]){
-      switchTo(code);
+      await switchTo(code);
       ok(find("#page-settings h1").textContent===title,code+" settings");
       ok(localStorage.getItem("workspace.language")===code,code+" preference");
     }
-    switchTo("vi");
+    await switchTo("vi");
     ok(find("#page-settings h1").textContent==="Cài đặt","Vietnamese settings");
     ok(find("#note-settings label").textContent==="Kiểm tra chính tả","Vietnamese notes");
     ok(localStorage.getItem("workspace.language")==="vi","preference");

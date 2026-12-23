@@ -4,46 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>WorkSpace (1.2.0)</title>
+  <title>WorkSpace (1.2.2)</title>
   <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="explorer.css">
   <link rel="stylesheet" href="api.css">
   <link rel="stylesheet" href="studio.css">
-  <script defer src="locales/vi.js"></script>
-  <script defer src="locales/en.js"></script>
-  <script defer src="locales/zh.js"></script>
-  <script defer src="locales/ja.js"></script>
-  <script defer src="i18n.js"></script>
-  <script defer src="vendor/xterm.js"></script>
-  <script defer src="vendor/sql-editor.js"></script>
-  <script defer src="context-menu.js"></script>
-  <script defer src="db-tools.js"></script>
-  <script defer src="db-results.js"></script>
-  <script defer src="explorer.js"></script>
-  <script defer src="openapi.js"></script>
-  <script defer src="request-book.js"></script>
-  <script defer src="api.js"></script>
-  <script defer src="utilities.js"></script>
+  <script src="core/locale.js"></script>
+  <script defer src="core/i18n.js"></script>
+  <script defer src="components/context-menu.js"></script>
   <script defer src="tool-guides.js"></script>
   <link rel="stylesheet" href="phonelink.css">
-  <script defer src="phonelink.js"></script>
+  <script defer src="features/phonelink/projects.js"></script>
+  <script defer src="features/phonelink/desktop.js"></script>
+  <script defer src="features/phonelink/phonelink.js"></script>
   <link rel="stylesheet" href="appearance.css">
   <script defer src="appearance.js"></script>
-  <script defer src="phone-dev.js"></script>
-  <script defer src="project-tools.js"></script>
-  <script defer src="compare.js"></script>
-  <script defer src="support.js"></script>
-  <script defer src="powertoy.js"></script>
+  <script defer src="features/phonelink/phone-dev.js"></script>
+  <script defer src="features/projects/project-tools.js"></script>
+  <script defer src="features/powertoy/powertoy.js"></script>
   <link rel="stylesheet" href="powertoy.css">
-  <script defer src="git-tools.js"></script>
-  <script defer src="studio-desk.js"></script>
-  <script defer src="studio-chat.js"></script>
-  <script defer src="studio-web.js"></script>
+  <script defer src="features/git/git-tools.js"></script>
+  <script defer src="core/events.js"></script>
+  <script defer src="core/storage.js"></script>
+  <script defer src="core/ipc.js"></script>
+  <script defer src="core/scheduler.js"></script>
+  <script defer src="components/button.js"></script>
+  <script defer src="components/modal.js"></script>
+  <script defer src="components/toast.js"></script>
+  <script defer src="components/tooltip.js"></script>
+  <script defer src="components/controls.js"></script>
+  <script defer src="features/projects/performance.js"></script>
   <script defer src="app.js"></script>
-  <script defer src="notes.js"></script>
-  <script defer src="note-spelling.js"></script>
+  <script defer src="features/notes/notes.js"></script>
+  <script defer src="features/notes/note-spelling.js"></script>
 </head>
 <body>
   <div id="layout">
@@ -302,6 +297,56 @@
       <section id="page-phonelink" class="page" hidden>
         <header class="page-head"><h1>PhoneLink</h1>
         <div class="actions"><button id="pl-stop-live" hidden class="danger-text" title="Dừng trình chiếu, studio và bàn di chuột. Giữ kết nối và hàng đợi tệp.">Dừng trực tiếp</button><span id="pl-state" role="status">Chưa mở phiên</span><button id="pl-stop" hidden class="danger-text">Đóng phiên</button></div></header>
+        <section id="pl-overview" class="panel">
+            <div class="pl-head"><strong id="pl-peer-title">PhoneLink</strong><span id="pl-connection-state"></span></div>
+            <div class="pl-head"><span id="pl-route-summary"></span><button id="pl-navigate" type="button">Kết nối</button></div>
+            <section id="pl-projects" hidden>
+              <div id="pl-project-request" class="pl-head" hidden>
+                <strong id="pl-project-prompt"></strong>
+                <button id="pl-project-deny">Từ chối</button>
+                <button id="pl-project-allow" class="primary">Cho phép</button>
+              </div>
+              <details><summary>Quản lý project từ xa</summary>
+                <p>Chọn tối đa 12 project. Chỉ chia sẻ tên, trạng thái, thống kê Git và nhật ký đã lọc khi mở PhoneLink. Mỗi thao tác cần duyệt trên PC.</p>
+                <div class="actions"><select id="pl-project-list" aria-label="Project"></select><button id="pl-project-add">Chia sẻ</button></div>
+                <div id="pl-project-shared"></div>
+              </details>
+            </section>
+            <div id="pl-away" hidden>
+              <div class="pl-head"><strong>Truy cập khi vắng mặt</strong><span id="pl-away-status" role="status"></span></div>
+              <div id="pl-away-setup">
+                <p>Nhập mã hiển thị trên Android đã ghép. Giữ PC mở khóa và trang PhoneLink mở. Rời trang hoặc thu xuống khay sẽ thu hồi quyền.</p>
+                <div class="actions">
+                  <input id="pl-away-code" maxlength="10" autocomplete="off" placeholder="Mã trên Android" aria-label="Mã trên Android">
+                  <select id="pl-away-time" aria-label="Thời hạn"><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select>
+                  <select id="pl-away-scope" aria-label="Quyền"><option value="0">Chỉ xem</option><option value="1">Chuột và bàn phím</option></select>
+                  <select id="pl-away-monitor" hidden aria-label="Màn hình"></select>
+                  <button id="pl-away-start" class="primary" disabled>Chọn nguồn và cấp quyền</button>
+                </div>
+              </div>
+              <p id="pl-away-live" hidden>Đã cấp quyền có thời hạn. Android cần xác minh sinh trắc học mỗi phiên.</p>
+              <button id="pl-away-end" class="danger-text">Thu hồi quyền</button>
+            </div>
+            <div id="pl-desktop" hidden>
+              <div class="pl-head"><strong>Remote Desktop</strong><span id="pl-desktop-state" role="status"></span></div>
+              <p id="pl-desktop-detail"></p>
+              <div id="pl-input" hidden>
+                <p id="pl-input-note"></p>
+                <div class="actions">
+                  <select id="pl-input-target" aria-label="Màn hình"></select>
+                  <button id="pl-input-allow" class="primary">Cho phép chuột và bàn phím</button>
+                  <button id="pl-input-stop" class="danger-text">Từ chối</button>
+                </div>
+              </div>
+              <select id="pl-desktop-quality" aria-label="FPS">
+                <option value="0">Tự động</option>
+                <option value="1">360p · 15 FPS</option><option value="2">720p · 15 FPS</option>
+                <option value="3">720p · 30 FPS</option><option value="4">1080p · 30 FPS</option>
+                <option value="5">1080p · 60 FPS</option>
+              </select>
+              <div class="actions"><button id="pl-desktop-allow" class="primary">Chọn màn hình để chia sẻ</button><button id="pl-desktop-stop" class="danger-text">Từ chối</button></div>
+            </div>
+          </section>
         <div id="pl-grid">
           <div>
             <section class="panel pl-card"><div class="pl-head"><h2>Quick Share</h2><span class="count">HTTPS</span></div>
@@ -319,9 +364,9 @@
 <button id="pl-pair" class="primary">＋ Ghép Android / iPhone</button>
               <p>Ứng dụng PhoneLink · Android hoặc iPhone (thử nghiệm). Lưu tối đa 8 thiết bị, mở từng phiên riêng.</p>
               <details><summary>Dùng iPhone với Safari</summary><p>Không cần cài ứng dụng. Tạo mã QR 15 phút bên dưới, quét bằng Camera và mở trong Safari. Đối chiếu mã trước khi duyệt. Chọn nhiều tệp để gửi lần lượt. Giữ trang mở khi chuyển dữ liệu.</p></details>
-              <details id="pl-vpn-box"><summary>Qua Internet · VPN riêng</summary>
+              <details id="pl-vpn-box"><summary>Tailscale · VPN</summary><p id="pl-vpn-status" role="status"></p>
 <p>Ghép Android qua LAN trước. Kết nối hai máy vào cùng VPN riêng rồi chọn đúng card VPN 100.64–100.127. Trên Android, vào Đổi địa chỉ PC và nhập IP:cổng của phiên. Không mở cổng trên router.</p>
-<div class="pl-head"><select id="pl-vpn-ip" aria-label="Địa chỉ VPN"></select><button id="pl-vpn">Mở qua VPN</button></div></details>
+<div class="pl-head"><select id="pl-vpn-ip" aria-label="Địa chỉ VPN"></select><button id="pl-vpn">Mở qua VPN</button></div><small id="pl-vpn-last"></small></details>
 <label for="pl-ip">Địa chỉ máy tính · Wi-Fi / USB</label>
               <details><summary>Thử qua cáp USB</summary><p>Bật chia sẻ mạng qua USB trên Android, làm mới rồi chọn IPv4 của card mới xuất hiện. Mở lại phiên Android. Nếu không tự tìm thấy PC, nhập địa chỉ và cổng hiển thị bên dưới trên điện thoại.</p></details>
               <div class="pl-head"><select id="pl-ip"></select><button id="pl-reload" title="Đọc lại địa chỉ mạng">Làm mới</button></div>
@@ -480,7 +525,7 @@
             <div class="ex-bar"><small id="ex-total"></small><button id="ex-more" hidden>Tải thêm</button></div>
           </section>
           <section class="panel ex-main">
-            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-lock" hidden></button><button id="ex-tools" hidden>Công cụ ▾</button><button id="ex-back" title="Danh sách và cấu hình kết nối">Quản lý</button><button id="ex-add" title="Tạo kết nối mới">＋ Kết nối mới</button><button id="ex-disconnect" class="danger-text">Ngắt kết nối</button></div>
+            <div class="ex-bar ex-session-bar"><button id="ex-fold" title="Ẩn hoặc hiện cây dữ liệu" aria-label="Ẩn hoặc hiện cây dữ liệu">◧</button><i class="dot good"></i><select id="ex-session" aria-label="Phiên kết nối"></select><span id="ex-engine"></span><button id="ex-lock" hidden></button><button id="ex-begin" hidden>BEGIN</button><button id="ex-finish" hidden>COMMIT</button><button id="ex-rollback" hidden>ROLLBACK</button><button id="ex-stream" hidden>CSV ↓</button><button id="ex-tools" hidden>Công cụ ▾</button><button id="ex-back" title="Danh sách và cấu hình kết nối">Quản lý</button><button id="ex-add" title="Tạo kết nối mới">＋ Kết nối mới</button><button id="ex-disconnect" class="danger-text">Ngắt kết nối</button></div>
             <div id="ex-tabs"><div id="ex-strip" role="group" aria-label="Các tab đang mở"></div><button id="ex-new" title="Mở tab truy vấn mới (Ctrl+Alt+Q)">＋ SQL</button></div>
             <div id="ex-editor" hidden>
               <div class="ex-bar"><button id="ex-run" class="primary" title="Chạy phần chọn hoặc toàn bộ SQL (Ctrl+Enter)">▶ Chạy SQL</button><select id="ex-limit" title="Số dòng tối đa mỗi bộ kết quả" aria-label="Giới hạn dòng"><option value="500">500 dòng</option><option value="1000">1.000 dòng</option><option value="5000">5.000 dòng</option></select><small id="ex-scope">Ctrl + Enter · Toàn bộ SQL</small><small id="ex-suggest">Ctrl + Space · Gợi ý</small><button id="ex-history">Lịch sử</button><button id="ex-snippets">Lệnh tắt</button></div>
@@ -525,6 +570,7 @@
             <form id="db-form" class="pad" autocomplete="off">
               <div class="db-fields">
                 <label>Loại kết nối<span class="db-engine-picker"><img id="db-engine-icon" class="db-logo" alt=""><select id="db-engine"><option value="postgres">PostgreSQL</option><option value="sqlserver">SQL Server</option><option value="redis">Redis</option><option value="mysql">MySQL</option><option value="mongodb">MongoDB</option><option value="oracle">Oracle</option></select></span></label>
+                <label>Môi trường<select id="db-env"><option value="">—</option><option>DEV</option><option>TEST</option><option>PROD</option></select></label>
                 <label>Tên kết nối<input id="db-name" placeholder="Tự đặt theo database và host"></label>
                 <label>Kiểu nhập<select id="db-mode"><option value="fields">Host và cổng</option><option value="url">URL / JDBC</option></select></label>
                 <label>SSL / TLS<select id="db-ssl"><option value="prefer">Tự động</option><option value="verify-full">Xác minh chứng chỉ</option><option value="trust">Tin cậy chứng chỉ local</option><option value="disable">Tắt trên localhost</option><option value="private-plain" hidden>Không TLS · IP nội bộ</option></select></label>
@@ -602,13 +648,16 @@
       </section>
       <section id="page-support" class="page" hidden>
         <header class="page-head"><h1>Hỗ trợ</h1><div class="actions">
-          <button data-helper="cron" aria-pressed="true"><span data-icon="cron"></span>Cron Expression</button>
+          <button data-helper="tools" aria-pressed="true"><span data-icon="toolbox"></span>Công cụ</button>
+          <button data-helper="cron" aria-pressed="false"><span data-icon="cron"></span>Cron Expression</button>
           <button data-helper="jwt"><span data-icon="jwt"></span>JWT Inspector</button>
           <button data-helper="cmp"><span data-icon="diff"></span>File Compare</button>
           <button data-helper="power"><span data-icon="powertoy"></span>PowerToy</button>
         </div></header>
+        <section id="helper-tools"></section>
+        <section class="panel pad" id="helper-work" hidden></section>
         <section id="helper-power" hidden></section>
-        <section class="panel pad" id="helper-cron">
+        <section class="panel pad" id="helper-cron" hidden>
           <div class="actions"><select id="cron-type" aria-label="Loại Cron"><option>Unix</option><option>Hangfire</option><option value="quartz">Quartz</option></select>
           <input id="cron-expr" aria-label="Cron" value="*/15 * * * *"><select id="cron-zone" aria-label="Múi giờ"><option value="420">UTC+7 · Việt Nam</option><option value="0">UTC</option></select>
           <select id="cron-count" aria-label="Số lần"><option>5</option><option>10</option><option>20</option></select>
@@ -717,6 +766,7 @@
       <section id="page-settings" class="page" hidden>
         <header class="page-head"><div><h1>Settings</h1>
           <p>Tùy chọn lưu trên máy này. Đổi theme không khởi động lại terminal.</p></div></header>
+        <h2>Ngôn ngữ và bố cục</h2>
         <div class="setting panel" id="language-setting">
           <div><h3><label for="ui-language">Ngôn ngữ giao diện</label></h3><small>Ngôn ngữ chỉ thay đổi giao diện, không đổi nội dung ghi chú.</small></div>
           <select id="ui-language" translate="no"><option value="vi" lang="vi">Tiếng Việt</option><option value="en" lang="en">English</option><option value="zh" lang="zh">简体中文</option><option value="ja" lang="ja">日本語</option></select>
@@ -729,12 +779,14 @@
             <option value="top">Phía trên · Tự co giãn</option>
           </select>
         </div>
+        <section class="panel"><div class="panel-head"><h2>Giao diện</h2></div><div id="themes"></div></section>
+        <h2>Hệ thống và cập nhật</h2>
         <div class="setting panel pad" id="updates" hidden>
           <div><h3>Cập nhật WorkSpace</h3><small id="update-status" aria-live="polite"></small></div>
           <div class="actions"><button id="show-license">Giấy phép MIT</button><button id="check-update">Kiểm tra cập nhật</button>
           <button id="install-update" class="primary" hidden>Cập nhật và mở lại</button></div>
         </div>
-        <section class="panel"><div class="panel-head"><h2>Giao diện</h2></div><div id="themes"></div></section>
+
         <div class="setting panel">
           <div><h3><label for="studio-auto-models">Tự cập nhật model AI Studio</label></h3>
           <small>Kiểm tra danh sách model khi mở WorkSpace. Có thể tải lại thủ công trong bộ chọn model.</small></div>
@@ -747,20 +799,32 @@
         </div>
         <div id="tray-setting" class="setting panel" hidden>
           <div><h3>Chạy nền khi đóng cửa sổ</h3><small>Nhấn × để giữ phiên trong khay hệ thống và tạm dừng quét Git, CPU/RAM. Nhấp biểu tượng để mở lại hoặc chuột phải để thoát.</small></div>
-          <input type="checkbox" id="tray-enabled" aria-label="Chạy nền khi đóng cửa sổ">
+          <input type="checkbox" role="switch" id="tray-enabled" aria-label="Chạy nền khi đóng cửa sổ">
         </div>
+        <h2>Projects và Terminal</h2>
         <section class="panel">
           <div class="setting"><div><h3>Thư mục gốc mặc định</h3><small>Dùng khi chưa có thư mục đang quản lý; thay đổi không dừng process.</small></div>
             <form id="root-form" class="actions"><input id="default-root" placeholder="D:\Dev" aria-label="Thư mục mặc định">
               <button type="button" id="browse-default" title="Chọn thư mục mặc định"><span data-icon="folder"></span></button><button>Lưu</button></form>
           </div>
           <div class="setting"><div><h3>Shell mặc định</h3><small>Chỉ áp dụng cho tab mới.</small></div><select id="default-shell" aria-label="Shell mặc định"></select></div>
-          <div class="setting"><div><h3>Nhịp cập nhật CPU / RAM</h3><small>Khoảng dài hơn giảm số lần lấy mẫu.</small></div>
-            <select id="rate" aria-label="Nhịp cập nhật metrics"><option value="1">1 giây</option><option value="2">2 giây</option><option value="5">5 giây</option><option value="10">10 giây</option></select>
-          </div>
         </section>
-      </section>
-      <footer class="statusbar"><span><i class="dot good"></i> <span id="session-label">Phiên cục bộ</span></span><span id="sample-label"></span></footer>
+        <h2>Hiệu năng</h2>
+        <section class="panel"><div class="setting"><h3><label for="perf-mode">Chế độ hoạt động</label></h3><select id="perf-mode"><option value="eco">Tiết kiệm</option><option value="balanced">Cân bằng</option><option value="fast">Hiệu năng cao</option></select></div>
+          <div class="setting"><div><h3>Nhịp cập nhật CPU / RAM</h3><small>Khoảng dài hơn giảm số lần lấy mẫu.</small></div>
+            <select id="rate" aria-label="Nhịp cập nhật metrics"><option value="0">Tự động</option><option value="1">1 giây</option><option value="2">2 giây</option><option value="5">5 giây</option><option value="10">10 giây</option></select>
+          </div>
+<div class="setting"><h3><label for="perf-fetchMinutes">Tự động fetch Git</label></h3><select id="perf-fetchMinutes"><option value="0">Tắt</option><option value="1">1 phút</option><option value="5">5 phút</option><option value="10">10 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select></div>
+        <div class="setting"><h3><label for="perf-parallel">Số project khởi động đồng thời</label></h3><select id="perf-parallel"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></div>
+        <div class="setting"><h3><label for="perf-trayEco">Tiết kiệm khi thu xuống khay</label></h3><input type="checkbox" role="switch" id="perf-trayEco"></div>
+        <div class="setting"><h3><label for="perf-motion">Giảm hiệu ứng chuyển động</label></h3><input type="checkbox" role="switch" id="perf-motion"></div>
+        <div class="setting"><h3><label for="perf-lazy">Tải tính năng khi sử dụng</label></h3><input type="checkbox" role="switch" id="perf-lazy"></div>
+        <div class="setting"><h3><label for="perf-releaseTabs">Giải phóng kết quả ở tab không hoạt động</label></h3><input type="checkbox" role="switch" id="perf-releaseTabs"></div>
+        </section><h2>Dung lượng dữ liệu</h2><section class="panel">
+        <div class="setting"><span>Cache model AI</span><output id="cache-size">—</output></div>
+        <div class="setting"><span>Cài đặt, ghi chú và lịch sử sao lưu</span><output id="db-size">—</output></div>
+        <div class="setting"><span>File tạm có thể dọn</span><output id="temp-size">—</output></div>
+        <div class="setting"><button id="perf-clean">Dọn dẹp</button></div></section></section><footer class="statusbar"><span><i class="dot good"></i> <span id="session-label">Phiên cục bộ</span></span><span id="sample-label"></span></footer>
     </main>
   </div>
   <aside id="notes" hidden aria-label="Ghi chú nhanh" spellcheck="false">

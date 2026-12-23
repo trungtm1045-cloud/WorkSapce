@@ -33,6 +33,8 @@ public class Main extends Activity {
     Library library;
     Studio studio;
     PhonePad pad;
+    ProjectPanel projectPanel;
+    DesktopViewer desktop;
     static void installNetworkCheck(Context context){
         android.net.ConnectivityManager cm=context.getApplicationContext().getSystemService(android.net.ConnectivityManager.class);
         Peer.vpn=()->{
@@ -72,7 +74,7 @@ public class Main extends Activity {
     volatile Peer peer;
     LinearLayout page,tools,textBox,fileBox;
     TextView status,detail,code,received,feedback;
-    Button scan,forget,download,openWeb;
+    Button scan,forget,download,openWeb,routeButton;
     TextView fromPC,buildStatus;
     String webTarget="";
     void showWeb(){
@@ -155,6 +157,8 @@ public class Main extends Activity {
         detail=label(card,"Mở WorkSpace → PhoneLink → Ghép Android trên PC. Dùng chung mạng Wi-Fi riêng và quét QR trong ứng dụng này.",15,muted);
         code=label(card,"",30,Color.WHITE);code.setGravity(Gravity.CENTER);code.setVisibility(View.GONE);
         scan=button(card,"Quét mã QR",true,this::scan);
+        routeButton=button(card,"Kết nối PC · LAN / Tailscale",false,this::switchAddress);
+        routeButton.setVisibility(View.GONE);
         shared=box(page);shared.setVisibility(View.GONE);
         sharedInfo=label(shared,"",15,Color.WHITE);
         button(shared,"Đưa vào hàng đợi / bản nháp",true,this::confirmShare);
@@ -163,6 +167,8 @@ public class Main extends Activity {
         live=new LivePanel(this);
         tools=box(page);tools.setVisibility(View.GONE);
         updater=new PhoneUpdate(this);
+        desktop=new DesktopViewer(this,tools);
+        projectPanel=new ProjectPanel(this,tools);
         LinearLayout screen=box(tools);
         label(screen,"Màn hình Android",18,Color.WHITE);
         button(screen,"Chia sẻ màn hình",true,()->screenOptions(null));
@@ -198,44 +204,50 @@ public class Main extends Activity {
         backup=new Backup(this);
         download=button(fileBox,"Lưu file",false,()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,filename),3));
         feedback=label(page,"",14,mint);
-        button(page,"Đổi địa chỉ PC · USB / Wi-Fi / VPN",false,this::switchAddress);
+
         forget=button(page,"Quên máy tính",false,()->new AlertDialog.Builder(this).setTitle("Xóa ghép nối trên điện thoại?").setMessage("Trên PC hãy chọn Thu hồi để vô hiệu hóa khóa và ghép lại.").setPositiveButton("Quên",(d,i)->reset()).setNegativeButton("Hủy",null).show());
         forget.setVisibility(View.GONE);
-        label(page,"Kết nối qua LAN  •  Tự nối lại khi mở ứng dụng",13,muted);
+        label(page,"LAN  •  USB  •  Tailscale / VPN riêng",13,muted);
         try{peer=vault.load();saved=peer!=null;}catch(Exception e){feedback.setText("Không đọc được khóa đã lưu. Mở khóa điện thoại và thử lại.");}
         Object previous=getLastNonConfigurationInstance();
         if(previous instanceof Draft)pendingDraft=(Draft)previous;
         if(state==null||state.getBoolean("pendingShare"))readShare(getIntent());
-        if(peer!=null){scan.setVisibility(View.GONE);forget.setVisibility(View.VISIBLE);status.setText("Đang kết nối lại…");detail.setText(peer.address);}
+        if(peer!=null){routeButton.setVisibility(View.VISIBLE);scan.setVisibility(View.GONE);forget.setVisibility(View.VISIBLE);status.setText("Đang kết nối lại…");detail.setText(peer.address);}
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
         state.putBoolean("pendingShare",!pending.isEmpty()||!pendingText.isEmpty());
     }
     @Override protected void onResume(){
-        super.onResume();running=true;Live.activity=this;Live.foreground(true);standby.resume();
+        super.onResume();running=true;reconnectAttempts=0;Live.activity=this;Live.foreground(true);standby.resume();
         Peer synced=Live.pc;
         if(!busy&&saved&&peer!=null&&synced!=null&&peer.secret.equals(synced.secret)&&!peer.address.equals(synced.address)){
             candidate=synced.address;online=false;
         }
         transfers.foreground();live.resumed();schedule(0);
     }
-    @Override protected void onPause(){running=false;studio.stop();pad.stop();music.setChecked(false);transfers.minimized();library.stop();standby.pause();Live.foreground(false);handler.removeCallbacks(tick);stopSearch();if(scanner!=null)scanner.dismiss();super.onPause();}
-    @Override protected void onDestroy(){backup.dispose();standby.dispose();transfers.dispose();io.shutdownNow();frames.shutdownNow();controls.shutdownNow();mediaFiles.shutdownNow();super.onDestroy();}
+    @Override protected void onPause(){running=false;projectPanel.draw(null);desktop.stop();studio.stop();pad.stop();music.setChecked(false);transfers.minimized();library.stop();standby.pause();Live.foreground(false);handler.removeCallbacks(tick);stopSearch();if(scanner!=null)scanner.dismiss();super.onPause();}
+    @Override protected void onDestroy(){desktop.dispose();backup.dispose();standby.dispose();transfers.dispose();io.shutdownNow();frames.shutdownNow();controls.shutdownNow();mediaFiles.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){if(!standby.exit())super.onBackPressed();}
     void switchAddress(){
         if(!saved||peer==null||ScreenService.active){
             feedback.setText("Ghép đôi trước và dừng chia sẻ màn hình trước khi đổi mạng.");return;
         }
         EditText address=new EditText(this);address.setText(peer.address);address.setSingleLine();
-        new AlertDialog.Builder(this).setTitle("Địa chỉ PC đã ghép")
-            .setMessage("Trên PC, mở phiên với IPv4 của card USB, Wi-Fi hoặc VPN riêng. Với địa chỉ 100.64–100.127 cần bật cùng VPN trên hai máy. Nhập IP:cổng hiển thị trong PhoneLink. Chứng chỉ ghép đôi phải khớp.")
-            .setView(address).setNegativeButton("Hủy",null)
+        Peer selected=peer;
+        LinearLayout routes=new LinearLayout(this);routes.setOrientation(LinearLayout.VERTICAL);
+        routes.setPadding(dp(20),dp(6),dp(20),dp(4));
+        if(!selected.lanAddress.isEmpty())button(routes,"LAN  ·  "+selected.lanAddress,false,()->address.setText(selected.lanAddress));
+        if(!selected.vpnAddress.isEmpty())button(routes,"VPN  ·  "+selected.vpnAddress,false,()->address.setText(selected.vpnAddress));
+        address.setHint("IPv4:port");routes.addView(address);
+        new AlertDialog.Builder(this).setTitle("Kết nối PC đã ghép")
+            .setMessage("Chọn địa chỉ đã lưu hoặc nhập IP:cổng từ PhoneLink trên PC. Để dùng Tailscale, bật cùng mạng riêng trên hai máy. Chỉ lưu địa chỉ sau khi xác minh PC.")
+            .setView(routes).setNegativeButton("Hủy",null)
             .setPositiveButton("Kết nối",(d,i)->{
                 String next=address.getText().toString().trim();
                 if(!Peer.endpoint(next)){feedback.setText("Kiểm tra địa chỉ IPv4, cổng và trạng thái VPN riêng.");return;}
-                if(busy||peer==null||!saved){feedback.setText("Đang truyền dữ liệu. Thử lại sau.");return;}
-                studio.stop();pad.stop();stopSearch();candidate=next;schedule(0);
+                if(busy||peer!=selected||!saved||ScreenService.active){feedback.setText("Đang truyền dữ liệu. Thử lại sau.");return;}
+                projectPanel.draw(null);desktop.stop();studio.stop();pad.stop();stopSearch();reconnectAttempts=0;candidate=next;schedule(0);
             }).show();
     }
     void selectControl(){
@@ -300,12 +312,12 @@ public class Main extends Activity {
     }
     void reset(){
         pendingDraft=null;
-        studio.stop();pad.stop();music.setChecked(false);backup.stop();
+        projectPanel.draw(null);desktop.stop();studio.stop();pad.stop();music.setChecked(false);backup.stop();
         screenPeer=null;
         stopService(new Intent(this,ScreenService.class));
         clips.clear();library.stop();ClipImage.clear(this);standby.reset();Live.forget(this);live.panel.setVisibility(View.GONE);transfers.clear();clearShare();stopSearch();handler.removeCallbacks(tick);peer=null;candidate="";saved=online=false;vault.forget();
         received.setText("");message.setText("");code.setText("");feedback.setText("");
-        tools.setVisibility(View.GONE);forget.setVisibility(View.GONE);code.setVisibility(View.GONE);
+        routeButton.setVisibility(View.GONE);tools.setVisibility(View.GONE);forget.setVisibility(View.GONE);code.setVisibility(View.GONE);
         scan.setVisibility(View.VISIBLE);scan.setEnabled(true);status.setText("Chưa ghép nối");detail.setText("Tạo QR ghép Android trên máy tính.");
     }
     void schedule(long delay){handler.removeCallbacks(tick);if(running&&peer!=null)handler.postDelayed(tick,delay);}
@@ -343,11 +355,11 @@ public class Main extends Activity {
                     busy=false;if(peer!=p||isDestroyed())return;
                     reconnectAttempts=0;
                     if(o.optBoolean("approved")){
-                        if(!next.isEmpty()){p.address=next;p.key=verifiedKey;}
+                        if(!next.isEmpty()){p.remember(p.address);p.address=next;p.key=verifiedKey;p.remember(next);}
                         try{if(!saved||!next.isEmpty()){vault.save(p);saved=true;}}catch(Exception e){feedback.setText("Không lưu được khóa trên điện thoại.");}
-                        stopSearch();online=true;standby.connected();
+                        routeButton.setVisibility(saved?View.VISIBLE:View.GONE);stopSearch();online=true;standby.connected();
                         Live.attach(this,p,o.optBoolean("notifications"));code.setVisibility(View.GONE);
-                        status.setText("●  Đã kết nối");detail.setText(p.address+(Live.streaming()?"  ·  WebSocket TLS":"  ·  HTTPS"));
+                        status.setText("●  Đã kết nối");detail.setText((Peer.overlay(p.address)?"VPN riêng  ·  ":"LAN  ·  ")+p.address+(Live.streaming()?"  ·  WebSocket TLS":"  ·  HTTPS"));
                         tools.setVisibility(View.VISIBLE);
                         textBox.setVisibility(o.optBoolean("allowText")?View.VISIBLE:View.GONE);
                         allowText=o.optBoolean("allowText");
@@ -360,7 +372,8 @@ public class Main extends Activity {
                         }
                         live.restoreBackground();
                         live.refresh();updater.state(o.optString("apkVersion",""));
-                        transfers.state(o);library.state(o);pad.state(o.optJSONObject("pad"));media(o.optJSONObject("media"));backup.connected();
+                        projectPanel.draw(o.optJSONObject("projects"));
+                        desktop.state(o.optBoolean("desktopView"),o.optBoolean("desktopV2"),o.optJSONObject("away"));transfers.state(o);library.state(o);pad.state(o.optJSONObject("pad"));media(o.optJSONObject("media"));backup.connected();
                         fileBox.setVisibility(transfers.ready()?View.VISIBLE:View.GONE);
                         String text=o.optString("text","");if(!allowText)clips.clear();
                         if(!text.contentEquals(received.getText())){received.setText(text);remember(text);}
@@ -385,13 +398,26 @@ public class Main extends Activity {
                 });
             }catch(Exception e){
                 boolean denied="HTTP 403".equals(e.getMessage());
-                if(denied)p.key="";
+                if(denied&&next.isEmpty())p.key="";
+                boolean cert=Peer.certificateError(e);
                 handler.post(()->{
                 busy=false;if(peer!=p||isDestroyed())return;
-                disconnectTools(denied);
+                if(!next.isEmpty()){
+                    android.widget.Toast.makeText(this,cert?"Chứng chỉ không khớp hoặc hết hạn. Giữ nguyên địa chỉ cũ.":"Chưa xác minh được địa chỉ mới. Kiểm tra VPN và phiên trên PC. Giữ địa chỉ cũ.",android.widget.Toast.LENGTH_LONG).show();
+                    schedule(1500);return;
+                }
+                disconnectTools(denied||cert);
+                if(cert){
+                    status.setText("Đã dừng kết nối");detail.setText("Chứng chỉ PC không khớp hoặc đã hết hạn. Kiểm tra lại thiết bị.");return;
+                }
                 status.setText("Mất kết nối");detail.setText("Đang tìm lại máy tính. Kiểm tra mạng và phiên Android trên PC. Nếu đã thu hồi, hãy quên và ghép mới.");
                 int delay=saved?Math.min(30,LinkPolicy.retry(++reconnectAttempts)):5;
-                if(running&&saved)search(p);
+                if(Peer.overlay(p.address)){
+                    if(LinkPolicy.vpnPaused(reconnectAttempts)){
+                        status.setText("VPN · Tạm dừng thử lại");detail.setText("Mở lại Kết nối PC để thử lại địa chỉ đã lưu.");return;
+                    }
+                    detail.setText(!Peer.vpn.getAsBoolean()?"Bật Tailscale trên điện thoại.":denied?"Phiên bị từ chối. Kiểm tra quyền ghép đôi trên PC.":"Kiểm tra Tailscale và phiên VPN trên PC.");
+                }else if(running&&saved)search(p);
                 status.setText("Mất kết nối · thử lại sau "+delay+" giây");
                 schedule(delay*1000L);
             });}
@@ -399,7 +425,7 @@ public class Main extends Activity {
     }
     void disconnectTools(boolean denied){
         online=false;
-        pad.stop();
+        projectPanel.draw(null);desktop.stop();pad.stop();
         music.setChecked(false);
         QuickReply.disable();
         if(denied){
@@ -528,7 +554,7 @@ public class Main extends Activity {
     void stopSearch(){discovery.stop();}
     void search(Peer p){
         discovery.find(p,address->{
-            if(peer==p&&!online&&running){candidate=address;schedule(100);}
+            if(peer==p&&!online&&running&&candidate.isEmpty()&&!Peer.overlay(p.address)){candidate=address;schedule(100);}
         });
     }
     void scan(){

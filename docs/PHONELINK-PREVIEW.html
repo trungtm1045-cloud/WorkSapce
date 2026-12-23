@@ -1,0 +1,176 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhoneLink • WorkSpace Preview</title>
+<style>
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#45505d transparent}body{--bg:#101318;--panel:#191e25;--soft:#222934;--line:#303945;--mut:#a5b3c4;--text:#eff3f6;--accent:#ffb481;--good:#72dfad;--bad:#ff999f;color-scheme:dark;background:#090c10;color:var(--text);margin:0;font:14px/1.45 "Segoe UI",Arial,sans-serif}body.light{color-scheme:light;--bg:#f4f6fa;--panel:white;--soft:#e7edf4;--line:#d6dee6;--text:#152135;--mut:#516076;--good:#087450;--bad:#b32c41;--accent:#a74711;background:#dce3eb}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--soft);border:1px solid transparent;border-radius:9px;padding:9px 12px;min-width:0;max-width:100%}button,select{cursor:pointer;font-weight:550}button,.row,.bar,nav{display:flex;align-items:center;gap:10px}button{justify-content:center;line-height:1.35}button:hover,select:hover{border-color:var(--accent);filter:brightness(1.13)}button:focus-visible,input:focus-visible{outline:2px solid var(--accent)}.plain,nav button{background:none;color:var(--mut)}.primary{background:#ffb481;color:#281a10}.red{color:var(--bad)}.green{color:var(--good)}.accent{color:var(--accent)}svg{width:19px;height:19px;flex:none;vertical-align:middle}.grow{flex:1;min-width:0}.bar{justify-content:space-between}.wrap{flex-wrap:wrap}small,p,.mut{color:var(--mut);font-size:13px}small{display:block;margin-top:3px}h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.6px}h2{font-size:19px}h3{font-size:15px}.toolbar{padding:12px 2vw;border-bottom:1px solid var(--line);background:var(--bg);min-height:64px}.seg{background:var(--soft);border-radius:11px;padding:3px;gap:3px}.seg button{font-size:13px;padding:7px 13px}.active{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel))}.seg .active{background:var(--panel);box-shadow:0 1px 4px #0002}.logo{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#ffb481;color:#27190d}.stage{max-width:1880px;margin:auto;display:flex;align-items:center;justify-content:center;gap:clamp(14px,2vw,38px);padding:18px 2vw;height:calc(100dvh - 66px)}
+section{background:var(--bg);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;min-width:0}.pc{height:100%;flex:1;border-radius:16px}.phone{width:365px;height:min(100%,810px);border:6px solid #303742;box-shadow:0 0 0 1px #56606c,0 18px 40px #0003;border-radius:36px}.title{height:55px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel)}.body{display:flex;flex:1;min-height:0}nav{background:var(--panel)}.pc nav{overflow-y:auto;width:191px;border-right:1px solid var(--line);padding:14px 10px;align-items:stretch;flex-direction:column;gap:5px}.pc nav button{justify-content:flex-start;text-align:left;font-size:13px;padding:11px 8px}.pc nav button:last-child{margin-top:auto}main{overflow:auto;flex:1;min-width:0;padding:clamp(14px,1.6vw,28px);container-type:inline-size}.stack{display:flex;flex-direction:column;gap:15px;max-width:1170px;margin:auto}.panel,.hero{padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:15px;overflow:hidden;overflow-wrap:anywhere}.panel>.row,.panel>.bar{padding:12px 0;border-bottom:1px solid var(--line)}.panel>:last-child{border-bottom:0;padding-bottom:0}.panel>:first-child{padding-top:0}.panel button{font-size:13px}.panel>h3{margin-bottom:9px}.hero{position:relative;isolation:isolate;background:#172b35;color:white;padding:24px;border:0}.hero small,.hero p{color:#dce8ed}.hero h1{font-size:26px;margin:7px 0}.art{position:absolute;width:100%;height:100%;inset:0;z-index:-1}.hero .green{color:#8dffce}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.quick{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.quick button{background:var(--panel);border-color:var(--line);flex-direction:column;font-size:13px;padding:15px 4px}.quick button:hover{border-color:var(--accent)}.quick svg{width:23px;height:23px;color:var(--accent)}.quick button:nth-child(2) svg{color:#7bb6ef}.quick button:nth-child(3) svg{color:#57cda4}.quick button:nth-child(4) svg{color:#b29aef}.tag{font-size:11px;padding:3px 7px;border-radius:6px;background:var(--soft);color:var(--mut)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px}.badge{width:36px;height:36px;border-radius:10px;background:var(--soft);color:var(--accent);display:grid;place-items:center;flex:none}progress{display:block;width:100%;height:6px;margin:9px 0 4px;appearance:none}progress::-webkit-progress-bar{background:var(--line);border-radius:6px}progress::-webkit-progress-value{background:var(--good);border-radius:6px}.phone .title .bar,.pc .title .bar{width:100%}.phone .title{height:30px;background:none;border:0;font-size:12px}.phone main{padding:14px}.phone nav{justify-content:space-around;padding:8px 0 12px;gap:0;border-top:1px solid var(--line)}.phone nav button{flex-direction:column;gap:4px;font-size:11px;padding:7px 3px;flex:1}.phone .hero{padding:18px}.phone .stack{gap:12px}.phone .quick{grid-template-columns:repeat(2,1fr)}.phone .quick button{flex-direction:row;justify-content:flex-start;padding:13px 10px}.phone .hero h1{font-size:22px}.phone h1{font-size:20px}.phone .panel{padding:13px}.phone .panel .row{gap:7px}.phone button{min-height:38px}.phone small{font-size:12px}
+.switch{width:40px;border-radius:24px;background:var(--mut);padding:3px;justify-content:flex-start;min-height:0!important;flex:none}.switch:before{content:"";width:15px;height:15px;background:var(--bg);border-radius:100%}.switch.on{background:var(--accent);justify-content:flex-end}.full,textarea{width:100%}textarea{resize:vertical}.desktop{aspect-ratio:16/9;position:relative;isolation:isolate;overflow:hidden;border-radius:10px;background:#203340;color:white;touch-action:none}.code{position:absolute;inset:10% 12% 15%;background:#101921ed;border-radius:7px;padding:4%;font:clamp(9px,2.35cqw,18px)/1.6 Consolas,monospace;overflow:hidden;white-space:pre-wrap}.cursor{position:absolute;font-size:20px;pointer-events:none;filter:drop-shadow(0 1px 2px black)}dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;max-width:min(460px,94vw);width:100%;padding:20px}dialog::backdrop{background:#01050bb0;backdrop-filter:blur(4px)}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 17px;border-radius:10px;z-index:10;pointer-events:none}#toast:empty{display:none}.wide .phone nav,.wide .phone .title{display:none}.wide .phone .stack>div:first-child{display:none}.wide .phone main{padding:4px}.wide .phone .desktop{max-height:calc(100dvh - 230px);margin:auto}.wide .phone{width:min(1100px,100%);height:100%}.wide .pc,.mobile .pc,.computer .phone{display:none}
+@container(max-width:550px){.grid:not(.quick){grid-template-columns:1fr}.row.wrap button{flex:auto}.panel{padding:13px}.hero{padding:16px}.bar{flex-wrap:wrap}.quick{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1200px){.pc nav{width:61px}.pc nav span{display:none}.pc nav button{justify-content:center}.stage{padding:12px}.phone{width:337px}}
+@media(max-width:900px){.toolbar .brand,.toolbar .hide{display:none}.stage:not(.mobile):not(.wide) .phone{display:none}.toolbar{gap:4px}.seg button{padding:7px}.stage{padding:7px}.toolbar button{font-size:12px;padding:8px}.title{padding:0 10px}}
+@media(max-width:560px){.toolbar{min-height:52px;padding:5px}.stage{height:calc(100dvh - 52px);padding:0}.phone{width:100%;height:100%;border:0;border-radius:0;box-shadow:none}.toolbar .seg button:first-child,.toolbar .logo,.title .hide{display:none}.pc nav{width:45px;padding:6px 2px}.pc main{padding:8px}.toolbar button{padding:7px 5px}.pc .title{font-size:12px}.hero h1{font-size:21px}.row{gap:6px}.panel .row{flex-wrap:wrap}}
+</style>
+<svg style="position:absolute;width:0;height:0"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#415879"/><stop offset=".58" stop-color="#ffb78a"/><stop offset="1" stop-color="#4e959d"/></linearGradient><linearGradient id="fog"><stop stop-color="#132834"/><stop offset=".48" stop-color="#142936e8"/><stop offset="1" stop-color="#14293600"/></linearGradient></defs></svg><header class="toolbar bar"></header><div class="stage"><section class="pc"></section><section class="phone"></section></div><dialog></dialog><div id="toast" role="status"></div>
+<script>
+const $=q=>document.querySelector(q),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const icons={link:'M9 15l6-6M10 6l2-2a6 6 0 0 1 8 8l-3 3M14 18l-2 2a6 6 0 0 1-8-8l3-3',pc:'M2 4h20v13H2zM12 17v4M8 21h8',phone:'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2M11 18h2',home:'M3 10l9-8 9 8v11h-6v-7H9v7H3z',files:'M2 6q0-2 2-2h6l2 3h8q2 0 2 2v10H2z',send:'M21 3L3 10l8 3 3 8zM11 13L21 3',chat:'M4 3h16q2 0 2 2v11H9l-6 5V5zM8 8h9M8 12h6',bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0',cam:'M2 6h13v12H2zM15 10l7-4v12l-7-4',code:'M7 6l-6 6 6 6M17 6l6 6-6 6M14 4l-4 16',settings:'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z',more:'M4 11h2v2H4zM11 11h2v2h-2zM18 11h2v2h-2z',arrow:'M8 5l7 7-7 7',battery:'M2 6h18v12H2zM23 10v4M6 10v4m4-4v4m4-4v4',wifi:'M2 8q10-9 20 0M5 12q7-6 14 0M9 16q3-3 6 0M12 20h.1',plus:'M5 12h14M12 5v14',shield:'M12 2l9 4v6q-1 7-9 10-8-3-9-10V6zM8 12l3 3 5-6',sync:'M20 9a8 8 0 1 0 0 7M20 4v6h-6',pause:'M8 5v14M16 5v14',play:'M6 4l14 8-14 8z',close:'M5 5l14 14M19 5L5 19',sun:'M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',doc:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h4',music:'M9 18a3 3 0 1 1-3-3h3V5l11-2v13a3 3 0 1 1-3-3h3M9 9l11-2',mouse:'M5 10a7 7 0 0 1 14 0v5a7 7 0 0 1-14 0zM12 4v5'}
+const I=k=>k?`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[k]}"/></svg>`:''
+const art=`<svg class="art" viewBox="0 0 800 260" preserveAspectRatio="xMaxYMid slice"><path fill="url(#sky)" d="M0 0h800v260H0z"/><circle cx="664" cy="104" r="38" fill="#ffdfa7"/><path fill="#957884" d="M0 180L440 60 535 122 566 94 634 148 705 112 760 79 800 96V260H0"/><path fill="#526477" d="M0 180L470 96 568 138 590 126 684 168 784 94 800 88V260H0"/><path fill="#2c5966" d="M0 138L460 118 576 160 706 180 800 148V260H0"/><path fill="#183e4b" d="M0 130L480 144 604 197 718 217 800 192V260H0"/><path fill="#102d39" d="M0 180L540 230 685 220 800 154V260H0"/>${Array.from({length:45},(_,i)=>{let x=605+i*5,h=14+i*(.4+Math.sin(i)*.32);return `<path fill="#102d39" transform="translate(${x} ${253-i*2.04}) scale(${h/40})" d="M0 -52L-8 -26H-4L-12 -10H-7L-14 5H14L7 -10H12L4 -26H8Z"/>`}).join('')}<path fill="url(#fog)" d="M0 0h800v260H0z"/></svg>`
+const B=(a,t='',i='',c='plain',hint=t)=>`<button data-a="${a}" class="${c}" title="${esc(hint)}" aria-label="${esc(hint)}">${I(i)}${t?'<span>'+t+'</span>':''}</button>`
+const row=(i,t,d='',end='')=>`<div class="row">${i?'<div class="badge">'+I(i)+'</div>':''}<div class="grow"><b>${t}</b><small>${d}</small></div>${end}</div>`
+const panel=(t,b)=>`<div class="panel">${t?'<h3>'+t+'</h3>':''}${b}</div>`
+const bar=(...a)=>'<div class="bar">'+a.join('')+'</div>',line=(...a)=>'<div class="row wrap">'+a.join('')+'</div>'
+const labels={home:'Tổng quan',pc:'Remote Desktop',files:'Tệp & thư viện',chat:'Clipboard',bell:'Thông báo',phone:'Chiếu Android',cam:'Camera & mic',code:'Dự án',settings:'Cài đặt',more:'Thêm',link:'Kết nối',shield:'Quyền truy cập',mouse:'Bàn di chuột',doc:'Nhật ký'}
+const opts=['Tự động','Tối thiểu · 360p / 15 fps','Tiết kiệm · 720p / 15 fps','Cân bằng · 720p / 30 fps','Chất lượng cao · 1080p / 30 fps','Siêu cao · 1080p / 60 fps']
+const pick=(k,arr,v)=>`<select class="full" aria-label="${k}" data-k="${k}">${arr.map((t,i)=>`<option value="${i}" ${i===v?'selected':''}>${t}</option>`).join('')}</select>`
+const names=['SH.PUR.API','sh.app.bff','hrm-web'],projects=['Running','Running','Stopped'],network=['Tailscale','Wi-Fi LAN','USB','Mất mạng','Chuyển tiếp','PC bị khóa','Sai chứng chỉ']
+let mode=innerWidth<901?'mobile':'both',page=['home','home'],who=0,net=0,paired=true,connected=true,quality=0,phase=0,monitor=0,zoom=1,track=false,xy=[48,55],note='Chào anh Trung!',audio=false,play=false,mirror=0,cam=0,pad=0,timer=0,tab=0
+let flags={files:true,chat:true,bell:true,view:true,control:true,background:true,media:true},logs=['Galaxy S24 đã kết nối qua Tailscale','Đã xác minh chứng chỉ'],files=[['WorkSpace.apk','18,4 MB',64,false,0],['Đặc tả API.pdf','2,6 MB',100,false,1]],clips=[['http://100.87.12.4:7019/swagger','PC']],alerts=[['Teams','Minh • Bản build mới ổn rồi anh nhé.'],['Lịch','Họp nhóm phát triển · 15:00']],draft={}
+const online=()=>paired&&connected&&![3,5,6].includes(net)
+const toggle=(key,t,d='')=>row('',t,d,`<button class="switch ${flags[key]?'on':''}" role="switch" aria-checked="${!!flags[key]}" aria-label="${t}" data-a="tog:${key}"></button>`)
+const status=()=>online()?`<b class="green"><i class="dot"></i>Đã kết nối</b>`:`<b class="red">${!paired?'Chưa ghép':!connected?'Đã ngắt':network[net]}</b>`
+const route=()=>network[net]+(online()?' · '+(net===4?'Relay · 146 ms':net===0?'Direct · 24 ms':'5 ms'):'')
+const go=(k,t=labels[k])=>B('go:'+k,t,k,'')
+function hero(m){return `<div class="hero">${art}${status()}<h1>${m?'SH-PC':'Galaxy S24'}</h1><p>${route()}</p><div style="height:20px"></div>${m?B('go:pc','Remote Desktop','pc','primary'):line(B('send','Gửi tệp','send','primary'),B('go:phone','Chiếu Android','phone',''))}</div>`}
+function summary(m){return bar(line('<h1>'+ (m?'PhoneLink':'Tổng quan')+'</h1>'),B('go:link',m?'':'Thiết bị','link','', 'Quản lý kết nối'))+hero(m)+
+`<div class="grid quick">${(m?['files','mouse','code','chat']:['chat','files','cam','code']).map((k,i)=>go(k,(m?['Gửi tệp','Touchpad','Dự án','Clipboard']:['Clipboard','Thư viện','Camera','Dự án'])[i])).join('')}</div>`+
+(m?panel('Máy tính',row('pc','SH-PC','CPU 18% · RAM 9,4 / 32 GB',B('go:code','','arrow','plain','Dự án'))+row('shield','Quyền truy cập',flags.away?'Cho phép khi vắng mặt':'Cần duyệt tại PC',B('go:shield','','arrow','plain','Quyền'))):'')+
+`<div class="grid">${panel('',bar('<h3>Truyền tệp</h3>',B('go:files','Tất cả','arrow'))+transfer(2))}${panel('',bar('<h3>Thông báo</h3>',B('go:bell','Tất cả','arrow'))+notifications(2))}</div>`+music()}
+function transfer(n=99){return !flags.files?'<p>Quyền tệp đang tắt</p>':files.slice(0,n).map(([name,size,p,stop,from],i)=>row('doc',esc(name),`${from?'Android → PC':'PC → Android'} · ${size}${p<100?`<progress data-f="${i}" max="100" value="${p}"></progress><span data-n="${i}">${stop||!online()?'Tạm dừng':p+'%'}</span>`:' · Đã nhận'}`,p===100?'<span class="green">✓</span>':line(B('hold:'+i,'',stop?'play':'pause','plain',stop?'Tiếp tục':'Dừng'),B('cancel:'+i,'','close','plain','Hủy')))).join('')||'<p>Chưa có tệp</p>'}
+function notifications(n=99){return !flags.bell?'<p>Thông báo đang tắt</p>':alerts.slice(0,n).map(([name,msg],i)=>row('bell',name,flags.private?'Nội dung ẩn':esc(msg),B('reply:'+i,'','chat','plain','Trả lời'))).join('')||'<p>Không có thông báo</p>'}
+const music=()=>panel('',row('music',audio?'Quiet Hours':'Sunset Drive','Galaxy S24 · '+(play?'Đang phát':'Tạm dừng'),line(B('play','',play?'pause':'play','',play?'Dừng':'Phát'),B('next','','arrow','plain','Bài tiếp'))))
+const request=()=>panel('Galaxy S24 yêu cầu '+(phase===1?'xem màn hình':'điều khiển PC'),line(B('allow','Cho phép 5 phút','shield','primary'),B('deny','Từ chối','','red')))
+function desktop(){return `<div class="desktop">${art}<div style="transform:scale(${zoom});height:100%"><div class="code"><span style="color:#ffbc89">● ● ●  ${monitor?'Ghi chú':'WorkSpace • Projects'}</span>
+${monitor?esc(note):names.map((p,i)=>'<br>'+p+'  '+projects[i]).join('')}</div><div class="cursor" style="left:${xy[0]}%;top:${xy[1]}%">➤</div></div></div>`}
+function remote(m){
+let ask=phase===1||phase===3,live=phase>=2,control=phase===4
+return panel('',row('pc','SH-PC',route(),'<span class="tag">'+['Sẵn sàng','Chờ duyệt','Chỉ xem','Chờ duyệt','Điều khiển'][phase]+'</span>')+
+(live?desktop()+'<small>Phiên còn <b data-count>'+Math.ceil((timer-Date.now())/1000)+' s</b> · '+(flags.sound?'Âm thanh bật':'Đã tắt âm thanh')+'</small>':'')+(!online()?B('go:link','Kiểm tra kết nối','link','primary'):ask?(m?row('shield','Đang đợi PC', 'Chuyển sang PC để duyệt',line(B('mode:computer','PC','pc',''),B('deny','Hủy'))):request()):m?(control?line(B('track',track?'Touchpad':'Chạm trực tiếp','mouse',''),B('keys','Bàn phím','',''),B('click','Click','','')):B('ask',live?'Xin điều khiển':'Xem màn hình','pc','primary')):row('shield',live?'Đang chia sẻ':'Chờ điện thoại',live?(control?'Galaxy S24 đang điều khiển máy này':'Galaxy S24 chỉ được xem'):'Mở Remote Desktop trên Android để yêu cầu phiên.'))+
+(live?line(B('monitor','Màn hình '+(monitor+1),'pc',''),B('zoom',zoom+'×','',''),m?B('wide',mode==='wide'?'Thu gọn':'Toàn màn hình','',''):'',B('stop','Ngắt phiên','close','red')):''))+
+panel('Chất lượng truyền',pick('quality',opts,quality)+row('wifi',quality?opts[quality]:net===4?opts[1]:opts[3],online()?'H.264 · '+['2,4','0,4','1,2','2,4','4,5','8,2'][quality|| (net===4?1:3)]+' Mbps · mô phỏng':'Chưa phát video'))+
+panel('Quyền phiên',toggle('view','Xem màn hình')+toggle('control','Chuột và bàn phím')+toggle('sound','Âm thanh PC')+row('shield','Khi vắng mặt',flags.away?'Đã cấp riêng cho Galaxy S24':'Tắt',B('go:shield','Quản lý')))
+}
+function view(k,m){
+switch(k){
+case 'home':return summary(m)
+case 'pc':return remote(m)
+case 'more':return panel('',Object.keys(labels).filter(x=>!['home','more','pc','files','code'].includes(x)).map(x=>row(x,labels[x],'',B('go:'+x,'','arrow','plain',labels[x]))).join(''))
+case 'link':return hero(m)+panel('Đường truyền',pick('net',network,net)+row('wifi',route(),net===6?'Từ chối thiết bị. Ghép lại tại PC.':net===5?'Mở khóa trực tiếp trên PC':net===3?'Kiểm tra VPN trên cả hai thiết bị':'100.87.12.4 · 43820',B('test','Kiểm tra','',''))+line(B('connect',connected?'Ngắt kết nối':'Kết nối lại','sync',''),B('qr','Quick Share','send','')))+panel('Thiết bị',row('phone','Galaxy S24',paired?'Đã ghép · Android 15':'Chưa ghép',B(paired?'forget':'pair',paired?'Quên':'Ghép', '',paired?'red':'primary'))+line(B('pair','Ghép bằng QR','plus',''),B('go:shield','Quyền','shield',''))+toggle('reconnect','Tự nối lại VPN')+toggle('lan','Tự kết nối LAN'))
+case 'files':return line(...['Hàng đợi','Thư viện','Sao lưu'].map((v,i)=>B('tab:'+i,v,'',tab===i?'active':'')))+(tab===0?panel('',bar('<h3>Truyền tệp</h3>',B('send','Gửi tệp','plus','primary'))+transfer()):tab===1?panel('Android / Pictures', ['Camera / IMG_0854.jpg','Screenshots / Home.png','Downloads / Report.zip'].map((v,i)=>row('doc',v,['3,2 MB','1 MB','12 MB'][i],B('get:'+i,'Nhận','',''))).join('')+toggle('library','Cho PC duyệt thư viện')):panel('Sao lưu ảnh',toggle('backup','Tự sao lưu','DCIM → PC · Wi-Fi không tính phí')+toggle('charge','Chỉ khi sạc')+row('files',net===1?'Có thể sao lưu':'Chờ Wi-Fi LAN','12 ảnh mới',B('backup','Sao lưu','',''))))
+case 'chat':return panel('Văn bản và liên kết',`<textarea rows="3" data-d="${m}" placeholder="Nhập nội dung mẫu…">${esc(draft[m]||'')}</textarea>`+line(B('clip','Gửi','send','primary'),B('sample','Dán mẫu','',''),B('clear','Xóa lịch sử')))+panel('Gần đây',clips.map(([v,f],i)=>row('chat',esc(v),f,B('copy:'+i,'Sao chép'))).join('')||'<p>Trống</p>')
+case 'bell':return panel('',bar('<h3>Thông báo Android</h3>',B('dismiss','Xóa hết'))+notifications())+music()+panel('',toggle('private','Ẩn nội dung')+toggle('bell','Đồng bộ thông báo'))
+case 'code':return panel('SH-PC · 2 dịch vụ và 1 giao diện',row('pc','CPU 18% · RAM 29%','Kết nối '+route(),B('lock','Khóa PC','','red'))+names.map((n,i)=>row('code',n,'main · '+projects[i],line(B('log:'+i,'Log','',''),B('run:'+i,projects[i]==='Stopped'?'Start':'Restart','',''),projects[i]==='Running'?B('halt:'+i,'Stop','','red'):''))).join(''))+panel('Công cụ phát triển',toggle('build','Theo dõi build')+['Swagger','API Client','Database · JSON','Git · main','Build log','APK / ZIP'].map((t,i)=>row('doc',t,'',B('dev:'+i,'Xem & gửi','send',''))).join(''))
+case 'shield':return panel('Galaxy S24 · Quyền được cấp',Object.entries({files:'Truyền tệp',chat:'Clipboard',bell:'Thông báo',media:'Camera và mic',view:'Xem desktop',control:'Điều khiển PC',ops:'Thao tác project',away:'Truy cập khi vắng mặt'}).map(([k,v])=>toggle(k,v,k==='away'?'Chỉ PC đã mở khóa · cần sinh trắc học':'')).join('')+B('revoke','Thu hồi tất cả','shield','red'))+go('doc')
+case 'settings':return panel('PhoneLink',row('link','Kết nối',route(),go('link'))+row('shield','Riêng tư','',go('shield'))+toggle('background','Chạy nền')+toggle('save','Tiết kiệm pin')+toggle('standby','Màn hình chờ')+line(B('sleep','Xem màn hình chờ','',''),B('update','Kiểm tra APK','','')))+panel('Truy cập nhanh',line(...['mouse','doc','more'].map(k=>go(k))))
+case 'doc':return panel('Hoạt động phiên',logs.map(t=>row('shield',esc(t))).join(''))
+case 'phone':case 'cam':case 'mouse':{
+let a=k==='phone'?mirror:k==='cam'?cam:pad,device=k==='mouse'?'PC':'Android'
+return panel('',row(k,labels[k],a===1?'Chờ '+device+' duyệt':a===2?'Đang hoạt động':'Chưa bắt đầu',B('media:'+k,a?'Dừng':'Bắt đầu','',a?'red':'primary'))+(a===1?line(B('grant:'+k,'Duyệt tại '+device,'shield',''),B('media:'+k,'Từ chối')):a===2?(k==='mouse'?desktop()+line(B('click','Click','',''),B('scroll','Cuộn','','')):`<div class="hero" style="min-height:225px;aspect-ratio:${k==='phone'&&!flags.rotate?'9/16':'16/9'};max-height:410px;margin:auto">${art}<small>● LIVE · ${k==='phone'?'Galaxy S24':flags.front?'Camera trước':'Camera sau'}</small><h1>14:26</h1>${k==='phone'?B('remoteTap','Chạm thử','mouse',''):''}</div>`):''))+(k==='mouse'?'<p>Phiên bàn di chuột cần PC duyệt trong 5 phút.</p>':k==='cam'?panel('Studio',toggle('front','Đổi camera')+toggle('mic','Micrô')+line(B('snap','Chụp ảnh','cam',''),B('record',flags.record?'Dừng ghi':'Ghi video','',''))):panel('Trình chiếu',toggle('touch','Điều khiển Android')+toggle('rotate','Xoay ngang')+toggle('sound','Âm thanh')+B('snap','Lưu ảnh','cam','')))}
+}}
+function render(){
+let old=[...document.querySelectorAll('main')].map(e=>[e.dataset.page,e.scrollTop])
+$('.toolbar').innerHTML=line('<div class="logo">'+I('link')+'</div><b class="brand">PhoneLink</b><span class="tag hide">Mô phỏng</span>')+`<div class="row seg">${[['both','Hai thiết bị'],['computer','PC'],['mobile','Android']].map(([k,t])=>B('mode:'+k,t,'',mode===k?'active':'plain')).join('')}</div>`+line(B('scenarios','Kịch bản','settings',''),B('theme','','sun','plain','Đổi giao diện'),B('reset','','sync','plain','Đặt lại'))
+$('.stage').className='stage '+mode
+for(let m of [0,1]){
+let k=page[m],root=$(m?'.phone':'.pc')
+let nav='<nav>'+(m?['home','pc','files','code','more']:['home','pc','files','chat','bell','phone','cam','mouse','code','settings']).map(x=>B('go:'+x,m?({home:'Trang chủ',pc:'Remote',files:'Tệp',code:'Dự án',more:'Thêm'})[x]:labels[x],x,k===x?'active':'plain')).join('')+'</nav>'
+let header=m?bar('<b>14:26 · Demo</b>','<span>5G　'+I('wifi')+'　82% '+I('battery')+'</span>'):bar(line(I('link'),'<b>PhoneLink</b>','<span class="tag hide">WorkSpace</span>'),line('<span class="hide">'+I('battery')+' 82%</span>',B('qr','Quick Share','send',''),B('go:link','','settings','plain','Thiết bị')))
+let alert=phase>=2&&k!=='pc'&&online()&&phase!==3?panel('',bar('<b class="green">● '+(phase===4?'Đang điều khiển':'Đang chia sẻ màn hình')+'</b>',B('stop','Ngắt','close','red'))):(!m&&(phase===1||phase===3)&&k!=='pc')?request():!online()&&k!=='link'?panel('',bar(status(),go('link'))):''
+root.innerHTML='<div class="title bar">'+header+'</div><div class="body">'+(m?'':nav)+'<main data-page="'+k+'"><div class="stack">'+alert+(k==='home'?'':bar('<h2>'+labels[k]+'</h2>',B('go:home','','home','plain','Trang chủ')))+view(k,m)+'</div></main></div>'+(m?nav:'')
+if(old[m]?.[0]===k&&!(m===0&&(phase===1||phase===3)))root.querySelector('main').scrollTop=old[m][1]
+}}
+let toastId
+function msg(t){$('#toast').textContent=t;clearTimeout(toastId);toastId=setTimeout(()=>$('#toast').textContent='',2900);logs.unshift(t)}
+const dlg=$('dialog')
+function modal(t,s){dlg.innerHTML='<div class="stack">'+bar('<h2>'+t+'</h2>',B('close','','close','plain','Đóng'))+s+'</div>';dlg.showModal()}
+function confirmAction(t,d,a){modal(t,'<p>'+esc(d)+'</p>'+line(B(a,'Xác nhận','','primary'),B('close','Hủy')))}
+function stop(){phase=pad=mirror=cam=timer=0;flags.record=false;zoom=1;track=false;if(mode==='wide')mode='mobile'}
+function changeNet(n){if(n===3&&flags.reconnect&&net===0)setTimeout(()=>{if(net===3&&flags.reconnect&&paired&&connected)changeNet(0)},5000);net=n;stop();msg(online()?route():'Phiên đã dừng · '+network[net]);render()}
+function send(name,size,from=who){if(!flags.files||!online())return msg('Kiểm tra kết nối và quyền tệp');files.unshift([name,size,0,false,from]);tab=0;page[who]='files';msg('Đã thêm vào hàng đợi')}
+document.onchange=e=>{let k=e.target.dataset.k,v=+e.target.value;if(k==='quality'){quality=v;render()}if(k==='net')changeNet(v)}
+document.oninput=e=>{if(e.target.dataset.d)draft[e.target.dataset.d]=e.target.value}
+function tap(e){let r=e.target.closest('.desktop');if(!r||!online()||!(phase===4||pad===2)||(!e.buttons&&e.type==='pointermove'))return;let b=r.getBoundingClientRect();if(track||pad===2){if(e.type==='pointerdown'){r.setPointerCapture(e.pointerId);return}xy=xy.map((v,j)=>Math.min(96,Math.max(0,v+(j?e.movementY:e.movementX)*.34)))}else xy=[(e.clientX-b.left)/b.width*100,(e.clientY-b.top)/b.height*100];document.querySelectorAll('.cursor').forEach(c=>{c.style.left=xy[0]+'%';c.style.top=xy[1]+'%'})}
+document.onpointermove=tap;document.onpointerdown=tap
+document.onclick=e=>{
+const b=e.target.closest('[data-a]');if(!b)return
+if(!b.closest('dialog'))who=+!!b.closest('.phone')
+const [a,x,y]=b.dataset.a.split(':'),i=+x
+let text=dlg.querySelector('textarea')?.value?.trim()
+if(dlg.open)dlg.close()
+if(!online()&&'ask allow clip send reply run halt execute lock grant media auth get dev dispatch'.split(' ').includes(a))return msg('Cần kết nối thiết bị trước')
+switch(a){
+case 'close':return
+case 'reset':location.reload();return
+case 'theme':document.body.classList.toggle('light');return
+case 'mode':mode=x;break
+case 'wide':mode=mode==='wide'?'mobile':'wide';break
+case 'go':if(mode==='wide'&&x!=='pc')mode='mobile';page[who]=x;if(x==='files')tab=0;if(x==='pc')page[1-who]='pc';break
+case 'scenarios':return modal('Thử PhoneLink','<p>Dữ liệu giả lập trên trình duyệt. Không truy cập thiết bị, camera, mạng hay tệp thật. Tải lại để đặt lại.</p>'+line(B('demo','Thử Remote Desktop','pc','primary'),B('pair','Ghép mới','link',''),B('demoFile','Thử chuyển tệp','files',''),B('awayDemo','Khi vắng mặt','shield',''))+line(...network.map((v,j)=>B('network:'+j,v,'',net===j?'active':'')))+'<p>Đang có · ghép nối, truyền tệp, clipboard, chiếu Android, camera, thông báo, touchpad.</p><p>Dự kiến · Remote Desktop, quyền khi vắng mặt, quản lý dự án từ Android và tự nối VPN.</p>')
+case 'demo':paired=connected=true;net=0;stop();flags.view=flags.control=true;flags.away=false;page=['pc','pc'];mode=innerWidth>900?'both':'mobile';msg('Trên Android, chọn Xem màn hình');break
+case 'awayDemo':paired=connected=flags.view=flags.control=true;stop();net=0;flags.away=false;page=['shield','pc'];mode=innerWidth>900?'both':'computer';msg('Bật Truy cập khi vắng mặt trên PC');break
+case 'demoFile':paired=connected=flags.files=true;net=0;stop();page=['files','files'];send('demo.zip','48 MB');break
+case 'network':return changeNet(i)
+case 'test':msg(online()?'Gói thử thành công · '+route():'Không thể liên lạc');break
+case 'connect':connected=!connected;stop();break
+case 'forget':return confirmAction('Quên thiết bị?','Xóa quyền của Galaxy S24 trong mô phỏng.','unpair')
+case 'unpair':paired=false;stop();flags.away=false;page=['link','link'];break
+case 'qr':case 'pair':return modal(a==='qr'?'Quick Share · QR tạm':'Ghép Android qua LAN','<div style="display:grid;grid-template-columns:repeat(15,8px);margin:auto;border:10px solid white;background:white">'+Array.from({length:225},(_,j)=>'<i style="height:8px;background:'+(Math.sin(j*j)>0?'black':'white')+'"></i>').join('')+'</div><p>QR minh họa · Không quét thật</p><h2>SH-PC　·　426 810</h2>'+B(a==='qr'?'quick':'paired','Mô phỏng quét và xác nhận','','primary'))
+case 'quick':return modal('Quick Share · Trình duyệt','<p>Phiên tạm · Không lưu ghép nối</p>'+B('quickdone','Gửi ảnh mẫu','send','primary'))
+case 'quickdone':files.unshift(['QuickShare.jpg','1 MB',100,false,1]);msg('Đã nhận ảnh · Phiên tạm đã đóng');break
+case 'paired':stop();net=1;paired=connected=true;flags.away=false;page=['home','home'];msg('Đã ghép Galaxy S24');break
+case 'tog':
+if(x==='away'&&!flags.away){if(who)return msg('Cần cấp trên PC');return confirmAction('Cho phép khi vắng mặt?','Chỉ Galaxy S24 đã ghép, PC đang mở khóa và có xác minh sinh trắc học.','away')}
+flags[x]=!flags[x];if(!flags[x]&&['view','control','away','media'].includes(x))stop();break
+case 'away':flags.away=paired;break
+case 'revoke':Object.keys(flags).forEach(k=>flags[k]=false);stop();msg('Đã thu hồi quyền');break
+case 'ask':if(!flags.view||phase===2&&!flags.control)return msg('Bật quyền tương ứng trên PC')
+if(flags.away)return modal('Xác minh thiết bị',line(B('auth','Vân tay hợp lệ','shield','primary'),B('close','Hủy')))
+phase=phase===2?3:1;msg('Yêu cầu đã gửi · Chuyển sang PC để duyệt');break
+case 'allow':case 'auth':if(!online())return msg('Phiên đã kết thúc');phase=phase>=2?4:2;timer=Date.now()+300000;msg(phase===4?'Đã cấp điều khiển':'Đã cho phép xem');break
+case 'deny':phase=phase===3?2:0;msg('Yêu cầu đã hủy');break
+case 'stop':stop();msg('Đã dừng phiên');break
+case 'monitor':monitor=1-monitor;zoom=1;break
+case 'zoom':zoom=zoom===2?1:zoom+.5;break
+case 'track':track=!track;msg(track?'Kéo để di chuyển con trỏ':'Chạm để đặt con trỏ');break
+case 'keys':return modal('Bàn phím PC','<textarea placeholder="Nhập vào ghi chú mẫu"></textarea>'+line(...['Ctrl','Alt','Shift','Tab','Esc','Win'].map(k=>B('key:'+k,k,'','')))+B('type','Gõ trên màn hình 2','','primary'))
+case 'key':if(x==='Tab')monitor=1-monitor;msg('Phím mô phỏng · '+x);break
+case 'type':if(phase===4){note=text||note;monitor=1}break
+case 'click':if(phase===4||pad===2){monitor=1-monitor;zoom=1}case 'scroll':msg(a==='click'?'Click tại '+xy.map(Math.round).join(', '):'Đã cuộn một trang');break
+case 'tab':tab=i;break
+case 'send':return modal('Gửi tới '+(who?'SH-PC':'Galaxy S24'),'<p>Chọn tệp mẫu · Không đọc dữ liệu máy</p>'+['Ảnh.jpg','WorkSpace.apk','Source.zip','Thư mục tài liệu.zip'].map((t,j)=>B('file:'+j,t,'doc','')).join(''))
+case 'file':send(['Ảnh.jpg','WorkSpace.apk','Source.zip','Thư mục tài liệu.zip'][i],['2 MB','18 MB','85 MB','22 MB'][i]);break
+case 'get':if(!flags.library&&!who)return msg('Bật quyền duyệt thư viện');send(['IMG_0854.jpg','Home.png','Report.zip'][i],'3 MB',1);break
+case 'backup':if(net!==1||!flags.backup)return msg('Cần bật sao lưu và dùng Wi-Fi LAN');send('DCIM.zip','42 MB',1);break
+case 'hold':files[i][3]=!files[i][3];break
+case 'cancel':files.splice(i,1);break
+case 'sample':draft[who]='https://example.org/docs';break
+case 'clear':clips=[];break
+case 'copy':draft[who]=clips[i][0];msg('Đã chép vào ô nhập mô phỏng');break
+case 'clip':if(!flags.chat||!draft[who]?.trim())return msg('Cần quyền Clipboard và nội dung');clips.unshift([draft[who],who?'Android':'PC']);draft[who]='';msg('Đã gửi');break
+case 'dismiss':alerts=[];break
+case 'reply':return modal('Trả lời nhanh','<textarea placeholder="Nhập phản hồi…"></textarea>'+B('respond:'+i,'Gửi','send','primary'))
+case 'respond':if(text)alerts[i][1]='Bạn · '+text;break
+case 'play':play=!play;break
+case 'next':audio=!audio;play=true;break
+case 'lock':return changeNet(5)
+case 'log':return modal(names[i],'<p>main · 1 commit mới · 2 file đã sửa</p><pre>14:22 Build succeeded\n14:23 '+projects[i]+'</pre>'+B('dev:4','Gửi log','send',''))
+case 'run':case 'halt':if(!flags.ops)return msg('Mở Quyền truy cập → Thao tác project');return confirmAction(names[i],a==='halt'?'Dừng project mẫu?':'Chạy lại project mẫu?','execute:'+i+':'+a)
+case 'execute':projects[i]=y==='halt'?'Stopped':'Starting';if(y==='run')setTimeout(()=>{if(projects[i]==='Starting'){projects[i]='Running';if(flags.build)alerts.unshift(['Build',names[i]+' · Thành công']);render()}},1800);break
+case 'dev':return modal('Xem trước','<textarea>'+['http://100.87.12.4:7019/swagger','GET /health → 200','[{"id":1,"token":"***"}]','main · 2 changes','Build succeeded','WorkSpace.apk'][i]+'</textarea><p>Đã che dữ liệu mẫu. Kiểm tra trước khi gửi.</p>'+B('dispatch:'+i,'Gửi','send','primary'))
+case 'dispatch':if(i===5)send('WorkSpace.apk','18 MB');else if(flags.chat&&text){clips.unshift([text,'WorkSpace']);msg('Đã gửi vào Clipboard')}else msg('Kiểm tra quyền Clipboard');break
+case 'media':case 'grant':if(!flags.media&&x!=='mouse'||x==='mouse'&&!flags.control)return msg('Cần cấp quyền trong Cài đặt')
+let f=v=>a==='grant'?2:v?0:1
+if(x==='mouse')pad=f(pad);else if(x==='cam')cam=f(cam);else mirror=f(mirror)
+page=[x,x];break
+case 'snap':if(cam!==2&&mirror!==2)return msg('Bắt đầu phiên trước');send('Capture.png','1 MB',1);break
+case 'remoteTap':if(flags.touch)alerts.unshift(['PhoneLink','Thao tác từ PC']);msg(flags.touch?'Đã chạm trên Android':'Chưa cấp quyền chạm');break
+case 'record':if(cam!==2)return msg('Bật camera trước');flags.record=!flags.record;if(!flags.record)send('Camera.mp4','14 MB',1);break
+case 'sleep':return modal('Màn hình chờ','<div class="hero">'+art+'<h1>14:26</h1>82% · Galaxy S24</div>'+B('close','Đánh thức'))
+case 'update':return modal('PhoneLink APK','<p>Phiên bản mẫu mới khả dụng</p>'+B('file:1','Mô phỏng tải APK','','primary'))
+}
+render()}
+setInterval(()=>{if(timer)document.querySelectorAll('[data-count]').forEach(el=>el.textContent=Math.max(0,Math.ceil((timer-Date.now())/1000))+' s');if(timer&&Date.now()>timer){stop();msg('Hết thời gian chia sẻ');render()}
+if(!online()||!flags.files)return
+files.forEach((f,i)=>{if(f[3]||f[2]>=100)return;f[2]=Math.min(100,f[2]+2);if(f[2]===100){if(!dlg.open)render();return}
+document.querySelectorAll('[data-f="'+i+'"]').forEach(p=>p.value=f[2]);document.querySelectorAll('[data-n="'+i+'"]').forEach(p=>p.textContent=f[2]+'%')})},800)
+render()
+</script></html>

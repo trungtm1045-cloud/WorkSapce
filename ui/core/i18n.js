@@ -2,9 +2,10 @@
 (() => {
   "use strict";
   const key="workspace.language";
-  const en=globalThis.workSpaceEnglish, vi=globalThis.workSpaceVietnamese;
-  const dictionaries={vi,en,zh:globalThis.workSpaceChinese,ja:globalThis.workSpaceJapanese};
-  const supported=id=>Object.hasOwn(dictionaries,id)&&!!dictionaries[id];
+  const names={en:"English",vi:"Vietnamese",zh:"Chinese",ja:"Japanese"};
+  const dictionaries=Object.fromEntries(Object.entries(names).map(([id,name])=>[id,globalThis["workSpace"+name]]));
+  const supported=id=>Object.hasOwn(names,id);
+  const en=dictionaries.en||{},vi=dictionaries.vi||{};
   function initialLanguage(){
     if(typeof document==="undefined")return "vi";
     try {
@@ -29,7 +30,7 @@
   }
   globalThis.wsT=wsT;
   // Restrict fragment matching to native diagnostics, never editor or database values.
-  const fragments=Object.keys(en).filter(k=>k.length>=8 && /[À-ỹ]/.test(k))
+  let fragments=Object.keys(dictionaries[lang]||{}).filter(k=>k.length>=8 && /[À-ỹ]/.test(k))
     .sort((a,b)=>b.length-a.length);
   let pattern;
   globalThis.wsError=value=>{
@@ -37,6 +38,7 @@
     if(lang==="vi"||!/[À-ỹ]/.test(message))return message;
     const direct=wsT(message);
     if(direct!==message)return direct;
+    if(!fragments.length)return message;
     pattern??=new RegExp(fragments.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"g");
     return message.replace(pattern,key=>dictionaries[lang][key]??en[key]);
   };
@@ -46,7 +48,7 @@
   const bindings=[];
   function bind(node,attr,source) {
     const id=source.trim().replace(/\s+/g," ");
-    if(!Object.values(dictionaries).some(d=>d&&Object.hasOwn(d,id)))return;
+    if(!id)return;
     let previous=source;
     bindings.push(()=>{
       const current=attr?node.getAttribute(attr):node.data;
@@ -72,7 +74,7 @@
   // These controls are generated once after startup. Only touch their UI labels.
   function refreshControls(previousLang){
     const labels=new Map();
-    for(const source of [...Object.keys(en),...Object.keys(vi)]){
+    for(const source of [...Object.keys(dictionaries[previousLang]),...Object.keys(dictionaries[lang])]){
       const old=dictionaries[previousLang][source]??source;
       if(!labels.has(old)||source==="Settings")labels.set(old,wsT(source));
     }
@@ -91,9 +93,19 @@
       }
     }
   }
+  let desired;
   function apply(next) {
+    desired=next;
+    if(supported(next)&&!dictionaries[next]){
+      const tag=document.createElement("script");tag.src="locales/"+next+".js";
+      tag.onload=()=>{dictionaries[next]=globalThis["workSpace"+names[next]];if(desired===next)apply(next)};
+      tag.onerror=()=>{if(select)select.value=lang;localStorage.setItem(key,lang)};
+      document.head.append(tag);return
+    }
+    pattern=null;
     const previousLang=lang;
     lang=supported(next)?next:initialLanguage();
+    fragments=Object.keys(dictionaries[lang]).filter(k=>k.length>=8&&/[À-ỹ]/.test(k)).sort((a,b)=>b.length-a.length);
     document.documentElement.lang=lang;
     if(select)select.value=lang;
     for(const refresh of bindings)refresh();

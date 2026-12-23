@@ -61,3 +61,5 @@ dialog.pt-launch{padding:14px}
 .pt-launch .selected{color:var(--accent);background:var(--sel)}
 @media(max-width:1180px){.pt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:840px){.pt-grid{grid-template-columns:1fr}}
+
+.pt-options,.pt-launch,.pt-modal,.pt-keys,.pt-field textarea{scrollbar-gutter:stable}

@@ -23,6 +23,8 @@ struct Trust {
     ios: bool,
     #[serde(default)]
     adapter: String,
+    #[serde(default)]
+    vpn_endpoint: Option<(String, u16)>,
     ip: String,
     port: u16,
     enabled: bool,
@@ -95,7 +97,7 @@ impl Trust {
         Ok(())
     }
     fn public(&self) -> Value {
-        json!({"screen":!self.block_screen,"control":!self.ios&&!self.block_screen&&!self.block_control,"apk":self.apk&&self.files&&!self.ios,"audit":self.audit,"id":self.id(),"platform":if self.ios{"ios"}else{"android"},"notifications":self.notifications,"name":self.name,"text":self.text,"files":self.files,"ip":self.ip,"autoLan":self.auto_lan(),"enabled":self.enabled})
+        json!({"screen":!self.block_screen,"control":!self.ios&&!self.block_screen&&!self.block_control,"apk":self.apk&&self.files&&!self.ios,"audit":self.audit,"id":self.id(),"platform":if self.ios{"ios"}else{"android"},"notifications":self.notifications,"name":self.name,"text":self.text,"files":self.files,"ip":self.ip,"vpnEndpoint":self.vpn_endpoint.as_ref().map(|(host,port)|format!("{host}:{port}")),"autoLan":self.auto_lan(),"enabled":self.enabled})
     }
 }
 fn digest(key: &str) -> String {
@@ -235,4 +237,38 @@ fn privacy_does_not_cross_profiles() {
     assert!(apk_allowed(&data));
     data.trust.as_mut().unwrap().ios = true;
     assert!(!apk_allowed(&data));
+}
+
+#[test]
+fn vpn_endpoint_survives_lan_and_profile_switch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.dat");
+    let mut lan = Trust {
+        digest: digest("test-a"),
+        ip: "192.168.1.4".into(),
+        port: 43100,
+        adapter: "Wi-Fi".into(),
+        auto_lan: Some(true),
+        ..Default::default()
+    };
+    let other = Trust { digest: digest("test-b"), ..Default::default() };
+    let id = lan.id();
+    let other_id = other.id();
+    lan.others.push(other);
+    lan.save(&path).unwrap();
+    let mut vpn = lan.clone();
+    vpn.ip = "100.64.2.3".into();
+    vpn.port = 51998;
+    vpn.adapter.clear();
+    vpn.vpn_endpoint = Some((vpn.ip.clone(), vpn.port));
+    vpn.save(&path).unwrap();
+    let mut restored = Trust::load(&path).unwrap().unwrap();
+    assert_eq!(restored.ip, lan.ip);
+    assert_eq!(restored.port, lan.port);
+    assert_eq!(restored.adapter, lan.adapter);
+    assert!(restored.auto_lan());
+    restored.select(&other_id).unwrap();
+    assert!(restored.vpn_endpoint.is_none());
+    restored.select(&id).unwrap();
+    assert_eq!(restored.public()["vpnEndpoint"], "100.64.2.3:51998");
 }

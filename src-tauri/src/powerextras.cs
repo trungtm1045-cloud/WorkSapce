@@ -5,16 +5,10 @@ using System.Text.RegularExpressions;
 
 public partial class PowerTools {
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
-    [DllImport(User)] static extern uint GetClipboardSequenceNumber();
-    [DllImport(User,CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,StringBuilder name,int length);
     readonly Timer polling=new Timer{Interval=400};
-    readonly List<Clip> history=new List<Clip>();
     readonly List<Form> floating=new List<Form>();
     DateTime awakeUntil;
     bool awake;
-    uint sequence;
-    FileSystemWatcher watcher;
-    readonly Timer debounce=new Timer{Interval=1200};
     class Prefix {
         public Dictionary<int,Prefix> children=new Dictionary<int,Prefix>();
         public string replacement;
@@ -55,9 +49,9 @@ public partial class PowerTools {
             BeginInvoke(new Action(delegate{
                 if(window!=GetForegroundWindow())return;
                 Guard(delegate{
-                    Clipboard.SetText(match.replacement);
+                    if(Mods()!=0||match.replacement.Length>65536)return;
                     for(int n=0;n<match.length;n++){Send(8,false);Send(8,true);}
-                    Send(17,false);Send(86,false);Send(86,true);Send(17,true);
+                    TypeText(window,match.replacement,false);
                 });
             }));
             return true;
@@ -66,69 +60,30 @@ public partial class PowerTools {
         if(current!=null)current.children.TryGetValue(key,out current);
         return false;
     }
-    class Clip {
-        public string text;
-        public Image image;
-        public bool pinned;
-        public override string ToString(){
-            return (pinned?"★ ":"")+(text==null?"Image "+image.Width+" × "+image.Height:text.Replace("\r"," ").Replace("\n"," "));
-        }
-    }
-    bool EnabledAt(int i){return config.tools.Length>i&&config.tools[i].on&&config.tools[i].action==0;}
-    static bool ExplorerActive(){
-        var s=new StringBuilder(128);GetClassName(GetForegroundWindow(),s,128);
-        var gui=new GuiInfo{size=Marshal.SizeOf(typeof(GuiInfo))};
-        if(GetGUIThreadInfo(0,ref gui)&&gui.caret!=IntPtr.Zero)return false;
-        return s.ToString()=="CabinetWClass"||s.ToString()=="ExploreWClass";
-    }
-    [StructLayout(LayoutKind.Sequential)]
-    struct GuiInfo {
-        public int size,flags;
-        public IntPtr active,focus,capture,menu,move,caret;
-        public RECT caretRect;
-    }
-    [DllImport(User)] static extern bool GetGUIThreadInfo(uint thread,ref GuiInfo info);
+    static bool Retired(int i){return i==8||i==15||i==16||i==20||i==22||i==25;}
+    bool EnabledAt(int i){return !Retired(i)&&config.tools.Length>i&&config.tools[i].on&&config.tools[i].action==0;}
     void ConfigureExtras(){
+        LocalOcr.Folder=config.ocrDir;
         BuildPrefixes();
         polling.Tick-=Poll;polling.Tick+=Poll;
-        if(!EnabledAt(8)){
-            foreach(var item in history)if(item.image!=null)item.image.Dispose();
-            history.Clear();sequence=GetClipboardSequenceNumber();
-        }
         if(!EnabledAt(13)&&awake)KeepAwake(false);
-        if(EnabledAt(8)||awake)polling.Start();else polling.Stop();
-        if(!EnabledAt(22)&&watcher!=null){watcher.Dispose();watcher=null;debounce.Stop();}
+        if(awake)polling.Start();else polling.Stop();
         foreach(var form in floating.ToArray())if(!EnabledAt((int)form.Tag))form.Close();
-        if(config.launch>=7&&config.launch<=27&&EnabledAt(config.launch==27?7:config.launch)){
+        if(!EnabledAt(29)&&highlight!=null)ToggleHighlight();
+        if(config.launch>=7&&config.launch<=30&&EnabledAt(config.launch==27?7:config.launch)){
             int index=config.launch;config.launch=-1;
             BeginInvoke(new Action(delegate{LaunchExtra(index);}));
         }
     }
     void StopExtras(){
-        debounce.Dispose();
+        if(highlight!=null)ToggleHighlight();
         polling.Dispose();
         if(awake)KeepAwake(false);
-        if(watcher!=null)watcher.Dispose();
         foreach(var f in floating.ToArray())f.Close();
-        foreach(var item in history)if(item.image!=null)item.image.Dispose();
     }
     void Poll(object sender,EventArgs args){
         if(awake&&DateTime.Now>=awakeUntil)KeepAwake(false);
-        if(!EnabledAt(8))return;
-        var id=GetClipboardSequenceNumber();if(sequence==id)return;
-        try{
-            Clip item=new Clip();
-            if(Clipboard.ContainsText())item.text=Clipboard.GetText();
-            else if(Clipboard.ContainsImage())item.image=Clipboard.GetImage();
-            sequence=id;
-            if(item.text==null&&item.image==null)return;
-            if(item.text!=null&&history.Any(x=>x.text==item.text))return;
-            history.Insert(0,item);
-            while(history.Count>config.history){
-                int n=history.FindLastIndex(x=>!x.pinned);if(n<0)break;
-                if(history[n].image!=null)history[n].image.Dispose();history.RemoveAt(n);
-            }
-        }catch(ExternalException){}
+        if(!awake)polling.Stop();
     }
     void KeepAwake(bool on){
         SetThreadExecutionState(on?0x80000003u:0x80000000u);
@@ -146,7 +101,12 @@ public partial class PowerTools {
                 }
                 break;
             case 7:Console.WriteLine("launcher");break;
-            case 8:Clips();break;
+            case 29:ToggleHighlight();break;
+            case 30:Locksmith();break;
+            case 28:
+                var mask=floating.FirstOrDefault(f=>(int)f.Tag==28);
+                if(mask!=null){mask.Close();return;}
+                goto case 9;
             case 9:case 10:case 26:
                 if(i==26&&recording!=null){recording.Close();return;}
                 var surface=new CanvasTool(4,config);
@@ -155,6 +115,7 @@ public partial class PowerTools {
                     Guard(delegate{
                         if(i==9)ReadText(bitmap);
                         else if(i==10)Lens(r,false);
+                        else if(i==28)Curtain(r);
                         else Record(r);
                     });
                 };
@@ -169,220 +130,55 @@ public partial class PowerTools {
             case 14:
                 var path=new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)}
                     .Select(d=>Path.Combine(d,"PowerToys","PowerToys.exe")).FirstOrDefault(File.Exists);
-                if(path==null)throw new Exception("Install Microsoft PowerToys to pair computers.");
+                if(path==null)throw new Exception(Tr("Install Microsoft PowerToys to pair computers."));
                 Process.Start(path,"--open-settings=MouseWithoutBorders");break;
-            case 15:Arrange();break;
-            case 16:Preview();break;
             case 17:Console.WriteLine("ports");break;
             case 18:PasteMenu();break;
             case 19:Snippets();break;
-            case 20:OpenLocal();break;
             case 21:Process.Start(Path.Combine(Environment.SystemDirectory,"rundll32.exe"),"sysdm.cpl,EditEnvironmentVariables");break;
-            case 22:Watch();break;
             case 23:if(String.IsNullOrWhiteSpace(config.logFile))Console.WriteLine("logs");else TailLog();break;
             case 24:Rename();break;
-            case 25:
-                if(config.launchFromSelection)SelectedText();
-                else Translate();
-                break;
         }
     }
-    Form Popup(int i,string title,int width,int height){
+    string Tr(string source){
+        string translated;
+        return config!=null&&config.words!=null&&config.words.TryGetValue(source,out translated)?translated:source;
+    }
+    ToolPopup Popup(int i,string title,int width,int height){
+        if(config!=null&&config.captions!=null && i>=0 && i<config.captions.Length && !String.IsNullOrEmpty(config.captions[i]))
+            title=config.captions[i]+(i==23&&title.StartsWith("Log Viewer")?title.Substring(10):"");
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;
-        var f=new Form{Text=title,Tag=i,TopMost=true,KeyPreview=true,StartPosition=FormStartPosition.Manual,
-            Font=new Font("Segoe UI",10),BackColor=Color.FromArgb(32,37,46),ForeColor=Color.White,
+        var f=new ToolPopup{Text=title,Tag=i,TopMost=true,KeyPreview=true,StartPosition=FormStartPosition.Manual,
+            Font=new Font("Segoe UI",10),BackColor=PanelColor,ForeColor=Color.White,
             Bounds=new Rectangle(area.X+(area.Width-width)/2,area.Y+(area.Height-height)/2,width,height)};
-        f.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Escape)f.Close();};
+        ThemePopup(f);
+        f.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;f.Close();}};
         floating.Add(f);f.FormClosed+=delegate{floating.Remove(f);};
         return f;
     }
     static Button Option(Control parent,string title,Action fn){
         var b=new Button{AutoSize=true,Text=title,FlatStyle=FlatStyle.Flat,Margin=new Padding(4)};
-        b.Click+=delegate{Guard(fn);};parent.Controls.Add(b);return b;
-    }
-    void Clips(){
-        Poll(null,null);
-        var f=Popup(8,"Clipboard Manager",620,440);
-        var input=new TextBox{Dock=DockStyle.Top};
-        var items=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
-        var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=48};
-        Action refresh=delegate{
-            items.Items.Clear();
-            foreach(var clip in history.OrderByDescending(x=>x.pinned))
-                if(clip.ToString().IndexOf(input.Text,StringComparison.OrdinalIgnoreCase)>=0)items.Items.Add(clip);
-            if(items.Items.Count>0)items.SelectedIndex=0;
-        };
-        Action copy=delegate{
-            var entry=items.SelectedItem as Clip;if(entry==null||!history.Contains(entry))return;
-            if(entry.image!=null)Clipboard.SetImage(entry.image);else Clipboard.SetText(entry.text);
-            f.Close();
-        };
-        Option(actions,"Copy",copy);
-        Option(actions,"Pin / unpin",delegate{var c=items.SelectedItem as Clip;if(c!=null)c.pinned=!c.pinned;refresh();});
-        Option(actions,"Delete",delegate{var c=items.SelectedItem as Clip;if(c!=null&&history.Remove(c)&&c.image!=null)c.image.Dispose();refresh();});
-        Option(actions,"Refresh",refresh);
-        items.DoubleClick+=delegate{Guard(copy);};input.TextChanged+=delegate{refresh();};
-        f.Controls.AddRange(new Control[]{items,input,actions});refresh();f.Show();input.Focus();
-    }
-    void Lens(Rectangle r,bool zoom){
-        int id=zoom?11:10;
-        var f=Popup(id,zoom?"Zoom ×"+config.zoom:"Crop & Lock",Math.Min(850,r.Width+16),Math.Min(580,r.Height+40));
-        var box=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
-        f.Controls.Add(box);
-        if(!zoom){
-            var screen=Screen.FromRectangle(r).WorkingArea;
-            f.Left=r.Right+f.Width<screen.Right?r.Right:Math.Max(screen.Left,r.Left-f.Width);
-            f.Top=screen.Top;
-        }
-        var timer=new Timer{Interval=60};
-        timer.Tick+=delegate{
-            if(zoom){
-                var p=Cursor.Position;
-                r=new Rectangle(p.X-190/config.zoom,p.Y-120/config.zoom,380/config.zoom,240/config.zoom);
-            }
-            try{
-                using(var g=Graphics.FromImage(box.Image))g.CopyFromScreen(r.Location,Point.Empty,r.Size);
-                box.Invalidate();
-            }catch(System.ComponentModel.Win32Exception){}
-        };
-        box.Image=new Bitmap(zoom?380/config.zoom:r.Width,zoom?240/config.zoom:r.Height);
-        f.FormClosed+=delegate{timer.Dispose();box.Image.Dispose();};
-        f.Show();timer.Start();
-    }
-    readonly Dictionary<IntPtr,Rectangle> layout=new Dictionary<IntPtr,Rectangle>();
-    void Arrange(){
-        var h=GetForegroundWindow();var s=Screen.FromHandle(h).WorkingArea;
-        var f=Popup(15,"Window Layout",500,165);
-        var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(8)};
-        f.Controls.Add(actions);
-        Action<IntPtr,Rectangle> move=delegate(IntPtr window,Rectangle r){
-            if(IsZoomed(window))ShowWindowAsync(window,9);
-            SetWindowPos(window,IntPtr.Zero,r.X,r.Y,r.Width,r.Height,20);
-        };
-        foreach(var n in new[]{2,3}){
-            for(int j=0;j<n;j++){
-                int x=s.X+j*s.Width/n;
-                var bounds=new Rectangle(x,s.Y,s.Width/n,s.Height);
-                Option(actions,(j+1)+" / "+n,delegate{f.Close();move(h,bounds);});
-            }
-        }
-        Option(actions,"Save layout",delegate{
-            layout.Clear();
-            EnumWindows(delegate(IntPtr w,IntPtr ignored){
-                RECT r;
-                if(w!=f.Handle&&IsWindowVisible(w)&&!IsIconic(w)&&GetWindow(w,4)==IntPtr.Zero&&(GetWindowLong(w,-20)&0x80)==0&&GetWindowRect(w,out r)){
-                    var title=new StringBuilder(64);
-                    if(GetWindowText(w,title,64)>0&&title.ToString()!="Program Manager")layout[w]=Rectangle.FromLTRB(r.l,r.t,r.r,r.b);
-                }
-                return true;
-            },IntPtr.Zero);f.Close();
-        });
-        Option(actions,"Restore "+layout.Count,delegate{f.Close();foreach(var pair in layout)if(IsWindowVisible(pair.Key))move(pair.Key,pair.Value);});
-        f.Show();
-    }
-    void Preview(){
-        string path=null;
-        if(ExplorerActive()){
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
-            foreach(dynamic w in shell.Windows()){
-                if((long)w.HWND!=GetForegroundWindow().ToInt64())continue;
-                dynamic files=w.Document.SelectedItems();if(files.Count>0)path=files.Item(0).Path;
-            }
-        }else using(var picker=new OpenFileDialog()){if(picker.ShowDialog()==DialogResult.OK)path=picker.FileName;}
-        if(!File.Exists(path))return;
-        var f=Popup(16,Path.GetFileName(path),820,570);
-        string ext=Path.GetExtension(path).ToLowerInvariant();
-        if(new[]{".jpg",".png",".gif",".bmp",".jpeg"}.Contains(ext)){
-            using(var src=Image.FromFile(path)){
-                var box=new PictureBox{Image=new Bitmap(src),Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom};
-                f.Controls.Add(box);f.FormClosed+=delegate{box.Image.Dispose();};
-            }
-        }else if(ext==".pdf"){f.Dispose();floating.Remove(f);Process.Start(path);return;}
-        else{
-            using(var reader=File.OpenText(path)){
-                var buffer=new char[262144];int length=reader.ReadBlock(buffer,0,buffer.Length);
-                f.Controls.Add(new TextBox{Dock=DockStyle.Fill,ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Both,
-                    WordWrap=false,Font=new Font("Consolas",10),Text=new string(buffer,0,length)});
-            }
-        }
-        f.Show();
-    }
-
-    static void Paste(string value){
-        Clipboard.SetText(value);
-        Send(17,false);Send(86,false);Send(86,true);Send(17,true);
-    }
-    void PickText(int index,string title,Dictionary<string,string> data){
-        var original=GetForegroundWindow();
-        var f=Popup(index,title,490,340);
-        var filter=new TextBox{Dock=DockStyle.Top};
-        var items=new ListBox{Dock=DockStyle.Fill};
-        Action update=delegate{
-            items.Items.Clear();
-            foreach(var key in data.Keys)if(key.IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0)items.Items.Add(key);
-            if(items.Items.Count>0)items.SelectedIndex=0;
-        };
-        Action select=delegate{
-            var key=items.SelectedItem as string;
-            if(key==null)return;
-            string value=data[key];
-            f.Close();
-            if(SetForegroundWindow(original))Paste(value);else Clipboard.SetText(value);
-        };
-        filter.TextChanged+=delegate{update();};
-        items.DoubleClick+=delegate{Guard(select);};
-        f.KeyDown+=delegate(object sender,KeyEventArgs e){
-            if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Guard(select);}
-            if(filter.Focused&&e.KeyCode==Keys.Down)items.Focus();
-        };
-        f.Controls.Add(items);f.Controls.Add(filter);
-        update();f.Show();filter.Focus();
-    }
-    void PasteMenu(){
-        string value=Clipboard.GetText();if(value.Length==0)throw new Exception("Copy text first.");
-        var json=new JavaScriptSerializer();
-        var formats=new Dictionary<string,string>{
-            {"Plain text",value},{"Base64",Convert.ToBase64String(Encoding.UTF8.GetBytes(value))},
-            {"Escape string",json.Serialize(value)},{"SQL string","'"+value.Replace("'","''")+"'"},
-            {"URL encoding",Uri.EscapeDataString(value)}
-        };
-        try{formats["JSON"]=json.Serialize(json.DeserializeObject(value));}catch(ArgumentException){}catch(InvalidOperationException){}
-        try{formats["Decode Base64"]=Encoding.UTF8.GetString(Convert.FromBase64String(value));}catch(FormatException){}
-        PickText(18,"Smart Paste",formats);
+        Style(b);b.Click+=delegate{Guard(fn);};parent.Controls.Add(b);return b;
     }
     void Snippets(){
-        var map=new Dictionary<string,string>();
+        var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach(var line in config.snippets.Split('\n')){
             int n=line.IndexOf('=');
             if(n>0&&n<line.Length-1)map[line.Substring(0,n).Trim()]=line.Substring(n+1).Replace("\\n","\r\n");
         }
-        if(map.Count==0)throw new Exception("Add snippets in Support > PowerToy.");
+        if(map.Count==0)throw new Exception(Tr("Thêm mẫu trong cài đặt Quick Snippets."));
         PickText(19,"Quick Snippets",map);
-    }
-    void OpenLocal(){
-        Uri url;
-        if(!Uri.TryCreate(config.url,UriKind.Absolute,out url)||!(url.Scheme=="http"||url.Scheme=="https"))
-            throw new Exception("Enter an HTTP or HTTPS address.");
-        var f=Popup(20,"Localhost Manager",500,170);
-        var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(10)};
-        f.Controls.Add(actions);
-        Option(actions,"Open",delegate{Process.Start(url.AbsoluteUri);});
-        Option(actions,"Swagger",delegate{Process.Start(new Uri(url,"/swagger").AbsoluteUri);});
-        Option(actions,"Edit hosts",delegate{
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"notepad.exe"),
-                Path.Combine(Environment.SystemDirectory,@"drivers\etc\hosts")){UseShellExecute=true,Verb="runas"});
-        });
-        f.Show();
     }
     void TailLog(){
         string file=config.logFile;
         if(!File.Exists(file))throw new FileNotFoundException(file);
         var f=Popup(23,"Log Viewer - "+Path.GetFileName(file),820,510);
         var input=new TextBox{Dock=DockStyle.Top};
+        Style(input);
         var output=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,WordWrap=false,DetectUrls=false,
             Font=new Font("Consolas",10),BackColor=f.BackColor,ForeColor=Color.White};
-        var label=new Label{Dock=DockStyle.Top,Height=24,Text="Filter (regex)"};
-        f.Controls.AddRange(new Control[]{output,input,label});
+        var label=new Label{Dock=DockStyle.Top,Height=24,Text=Tr("Filter (regex)")};
+        f.Controls.AddRange(new Control[]{new SlimViewport(output,true),input,label});
         var timer=new Timer{Interval=900};
         DateTime stamp=DateTime.MinValue;
         Action refresh=delegate{
@@ -395,7 +191,7 @@ public partial class PowerTools {
                     if(stream.Length>262144)stream.Seek(-262144,SeekOrigin.End);
                     using(var reader=new StreamReader(stream))text=reader.ReadToEnd();
                 }
-                stamp=latest;label.Text="Filter (regex)";
+                stamp=latest;label.Text=Tr("Filter (regex)");
                 var lines=text.Split('\n');
                 output.Clear();
                 foreach(string line in lines.Skip(Math.Max(0,lines.Length-500))){
@@ -410,70 +206,73 @@ public partial class PowerTools {
         timer.Tick+=delegate{refresh();};f.FormClosed+=delegate{timer.Dispose();};
         f.Show();refresh();timer.Start();
     }
-    void Watch(){
-        if(watcher!=null){watcher.Dispose();watcher=null;}
-        var dir=config.watch;
-        if(!Directory.Exists(dir))using(var picker=new FolderBrowserDialog()){
-            if(picker.ShowDialog()!=DialogResult.OK)return;
-            dir=picker.SelectedPath;
-        }
-        var f=Popup(22,"File Watcher - "+dir,740,420);
-        var changes=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
-        f.Controls.Add(changes);
-        var active=new FileSystemWatcher(dir){IncludeSubdirectories=true,SynchronizingObject=f};
-        watcher=active;
-        debounce.Stop();
-        EventHandler restart=delegate{
-            debounce.Stop();
-            if(active==watcher&&EnabledAt(22)&&config.restartId.Length>0)Console.WriteLine("restart-watch");
-        };
-        debounce.Tick+=restart;
-        FileSystemEventHandler add=delegate(object sender,FileSystemEventArgs e){
-            if(f.IsDisposed||active!=watcher||Regex.IsMatch(e.Name,@"(^|[\\/])(\.git|node_modules|bin|obj|target|dist|build|\.next)([\\/]|$)"))return;
-            if(config.restartId.Length>0&&Regex.IsMatch(e.Name,@"\.(cs|go|rs|js|ts|tsx|jsx|py|java|vue|php)$",RegexOptions.IgnoreCase)){
-                debounce.Stop();debounce.Start();
-            }
-            changes.Items.Insert(0,DateTime.Now.ToLongTimeString()+"  "+e.ChangeType+"  "+e.Name);
-            if(changes.Items.Count>500)changes.Items.RemoveAt(500);
-        };
-        active.Created+=add;active.Deleted+=add;active.Changed+=add;active.Renamed+=delegate(object sender,RenamedEventArgs e){add(sender,e);};
-        f.FormClosed+=delegate{debounce.Tick-=restart;active.Dispose();if(active==watcher){watcher=null;debounce.Stop();}};
-        f.Show();active.EnableRaisingEvents=true;
+    static void MoveItem(string source,string target){
+        if(Directory.Exists(source))Directory.Move(source,target);
+        else File.Move(source,target);
     }
     void Rename(){
-        using(var picker=new OpenFileDialog{Multiselect=true}){
-            if(picker.ShowDialog()!=DialogResult.OK)return;
-            var paths=picker.FileNames;
-            var f=Popup(24,"Bulk Rename",740,470);
-            var panel=new FlowLayoutPanel{Dock=DockStyle.Top,Height=80};
-            var pattern=new TextBox{Text="^",Width=200};var change=new TextBox{Text="new_",Width=200};
-            panel.Controls.AddRange(new Control[]{new Label{Text="Regex"},pattern,new Label{Text="Replace"},change});
-            var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
-            f.Controls.Add(list);f.Controls.Add(panel);
+        {
+            var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var f=Popup(24,"Bulk Rename",760,510);
+            f.MinimumSize=new Size(670,350);f.Padding=new Padding(12);
+            var panel=new FlowLayoutPanel{Dock=DockStyle.Top,Height=48};
+            var fields=new FlowLayoutPanel{Dock=DockStyle.Top,Height=44};
+            var pattern=new TextBox{Text="^",Width=190};var change=new TextBox{Text="new_",Width=190};
+            Style(pattern);Style(change);
+            fields.Controls.AddRange(new Control[]{new Label{Text="Regex",Width=68},pattern,new Label{Text=Tr("Thay bằng"),Width=95},change});
+            var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true,BackColor=PanelColor,ForeColor=Color.White,BorderStyle=BorderStyle.None};
+            f.Controls.Add(new SlimViewport(list,true));f.Controls.Add(fields);f.Controls.Add(panel);
             var plan=new Dictionary<string,string>();
-            var commit=Option(panel,"Apply",delegate{
-                if(MessageBox.Show(f,"Rename "+plan.Count+" files?","Bulk Rename",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            Action preview=null;
+            Option(panel,Tr("+ Tệp"),delegate{
+                using(var picker=new OpenFileDialog{Multiselect=true,Filter="Tất cả tệp (*.*)|*.*",Title="Bulk Rename"}){
+                    if(picker.ShowDialog()==DialogResult.OK){paths.UnionWith(picker.FileNames);preview();}
+                }
+            });
+            foreach(bool contents in new[]{false,true}){
+                Option(panel,contents?Tr("+ Nội dung thư mục"):Tr("+ Thư mục"),delegate{
+                    using(var picker=new FolderBrowserDialog{ShowNewFolderButton=false,Description=contents?"Chọn thư mục chứa tệp và thư mục con":"Chọn thư mục cần đổi tên"}){
+                        if(picker.ShowDialog()!=DialogResult.OK)return;
+                        if(contents)paths.UnionWith(Directory.GetFileSystemEntries(picker.SelectedPath));
+                        else paths.Add(picker.SelectedPath);
+                        preview();
+                    }
+                });
+            }
+            Option(panel,Tr("Bỏ chọn"),delegate{paths.Clear();preview();});
+            f.AllowDrop=true;
+            f.DragEnter+=delegate(object sender,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
+            f.DragDrop+=delegate(object sender,DragEventArgs e){
+                var files=e.Data.GetData(DataFormats.FileDrop) as string[];
+                if(files!=null){paths.UnionWith(files);preview();}
+            };
+            var commit=Option(panel,Tr("Đổi tên"),delegate{
+                if(MessageBox.Show(f,"Đổi tên "+plan.Count+" mục?","Bulk Rename",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
                 var done=new Stack<KeyValuePair<string,string>>();
-                try{foreach(var pair in plan){File.Move(pair.Key,pair.Value);done.Push(pair);}}
+                try{foreach(var pair in plan){MoveItem(pair.Key,pair.Value);done.Push(pair);}}
                 catch(Exception error){
                     var failed=new List<string>();
-                    foreach(var pair in done)try{File.Move(pair.Value,pair.Key);}catch{failed.Add(pair.Value);}
+                    foreach(var pair in done)try{MoveItem(pair.Value,pair.Key);}catch{failed.Add(pair.Value);}
                     throw new IOException(error.Message+"\n"+String.Join("\n",failed));
                 }
                 f.Close();
             });
-            Action preview=delegate{
+            preview=delegate{
                 commit.Enabled=false;plan.Clear();list.Items.Clear();
                 try{
                     var regex=new Regex(pattern.Text,RegexOptions.None,TimeSpan.FromMilliseconds(100));
                     var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if(paths.Count==0)list.Items.Add("Kéo thả tệp hoặc thư mục vào đây để xem trước.");
                     foreach(var path in paths){
+                        if(Path.GetDirectoryName(path)==null||(!Directory.Exists(path)&&!File.Exists(path)))throw new IOException("Không thể đổi tên: "+path);
+                        for(var parent=Directory.GetParent(path);parent!=null;parent=parent.Parent)
+                            if(paths.Contains(parent.FullName))throw new IOException("Chọn riêng thư mục cha và các mục bên trong.");
                         var source=Path.GetFileName(path);var name=regex.Replace(source,change.Text);
                         if(name==source)continue;
-                        if(name.Length==0||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.EndsWith(".")||name.EndsWith(" "))throw new IOException("Invalid name");
+                        if(name.Length>255||Regex.IsMatch(name,@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)",RegexOptions.IgnoreCase)||name.Length==0||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.EndsWith(".")||name.EndsWith(" "))throw new IOException("Invalid name");
                         var dest=Path.Combine(Path.GetDirectoryName(path),name);
                         if(File.Exists(dest)||Directory.Exists(dest)||!targets.Add(dest))throw new IOException("Conflict: "+name);
-                        list.Items.Add(source+"   →   "+name);plan.Add(path,dest);
+                        list.Items.Add(path+"   →   "+name);plan.Add(path,dest);
                     }
                     commit.Enabled=plan.Count>0;
                 }catch(Exception ex){list.Items.Add(ex.Message);}
@@ -482,39 +281,107 @@ public partial class PowerTools {
             preview();f.Show();
         }
     }
-    void SelectedText(){
-        var window=GetForegroundWindow();
-        var timer=new Timer{Interval=40};
-        int ticks=0;
-        uint previous=0;
-        bool sent=false;
-        timer.Tick+=delegate{
-            if(!EnabledAt(25)||window!=GetForegroundWindow()){timer.Dispose();return;}
-            if(++ticks>40){timer.Dispose();Guard(Translate);return;}
-            if(!sent){
-                if(Mods()!=0)return;
-                previous=GetClipboardSequenceNumber();
-                Send(17,false);Send(67,false);Send(67,true);Send(17,true);
-                sent=true;return;
+    static Bitmap PrepareOcr(Bitmap src,bool invert){
+        double factor=Math.Min(2.5,Math.Min(4000.0/Math.Max(src.Width,src.Height),Math.Sqrt(8000000.0/src.Width/src.Height)));
+        int w=Math.Max(1,(int)(src.Width*factor)),h=Math.Max(1,(int)(src.Height*factor));
+        var bmp=new Bitmap(w+28,h+28,System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using(var g=Graphics.FromImage(bmp))
+        using(var attributes=new System.Drawing.Imaging.ImageAttributes()){
+            g.Clear(Color.White);g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+            var matrix=new System.Drawing.Imaging.ColorMatrix();
+            if(invert){
+                matrix.Matrix00=matrix.Matrix11=matrix.Matrix22=-1;
+                matrix.Matrix40=matrix.Matrix41=matrix.Matrix42=1;
             }
-            if(previous==GetClipboardSequenceNumber())return;
-            timer.Dispose();Guard(Translate);
-        };
-        timer.Start();
+            attributes.SetColorMatrix(matrix);
+            g.DrawImage(src,new Rectangle(14,14,w,h),0,0,src.Width,src.Height,GraphicsUnit.Pixel,attributes);
+        }
+        return bmp;
     }
-    void Translate(){
-        var f=Popup(25,"Quick Translate",520,310);
-        var input=new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Text=Clipboard.GetText()};
-        var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=52};
-        f.Controls.Add(input);f.Controls.Add(actions);
-        Option(actions,"Open in Google Translate → "+config.target,delegate{
-            if(input.TextLength>0)Process.Start("https://translate.google.com/?sl=auto&tl="+Uri.EscapeDataString(config.target)+"&text="+Uri.EscapeDataString(input.Text)+"&op=translate");
-        });
-        f.Show();
-    }
-    void ReadText(Bitmap bitmap){
+    static bool fallbackOcr;
+    static string Recognize(Bitmap bitmap,Func<string,string> translate=null){
+        fallbackOcr=false;
+        int light=0,n=0;
+        for(int x=0;x<bitmap.Width;x+=Math.Max(1,bitmap.Width/20))
+            for(int y=0;y<bitmap.Height;y+=Math.Max(1,bitmap.Height/20)){
+                if(bitmap.GetPixel(x,y).GetBrightness()>0.5)light++;
+                n++;
+            }
         string tmp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".png");
-        bitmap.Save(tmp,System.Drawing.Imaging.ImageFormat.Png);
+        try{
+            using(var prepared=PrepareOcr(bitmap,light*2<n)){
+                try{
+                    string local=LocalOcr.Scan(prepared,"vie+eng",6);
+                    if(local.Length>0)return local;
+                }catch(DllNotFoundException){fallbackOcr=true;}catch(BadImageFormatException){fallbackOcr=true;}catch(EntryPointNotFoundException){fallbackOcr=true;}catch(InvalidOperationException){fallbackOcr=true;}
+                prepared.Save(tmp,System.Drawing.Imaging.ImageFormat.Png);
+            }
+            string value=RunOcr(tmp,translate);
+            if(value.Length==0&&Math.Max(bitmap.Width,bitmap.Height)<=4000){
+                bitmap.Save(tmp,System.Drawing.Imaging.ImageFormat.Png);
+                value=RunOcr(tmp,translate);
+            }
+            return value;
+        }finally{File.Delete(tmp);}
+    }
+    static string CopyValue(TextBoxBase output,bool selection){
+        return selection&&output.SelectionLength>0?output.SelectedText:output.Text;
+    }
+    sealed class OcrResultBox:RichTextBox {
+        public Action RequestCopy;
+        protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+            if(keys==(Keys.Control|Keys.C)){
+                if(RequestCopy!=null)RequestCopy();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg,keys);
+        }
+    }
+    bool recognizing;
+    async void ReadText(Bitmap bitmap){
+        if(recognizing)return;
+        recognizing=true;
+        try{
+            using(var copy=new Bitmap(bitmap)){
+                var f=Popup(9,"Text Extractor",540,312);
+                f.Padding=new Padding(14);
+                var output=new OcrResultBox{DetectUrls=false,Multiline=true,ReadOnly=true,Dock=DockStyle.Fill,BorderStyle=BorderStyle.None,
+                    ScrollBars=RichTextBoxScrollBars.Vertical,Text=Tr("Đang nhận diện…")};
+                Style(output);
+                var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=44,Padding=new Padding(0,4,0,0)};
+                var status=new Label{AutoSize=true,ForeColor=Muted,Margin=new Padding(8,9,0,0)};
+                Action<bool> copyText=delegate(bool selection){
+                    try{
+                        Clipboard.SetText(CopyValue(output,selection));
+                        status.Text=Tr("Đã sao chép");
+                    }catch(ExternalException){status.Text=Tr("Clipboard đang bận. Vui lòng sao chép lại.");}
+                };
+                var button=Option(bar,Tr("Sao chép"),delegate{copyText(false);});
+                button.Enabled=false;
+                output.RequestCopy=delegate{if(button.Enabled)copyText(true);};
+                f.KeyDown+=delegate(object sender,KeyEventArgs e){
+                    if(e.Control&&e.KeyCode==Keys.C){
+                        e.SuppressKeyPress=true;
+                        output.RequestCopy();
+                    }
+                };
+                output.SelectionChanged+=delegate{if(button.Enabled)status.Text="";};
+                bar.Controls.Add(status);f.Controls.Add(new SlimViewport(output));f.Controls.Add(bar);
+                f.Show();
+                string value;
+                try{value=await System.Threading.Tasks.Task.Run(()=>Recognize(copy,Tr));}
+                catch(Exception e){if(!f.IsDisposed)output.Text=e.Message;return;}
+                if(f.IsDisposed)return;
+                if(fallbackOcr)f.Text=config.ocrWarning??"OCR vie + eng unavailable";
+                Console.WriteLine(fallbackOcr?"ocr-windows":"ocr-local");
+                output.Text=value.Length>0?value:Tr("Không nhận diện được chữ. Hãy chọn vùng rộng hơn hoặc kiểm tra gói OCR Windows.");
+                button.Enabled=value.Length>0;
+                output.Select(0,0);if(f.ContainsFocus)output.Focus();
+            }
+        }catch(Exception e){Warn(e);}finally{recognizing=false;}
+    }
+    static string RunOcr(string tmp,Func<string,string> translate){
+        Func<string,string> Tr=translate??(s=>s);
         var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
             @"-NoProfile -NonInteractive -Command $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -528,34 +395,49 @@ $stream=AwaitResult ($file.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAcc
 $decoder=AwaitResult ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
 $image=AwaitResult ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
 $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if(!$engine){
+    $lang=[Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Select-Object -First 1
+    if(!$lang){exit 3}
+    $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+}
 $result=AwaitResult ($engine.RecognizeAsync($image)) ([Windows.Media.Ocr.OcrResult])
-[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($result.Text))"){
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($result.Lines.Text -join [Environment]::NewLine)))"){
             CreateNoWindow=true,UseShellExecute=false,RedirectStandardOutput=true
         };
         info.EnvironmentVariables["WS_OCR_PATH"]=tmp;
-        try{
-            using(var child=Process.Start(info)){
-                string output=child.StandardOutput.ReadToEnd().Trim();child.WaitForExit();
-                if(child.ExitCode!=0)throw new Exception("Windows OCR unavailable. Check installed language packs.");
-                string value=Encoding.UTF8.GetString(Convert.FromBase64String(output));
-                if(value.Length>0)Clipboard.SetText(value);
-                MessageBox.Show(value.Length>0?value:"No text detected","Text Extractor");
-            }
-        }finally{File.Delete(tmp);}
+        using(var child=Process.Start(info)){
+            var response=child.StandardOutput.ReadToEndAsync();
+            if(!child.WaitForExit(15000)){child.Kill();throw new TimeoutException("Windows OCR quá thời gian chờ.");}
+            if(child.ExitCode==3)throw new Exception(Tr("Cài thêm gói nhận diện văn bản trong Windows Language settings."));
+            if(child.ExitCode!=0)throw new Exception(Tr("Windows OCR không sẵn sàng. Kiểm tra các gói ngôn ngữ."));
+            return Encoding.UTF8.GetString(Convert.FromBase64String(response.Result.Trim())).Trim();
+        }
     }
     Form recording;
+    Form RecorderBar(Rectangle area,bool gif,int fps,out Label elapsed){
+        var f=Popup(26,"Screen Recorder",440,128);
+        f.FormBorderStyle=FormBorderStyle.FixedSingle;f.MaximizeBox=false;f.Padding=new Padding(12);
+        var stop=new Button{Text="■   "+Tr(Tr("Dừng")),Dock=DockStyle.Right,Width=104};
+        Style(stop);stop.BackColor=Color.FromArgb(182,49,71);
+        var details=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Muted,
+            Text=(gif?"GIF":"MP4")+"    "+area.Width+" × "+area.Height+"    "+fps+" fps"};
+        elapsed=new Label{Dock=DockStyle.Top,Height=25,Text="●   REC     00:00:00",ForeColor=Color.Salmon};
+        var stats=new Panel{Dock=DockStyle.Fill};stats.Controls.Add(details);stats.Controls.Add(elapsed);
+        stop.Click+=delegate{f.Close();};f.Controls.Add(stats);f.Controls.Add(stop);
+        SetWindowDisplayAffinity(f.Handle,0x11);
+        return f;
+    }
     void Record(Rectangle area){
         bool gif=config.record!="MP4";
         string encoder=(Environment.GetEnvironmentVariable("PATH")??"").Split(';').Select(d=>Path.Combine(d,"ffmpeg.exe")).FirstOrDefault(p=>Path.IsPathRooted(p)&&File.Exists(p));
-        if(!gif&&encoder==null)throw new Exception("MP4 requires ffmpeg.exe on PATH. Choose GIF to use the built-in recorder.");
+        if(!gif&&encoder==null)throw new Exception(Tr("MP4 requires ffmpeg.exe on PATH. Choose GIF to use the built-in recorder."));
         using(var save=new SaveFileDialog{Filter=gif?"GIF|*.gif":"MP4|*.mp4",FileName="Capture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")}){
             if(save.ShowDialog()!=DialogResult.OK)return;
             int fps=Math.Max(1,Math.Min(20,config.frames));
-            var f=Popup(26,"Recording",230,95);
-            var stop=new Button{Text="■ Stop",Dock=DockStyle.Fill,BackColor=Color.DarkRed};
-            stop.Click+=delegate{f.Close();};f.Controls.Add(stop);
+            Label elapsed;
+            var f=RecorderBar(area,gif,fps,out elapsed);
             var screen=Screen.FromRectangle(area).WorkingArea;
-            f.Location=new Point(screen.Left,area.Top-screen.Top>100?screen.Top:screen.Bottom-f.Height);
+            f.Location=new Point(screen.Left,area.Top-screen.Top>f.Height?screen.Top:screen.Bottom-f.Height);
             var timer=new Timer{Interval=1000/fps};
             FileStream stream=null;Process ff=null;
             if(gif){
@@ -569,7 +451,7 @@ $result=AwaitResult ($engine.RecognizeAsync($image)) ([Windows.Media.Ocr.OcrResu
                 try{
                     if(gif)WriteFrame(stream,area,fps);
                     else if(ff.HasExited){f.Close();MessageBox.Show("FFmpeg stopped.");return;}
-                    stop.Text="■ Stop   "+(DateTime.Now-start).ToString(@"mm\:ss");
+                    elapsed.Text="●   REC     "+(DateTime.Now-start).ToString(@"hh\:mm\:ss");
                 }catch(Exception e){f.Close();Warn(e);}
             };
             f.FormClosed+=delegate{

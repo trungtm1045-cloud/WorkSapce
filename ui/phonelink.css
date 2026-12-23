@@ -117,3 +117,25 @@
 #pl-privacy details{margin-top:14px;font-size:13px}
 #pl-audit{max-height:160px;overflow:auto;color:var(--sub);margin:10px 0}
 #pl-audit div{padding:6px 0;border-bottom:1px solid var(--line)}
+
+#pl-overview{max-width:1160px;margin:0 auto 16px;padding:16px 20px;border-radius:15px;background:linear-gradient(105deg,var(--panel),color-mix(in srgb,var(--good) 8%,var(--panel)))}
+#pl-peer-title{font-size:19px;overflow-wrap:anywhere}
+#pl-connection-state{color:var(--mut)}
+#pl-overview.online #pl-connection-state{color:var(--good)}
+#pl-route-summary,#pl-vpn-last{color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+#pl-vpn-ip{min-width:0;max-width:100%;flex:1}
+#pl-vpn-box[open]{padding:12px;background:var(--inset);border-radius:10px}
+
+#pl-desktop{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+#pl-desktop-state{color:var(--accent)}
+#pl-desktop-detail{color:var(--sub);font-size:13px}
+#pl-desktop .pl-head,#pl-desktop .actions{flex-wrap:wrap}
+
+#pl-desktop-quality{margin-bottom:10px;max-width:100%}
+
+#pl-input{padding:10px 12px;margin-bottom:12px;border:1px solid var(--accent);border-radius:10px;background:var(--inset)}
+#pl-input-note{margin:0 0 8px}#pl-input-target{max-width:100%}
+
+#pl-away{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}#pl-away .actions,#pl-away .pl-head{flex-wrap:wrap}#pl-away p{color:var(--sub);font-size:13px}#pl-away-status{color:var(--accent)}#pl-away-code{width:165px}#pl-away-monitor{max-width:100%}#pl-away-end{margin-top:10px}
+
+#pl-projects{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}#pl-projects summary{cursor:pointer;font-weight:600}#pl-projects p{color:var(--sub);font-size:13px}#pl-projects .pl-head{flex-wrap:wrap;gap:8px;margin:8px 0;overflow-wrap:anywhere}#pl-project-list{min-width:0;flex:1}#pl-project-request{padding:10px;border:1px solid var(--accent);border-radius:10px}#pl-project-shared label{display:flex;align-items:center;gap:6px}

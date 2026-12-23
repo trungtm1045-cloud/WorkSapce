@@ -18,7 +18,7 @@ final class PeerDiscovery {
         if(active!=null)try{nsd.stopServiceDiscovery(active);}catch(RuntimeException ignored){}
     }
     void find(Peer peer,Consumer<String> found){
-        if(current!=null||nsd==null)return;
+        if(current!=null||nsd==null||Peer.overlay(peer.address))return;
         current=new NsdManager.DiscoveryListener(){
             public void onDiscoveryStarted(String type){}
             public void onDiscoveryStopped(String type){}

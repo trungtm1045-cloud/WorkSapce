@@ -18,7 +18,7 @@ body.clean main{grid-row:1}
 <footer><span id="stats" role="status">Đang chờ · Chỉ xem</span><span id="audio">Tắt tiếng</span></footer>
 <script src="locales/vi.js"></script><script src="locales/en.js"></script>
   <script src="locales/zh.js"></script>
-  <script src="locales/ja.js"></script><script src="i18n.js"></script>
+  <script src="locales/ja.js"></script><script src="core/i18n.js"></script>
 <script>
 const $=id=>document.getElementById(id), canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
 const invoke=action=>window.__TAURI__.core.invoke("screen_frame",{action});

@@ -1,7 +1,7 @@
 "use strict";
 (()=>{
   const root=document.getElementById("helper-power");
-  if(!root)return;
+  if(!root||window.workspaceNoteId)return;
   const translate=value=>window.wsT?.(value)??value;
   const names=["Alt+Tab per monitor","Always On Top","Color Picker","Screen Ruler","Screen Shot","Find My Mouse","Keyboard Manager"];
   const descriptions=[
@@ -33,7 +33,7 @@
   function node(parent,tag,text,cls){
     const n=document.createElement(tag);
     if(cls)n.className=cls;
-    n.textContent=translate(text||"");parent.append(n);return n;
+    n.textContent=names.includes(text)?text:translate(text||"");parent.append(n);return n;
   }
   function button(parent,text,click,cls){
     const b=node(parent,"button",text,cls);b.type="button";b.onclick=click;return b;
@@ -47,24 +47,33 @@
       b.setAttribute("aria-checked",String(on));
       apply(false);
     },"pt-toggle");
-    b.setAttribute("role","switch");b.setAttribute("aria-checked",on);b.setAttribute("aria-label",label);
+    b.setAttribute("role","switch");b.setAttribute("aria-checked",on);b.setAttribute("aria-label",names.includes(label)?label:translate(label));
   }
   function conflict(){
     const seen=new Set();
     for(const t of cfg.tools){
       if(!t)continue;
       const id=caption(t.key,t.mods);
-      if(t.on&&seen.has(id))return "Trùng phím tắt "+id;
+      if(t.on&&seen.has(id))return translate("Trùng phím tắt ")+id;
       if(t.on)seen.add(id);
     }
     const keys=new Set();
     for(const r of cfg.rows){
-      if(keys.has(r.key))return "Phím "+labels[r.key]+" đã được gán.";
-      if(r.key===r.action&&!r.mods)return "Chọn phím thay thế khác phím nguồn.";
-      if(cfg.keyboard&&r.on&&cfg.tools.some(t=>t?.on&&t.key===r.key))return "Phím "+labels[r.key]+" đang dùng trong PowerToy.";
+      if(keys.has(r.key))return translate("Phím ")+labels[r.key]+translate(" đã được gán.");
+      if(r.key===r.action&&!r.mods)return translate("Chọn phím thay thế khác phím nguồn.");
+      if(cfg.keyboard&&r.on&&cfg.tools.some(t=>t?.on&&t.key===r.key))return translate("Phím ")+labels[r.key]+translate(" đang dùng trong PowerToy.");
       keys.add(r.key);
     }
   }
+  let ocrState="";
+  window.__TAURI__?.event?.listen("power-ocr",({payload})=>{ocrState=payload;render()});
+  let paused=localStorage.getItem("workspace.power.paused")==="1",runtime=false;
+  window.__TAURI__?.event?.listen("power-toggle",async()=>{
+    if(busy||editing||active>=0)return;
+    if(!cfg.tools.some(t=>t?.on)&&!cfg.keyboard){window.powerPage?.("power");return}
+    paused=!paused;
+    if(await commit())localStorage.setItem("workspace.power.paused",paused?"1":"0");else paused=!paused
+  });
   async function commit(rebuild=true,launch=-1){
     if(busy)return;
     const problem=conflict();
@@ -72,15 +81,15 @@
     busy=true;root.inert=true;
     lastColor=accent();
     const tools=cfg.tools.map(t=>t||{on:false}).concat(cfg.keyboard?cfg.rows:[]);
-    const enabled=tools.some(t=>t?.on);
+    const enabled=!paused&&tools.some(t=>t?.on);
     status.textContent=translate("Đang áp dụng…");
     try{
-      await invoke({...settings,...cfg.extra,launch,enabled,tools,format:cfg.format,accent:lastColor,mouse:cfg.mouse||lastColor,
+      await invoke({...settings,...cfg.extra,captions:names.map(x=>x||""),words:Object.fromEntries(["Không tìm thấy tiến trình giữ file.","Thay bằng","+ Tệp","+ Nội dung thư mục","+ Thư mục","Bỏ chọn","Đổi tên","Đang nhận diện…","Đã sao chép","Sao chép","Clipboard đang bận. Vui lòng sao chép lại.","Không nhận diện được chữ. Hãy chọn vùng rộng hơn hoặc kiểm tra gói OCR Windows.","Cài thêm gói nhận diện văn bản trong Windows Language settings.","Windows OCR không sẵn sàng. Kiểm tra các gói ngôn ngữ.","Làm nét","Gõ để lọc ↑ ↓ Chọn Enter Chèn Esc Đóng","Dừng","Filter (regex)","Thêm mẫu trong cài đặt Quick Snippets.","Install Microsoft PowerToys to pair computers.","MP4 requires ffmpeg.exe on PATH. Choose GIF to use the built-in recorder."].map(x=>[x,translate(x)])),ocrWarning:translate("OCR tiếng Việt không khả dụng. Đang dùng OCR Windows."),launch,enabled,tools,format:cfg.format,accent:lastColor,mouse:cfg.mouse||lastColor,
         pinColor:cfg.pinColor||lastColor,pinWidth:cfg.pinWidth||3});
-      localStorage.setItem(storage,JSON.stringify(cfg));
+      runtime=enabled;localStorage.setItem(storage,JSON.stringify(cfg));window.persistLocal?.(storage);
       status.textContent=translate(enabled?"Đang hoạt động · Esc để đóng công cụ":"Các tiện ích đang tắt");
       return true;
-    }catch(e){status.textContent="Lỗi PowerToy · "+String(e);}
+    }catch(e){status.textContent=translate("Lỗi PowerToy · ")+String(e);}
     finally{busy=false;root.inert=false;if(rebuild)render();}
   }
   function edit(index,row){
@@ -119,7 +128,7 @@
     function refresh(){
       const isSource=remap&&field==="key";
       modBar.hidden=isSource;
-      if(source){source.textContent="Từ · "+caption(binding.key,0);source.classList.toggle("primary",isSource);}
+      if(source){source.textContent=translate("Từ · ")+caption(binding.key,0);source.classList.toggle("primary",isSource);}
       target.textContent=(remap?"Sang · ":"")+caption(remap?binding.action:binding.key,binding.mods);
       target.classList.toggle("primary",!isSource);
       modButtons.forEach((b,i)=>b.setAttribute("aria-pressed",!!(binding.mods&mods[i][1])));
@@ -128,9 +137,9 @@
     button(actions,"Hủy",()=>dialog.close());
     if(!remap)button(actions,"Mặc định",()=>{[binding.key,binding.mods]=defaults[index];refresh();});
     button(actions,"Lưu",()=>{
-      if(!binding.key||remap&&!binding.action||!remap&&!binding.mods&&!(index===16&&binding.key===32)){warning.textContent="Chọn đủ phím. Phím tắt cần có phím bổ trợ.";return;}
+      if(!binding.key||remap&&!binding.action||!remap&&!binding.mods){warning.textContent=translate("Chọn đủ phím. Phím tắt cần có phím bổ trợ.");return;}
       if(!remap&&[16,17,18,91,92].includes(binding.key)){
-        warning.textContent="Chọn phím chính ngoài Ctrl, Alt, Shift và Win.";return;
+        warning.textContent=translate("Chọn phím chính ngoài Ctrl, Alt, Shift và Win.");return;
       }
       const before=structuredClone(cfg);
       if(!remap)cfg.tools[index]=binding;
@@ -203,41 +212,63 @@
   ];
   function glyph(parent,i){
     const span=node(parent,"span","","pt-glyph");
+    span.innerHTML=toolSvg(i);
+  }
+  function toolSvg(i){
     const path=paths[i]??extras[i-7][4];
-    span.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+    return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
   }
   const extras=[
     ["Quick Launcher","Tìm project, ứng dụng, file và terminal.",32,1,"M10 17a7 7 0 1 1 0-14 7 7 0 1 1 0 14M15 15l6 6"],
-    ["Clipboard Manager","Lưu, tìm và ghim nội dung vừa sao chép.",86,9,"M8 5H5v16h14V5h-3 M8 3h8v5H8z M9 13h6 M9 17h4"],
+    null,
     ["Text Extractor","Kéo chọn vùng để nhận diện và copy chữ.",81,12,"M4 8V4h4 M16 4h4v4 M4 16v4h4 M20 16v4h-4 M8 9h8 M12 9v7"],
-    ["Crop & Lock","Theo dõi vùng màn hình trong cửa sổ nổi.",88,10,"M6 2v16h16 M2 6h16v16"],
+    ["Crop & Lock","Ghim vùng của cửa sổ tại tâm vùng chọn, kể cả khi bị che.",88,10,"M6 2v16h16 M2 6h16v16"],
     ["Screen Zoom","Phóng to vùng quanh con trỏ chuột.",90,9,"M10 17a7 7 0 1 1 0-14 7 7 0 1 1 0 14 M15 15l6 6 M10 7v6 M7 10h6"],
     ["Screen Annotation","Vẽ và chú thích toàn màn hình.",68,9,"M4 16l12-12 4 4-12 12H4z M13 7l4 4"],
     ["Awake","Giữ máy và màn hình hoạt động theo hẹn giờ.",65,11,"M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z M17 9h2a3 3 0 0 1 0 6h-2 M7 3v2 M12 3v2"],
     ["Mouse Without Borders","Ghép máy qua Microsoft PowerToys.",77,11,"M2 5h8v11H2z M14 5h8v11h-8z M6 16v3h12v-3"],
-    ["Window Layout","Chia màn hình và khôi phục vị trí cửa sổ.",76,9,"M3 4h18v16H3z M12 4v16 M12 12h9"],
-    ["Quick Preview","Xem file đã chọn trong File Explorer.",32,0,"M2 12q10-16 20 0-10 16-20 0 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"],
+    null,
+    null,
     ["Port Manager","Tra cổng TCP, PID và dừng project.",80,11,"M4 4h16v7H4z M12 11v7 M4 18h16 M7 7h1"],
     ["Smart Paste","Dán text, JSON, SQL, Base64 hoặc URL.",86,11,"M8 5H4v16h16V5h-4 M8 3h8v5H8z M9 12l-3 3 3 3 M15 12l3 3-3 3"],
     ["Quick Snippets","Tìm mẫu theo từ viết tắt và chèn vào ứng dụng.",83,11,"M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 3l-4 18"],
-    ["Localhost Manager","Mở localhost, Swagger và chỉnh file hosts.",72,11,"M3 5h18v14H3z M3 10h18 M6 7h1"],
+    null,
     ["Environment Manager","Quản lý biến môi trường và PATH của Windows.",69,11,"M3 6h18 M3 12h18 M3 18h18 M7 4v4 M16 10v4 M9 16v4"],
-    ["File Watcher","Theo dõi thay đổi của thư mục và thư mục con.",87,11,"M3 6h7l2 3h9v11H3z M7 14h10"],
+    null,
     ["Log Viewer","Đọc log từ file và project đang chạy.",76,11,"M4 4h16v16H4z M7 8h10 M7 12h10 M7 16h6"],
     ["Bulk Rename","Đổi tên hàng loạt với regex và xem trước.",66,11,"M3 5h12 M3 10h8 M3 15h5 M10 20l2-5 7-7 3 3-7 7z"],
-    ["Quick Translate","Kiểm tra nội dung trước khi mở Google Translate.",84,11,"M3 6h12 M9 3v3 M6 9l6 6 M13 6Q11 14 3 17 M13 21l4-11 4 11 M15 17h4"],
+    null,
     ["Screen Recorder","Kéo chọn vùng, ghi GIF hoặc MP4.",82,11,"M2 6h13v12H2z M15 10l7-4v12l-7-4"]
+    ,null, // 27 reserved for the launcher file dialog
+    ["Screen Curtain","Che vùng đã chọn. Nhấn lại phím tắt hoặc nhấp đúp để đóng.",67,11,"M3 4h18v16H3z M7 8h10v8H7z"],
+    ["Mouse Highlighter","Nhấn phím tắt để bật hoặc tắt vòng sáng khi nhấp trái và phải.",72,11,"M12 2v8 M5 10a7 7 0 0 1 14 0v5a7 7 0 0 1-14 0z"],
+    ["File Locksmith","Chọn file để xem tên ứng dụng và PID đang giữ file.",76,7,"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3"]
   ];
-  for(const [name,description] of extras){
+  // Preserve stored shortcut indices across retired tools.
+  for(const [name,description] of extras.map(x=>x||[])){
     names.push(name);descriptions.push(description);
   }
-  defaults.push([0,0],...extras.map(x=>x.slice(2,4)));
+  defaults.push([0,0],...extras.map(x=>x?.slice(2,4)));
   cfg.tools[6]=null;
   for(let i=7;i<names.length;i++){
+    if(!names[i]){cfg.tools[i]=null;continue;}
     const [key,mods]=defaults[i];
     cfg.tools[i]??={key,mods,on:false};
   }
-  cfg.extra={minutes:60,zoom:2,history:30,frames:8,record:"GIF",snippets:"log=console.log()\nsel=SELECT * FROM ",target:"vi",watch:"",url:"http://localhost:8080",...cfg.extra};
+  cfg.extra={minutes:60,zoom:2,frames:8,record:"GIF",snippets:"log=console.log()\nsel=SELECT * FROM ",...cfg.extra};
+  for(const k of ["history","target","watch","url","restartId","launchFromSelection"])delete cfg.extra[k];
+  // Merge once. A user's shortcut wins and later deletions stay deleted.
+  const commonSnippets=[
+    "gst=git status -sb","gpl=git pull --ff-only","gbr=git branch -a","glg=git log --oneline -10","gdf=git diff --stat",
+    "npi=npm install","npd=npm run dev","npb=npm run build","npt=npm test",
+    "dnb=dotnet build","dnr=dotnet run","dnrs=dotnet restore","dnt=dotnet test",
+    "dps=docker ps","dlogs=docker compose logs -f","ports=netstat -ano","ipall=ipconfig /all"
+  ];
+  if(!cfg.extra.snippetDefaults){
+    const existing=new Set(cfg.extra.snippets.split("\n").map(line=>line.split("=")[0].trim().toLowerCase()));
+    cfg.extra.snippets=[...commonSnippets.filter(line=>!existing.has(line.split("=")[0])),cfg.extra.snippets].filter(Boolean).join("\n");
+    cfg.extra.snippetDefaults=1;
+  }
   const bar=node(root,"div","","pt-filter actions");
   const grid=node(root,"div","","pt-grid");
   const counter=node(bar,"small");
@@ -249,24 +280,39 @@
   root.append(status);
   const modal=node(document.body,"dialog","","pt-options");
   window.powerFiles=()=>commit(false,27);
-  window.powerRestartId=()=>JSON.parse(localStorage.getItem(storage)||"{}").extra?.restartId;
   modal.setAttribute("aria-labelledby","pt-title");
   const feedback=node(modal,"small");
   let active=-1,backup;
   function count(){
-    counter.textContent=(cfg.tools.filter(t=>t?.on).length+Number(cfg.keyboard))+" / "+names.length;
+    counter.textContent=(cfg.tools.filter(t=>t?.on).length+Number(cfg.keyboard))+" / "+names.filter(Boolean).length;
   }
   function apply(refresh=true){
     if(active>=0){if(refresh)panel();return;}
     count();return commit(false);
   }
+  const summary=node(root,"details",null,"panel pad");
+  root.prepend(summary);
   function render(){
+    summary.replaceChildren();
+    node(summary,"summary","Phím tắt và trạng thái");
+    const list=node(summary,"div",null,"pt-shortcuts");
+    for(const [i,t] of cfg.tools.entries()){
+      if(!t||!names[i])continue;
+      const line=node(list,"div",null,"setting");
+      node(line,"span",names[i]);node(line,"kbd",caption(t.key,t.mods));
+      node(line,"small",runtime&&t.on?"Đang hoạt động":t.on?"Tạm dừng":"Tắt")
+    }
+    node(summary,"small",!runtime||!cfg.tools[9]?.on?"OCR · Tắt":ocrState==="ocr-windows"?"OCR tiếng Việt không khả dụng. Đang dùng OCR Windows.":ocrState==="ocr-local"?"OCR · vie + eng ✓":"OCR · vie + eng · Nạp khi quét");
+    const error=conflict();if(error)node(summary,"p",error);
+    if(paused)button(summary,"Tiếp tục",()=>{paused=false;localStorage.removeItem("workspace.power.paused");commit()});
+
     grid.replaceChildren();search.placeholder=translate("Tìm tiện ích…");
     const q=search.value.trim().toLowerCase();
-    tabs.forEach((t,i)=>t.setAttribute("aria-pressed",!q&&group===i));
+    tabs.forEach((t,i)=>{t.textContent=translate(["PowerToy","Windows","Developer"][i]);t.setAttribute("aria-pressed",!q&&group===i)});
     names.forEach((name,i)=>{
-      const category=i<7?0:i<17?1:2;
-      const keywords=[name,descriptions[i],translate(descriptions[i])].join(" ").toLowerCase();
+      if(!name)return;
+      const category=i<7||i>=28?0:i<17?1:2;
+      const keywords=[name,translate(name),descriptions[i],translate(descriptions[i])].join(" ").toLowerCase();
       if(q?!keywords.includes(q):group!==category)return;
       const tile=node(grid,"section","","pt-card pt-tile");
       const open=button(tile,"",()=>show(i),"pt-open");
@@ -315,46 +361,25 @@
       const label=node(card,"label",title,"pt-field");
       const el=node(label,values?"select":key==="snippets"?"textarea":"input");
       if(values)for(const v of values)el.add(new Option(v,v));
-      if(key==="snippets")el.rows=6;
-      if(key==="url"){el.type="url";el.required=true;el.pattern="https?://.+";}
+      if(key==="snippets"){el.rows=10;el.spellcheck=false;}
       el.value=cfg.extra[key];
       el.oninput=()=>{cfg.extra[key]=typeof cfg.extra[key]==="number"?Number(el.value):el.value;};
     }
-    if(i===8){
-      field("history","Số mục trong bộ nhớ phiên",[10,30,50,100]);
-      node(card,"small","Double-click để copy. Tắt tiện ích để xóa lịch sử trong bộ nhớ.");
-    }
-    if(i===11)field("zoom","Mức phóng đại",[2,3,4,6,8]);
+    if(i===10)node(card,"small","Vùng ghim di chuyển theo cửa sổ gốc. Thu nhỏ cửa sổ gốc sẽ tạm dừng hình ảnh.");
+    if(i===11)field("zoom","Mức phóng đại",[2,3,4,6,8,12,16]);
     if(i===13)field("minutes","Thời gian (phút)",[5,15,30,60,120,240,480]);
     if(i===14)node(card,"small","Mở Microsoft PowerToys trên hai máy để bật tính năng và ghép cặp.");
-    if(i===15)node(card,"small","Lưu và khôi phục các cửa sổ còn mở trong phiên. Dùng phím tắt tại cửa sổ muốn chia.");
-    if(i===16)node(card,"small","Space trong File Explorer. File PDF mở bằng ứng dụng mặc định.");
     if(i===17)node(card,"small","Nhấp phải vào cổng của project đang chạy để dừng project.");
+    if(i===18||i===19)node(card,"small","Đặt con trỏ trong ô nhập, dùng phím tắt rồi chọn một dòng để chèn. Esc để hủy. Clipboard giữ nguyên.");
     if(i===19){
       field("snippets","Mỗi dòng một mẫu, dạng từ khóa=nội dung");
       const row=node(card,"div","","actions");
-      node(row,"span","Từ khóa + Tab · dùng clipboard");
+      node(row,"span","Từ khóa + Tab");
       toggle(row,!!cfg.extra.expand,value=>cfg.extra.expand=value,"Tab");
-    }
-    if(i===20)field("url","Địa chỉ máy chủ");
-    if(i===22){
-      field("watch","Đường dẫn thư mục (để trống để chọn khi mở)");
-      const select=node(node(card,"label","Khi mã nguồn thay đổi","pt-field"),"select");
-      select.add(new Option("Chỉ theo dõi",""));
-      for(const p of JSON.parse(localStorage.getItem("workspace-projects-v1")||"[]"))
-        select.add(new Option("Restart · "+p.name,p.id));
-      select.value=cfg.extra.restartId||"";
-      select.onchange=()=>cfg.extra.restartId=select.value;
     }
     if(i===23){
       cfg.extra.logFile??="";
       field("logFile","Đường dẫn file log · để trống để xem log project");
-    }
-    if(i===25){
-      field("target","Ngôn ngữ đích",["vi","en","ja","zh-CN","ko","fr","de"]);
-      const row=node(card,"div","","actions");
-      node(row,"span","Sao chép đoạn đang chọn khi nhấn phím tắt");
-      toggle(row,!!cfg.extra.launchFromSelection,value=>cfg.extra.launchFromSelection=value,"Copy");
     }
     if(i===26){
       field("record","Định dạng",["GIF","MP4"]);
@@ -414,10 +439,11 @@
     if(i>=7)button(foot,"Bật và mở",()=>dismiss(true,true));
     button(foot,"Lưu",()=>dismiss(true),"primary");
   }
+  window.powerCatalog=()=>names.flatMap((name,i)=>name?[{name,svg:toolSvg(i),description:translate(descriptions[i]),open:()=>show(i)}]:[]);
   render();
-  window.addEventListener("workspace-language",()=>{status.textContent="";render();});
+  window.addEventListener("workspace-language",()=>{status.textContent="";render();if(runtime&&!editing&&active<0)void commit(false);});
   window.addEventListener("load",()=>{
-    if(window.__TAURI__&&localStorage.getItem(storage))commit();
+    if(window.__TAURI__&&localStorage.getItem(storage)&&!paused&&(cfg.tools.some(t=>t?.on)||cfg.keyboard))commit();
     new MutationObserver(()=>{if(!busy&&!editing&&active<0&&lastColor&&accent()!==lastColor)commit();})
       .observe(document.documentElement,{attributes:true,attributeFilter:["style","data-theme","class"]});
   });

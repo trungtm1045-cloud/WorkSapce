@@ -211,3 +211,7 @@ main:has(#page-database.browsing:not([hidden])) :is(.stats,.statusbar){display:n
 #db-tree .db-source-row button+button:hover {border-color:currentColor}
 #db-tree .db-source-row button:nth-child(3) {color:var(--bad);font-size:16px}
 #db-tree .db-online small::before {content:"● ";color:var(--good)}
+
+[data-env="PROD"]{--env-color:var(--bad)} [data-env="DEV"]{--env-color:var(--good)} [data-env="TEST"]{--env-color:#dd9922}
+.db-source-row button[data-env]:not([data-env=""]),#ex-engine[data-env]:not([data-env=""]){box-shadow:inset 3px 0 var(--env-color);padding-left:10px;color:var(--env-color)}
+.ex-session-bar{overflow-x:auto;scrollbar-width:thin}

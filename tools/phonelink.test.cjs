@@ -4,7 +4,10 @@ const root=path.resolve(__dirname,'..'),target=path.join(root,'src-tauri/target'
 fs.mkdirSync(target,{recursive:true});
 const dir=fs.mkdtempSync(path.join(target,'phonelink-test-'));
 function checkPage(html,name,width){
- const file=path.join(dir,name+'.html');fs.writeFileSync(file,html);
+ const file=path.join(dir,name+'.html');
+ // These desktop assertions check Vietnamese labels, independent of the host OS locale.
+ if(!name.startsWith("phone"))html=html.replace("<script",'<script>localStorage.setItem("workspace.language","vi")</script><script');
+ fs.writeFileSync(file,html);
  const child=spawnSync(process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless','--no-first-run','--disable-background-networking','--disable-gpu','--user-data-dir='+path.join(dir,name),'--window-size='+width+',720','--virtual-time-budget=54000','--dump-dom',pathToFileURL(file).href+(name.startsWith('phone')?'#test-local-qr':'')],{windowsHide:true,encoding:'utf8',timeout:30000,maxBuffer:4000000});
  const result=child.stdout?.match(/<body[^>]*>([\s\S]{0,1300})/i)?.[1];
  if(!result?.startsWith('PASS')) throw Error(name+': '+(result||child.error||child.stderr?.slice(-300)));
@@ -14,6 +17,10 @@ async function developer(){
  const $=id=>document.getElementById(id),tick=(n=80)=>new Promise(r=>setTimeout(r,n)),ok=(v,k)=>{if(!v)throw Error(k);log.push(k)},log=[];
  try{
  await tick(600);
+ for(const page of ["database","api"]){
+   document.querySelector('[data-page="'+page+'"]').click();
+   for(let n=0;n<50&&$("page-"+page).hidden;n++)await tick();
+ }
  const d=window.PhoneDev;
  ok(!!window.devShare&&!!$('inspect-phone').onclick===false&&!!$('api-phone').onclick,'init');
  const raw='{"safe":"Xin chào","X-Api-Key":"bad","child":{"refreshToken":"bad","password":"bad"}}';
@@ -88,6 +95,12 @@ async function desktop(){
  ok($('ip').value==='192.168.1.10','ip');
  ok($('vpn-ip').options.length===2&&$('vpn-ip').options[1].text.includes("Private VPN")&&$('vpn').disabled,'VPN manual');
  $('vpn-ip').value='100.64.2.3';$('vpn-ip').dispatchEvent(new Event("change"));ok(!$('vpn').disabled,'VPN select');
+ window.mockRoutes={'100.127.255.254':'Tailscale','100.128.0.1':'Tailscale','10.1.1.1':'Ethernet'};
+ $('reload').click();await tick();
+ ok($('vpn-ip').options.length===2&&$('vpn').disabled&&$('vpn-status').textContent.includes('Tailscale')&&$('route-summary').textContent.includes('Tailscale'),'VPN adapter changed');
+ window.mockRoutes={};$('reload').click();await tick();
+ ok($('vpn-ip').options.length===1&&$('vpn').disabled&&!$('route-summary').textContent.includes('Tailscale'),'VPN adapter lost');
+ window.mockRoutes=null;
  ok($('ip').options[1].text.includes("Ethernet USB"),"USB");
  $('ip').value='192.168.42.2';$('reload').click();await tick();ok($('ip').value==='192.168.42.2','reload');
  $('ip').value='192.168.1.10';
@@ -233,7 +246,7 @@ function stub(){
  if(action==='ips'&&window.onlyLAN)return ['192.168.1.10'];
  if(action==='ips')return ['192.168.1.10','192.168.42.2'];
  if(action==='adapters')return {'192.168.1.10':'Wi-Fi','192.168.42.2':'Ethernet USB'};
- if(action==='vpn_routes')return {'100.64.2.3':'Private VPN'};
+ if(action==='vpn_routes')return window.mockRoutes||{'100.64.2.3':'Private VPN'};
  if(action==='scan')return {'192.168.1.20:4000':'Desk2'};
  if(action==='pair'||action==='start')window.sessionTest={session:"web-1",url:'https://192.168.1.10:4000',remaining:900,received:[],qr:'<svg xmlns="http://www.w3.org/2000/svg"></svg>'};
  const s=window.sessionTest;

@@ -25,6 +25,8 @@ mod git_tools;
 mod project_build;
 mod project_tools;
 mod tray;
+mod project_cleaner;
+mod local_data;
 mod powertoy;
 mod locale;
 mod studio_probe;
@@ -127,6 +129,8 @@ struct PtySession {
 struct AppState {
     databases: HashMap<String, database::Profile>,
     sys: System,
+    discovered: Option<std::time::Instant>,
+    iis_ports: HashMap<Pid,Vec<u16>>,
     running: HashMap<String, RunningProc>,
     external: HashMap<String, (u32, i64, String)>,
     ptys: HashMap<String, PtySession>,
@@ -136,6 +140,8 @@ impl AppState {
     fn new() -> Self {
         Self {
             sys: System::new(),
+            discovered: None,
+            iis_ports: HashMap::new(),
             databases: HashMap::new(),
             running: HashMap::new(),
             external: HashMap::new(),
@@ -1482,6 +1488,7 @@ fn project_metrics(
     state: SState<'_>,
     ids: Vec<String>,
     paths: Option<HashMap<String, String>>,
+    discover: Option<bool>,
 ) -> Vec<Metrics> {
     let mut st = match state.lock() {
         Ok(state) => state,
@@ -1491,6 +1498,12 @@ fn project_metrics(
     // Giữ System trong state để các lần lấy mẫu CPU có dữ liệu so sánh.
     use sysinfo::{ProcessRefreshKind, UpdateKind};
     let tcp = listeners();
+    let paths=paths.unwrap_or_default();
+    let full=discover.unwrap_or(false) || st.discovered.map_or(true, |last|last.elapsed().as_secs()>=12);
+    let mut children=HashMap::<Pid,Vec<Pid>>::new();
+    let mut external=HashMap::new();
+    let configured_ports;
+    if full {
     st.sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
@@ -1514,10 +1527,7 @@ fn project_metrics(
             .with_cmd(UpdateKind::OnlyIfNotSet)
             .with_cwd(UpdateKind::OnlyIfNotSet),
     );
-    let paths = paths.unwrap_or_default();
-    let mut external = HashMap::new();
-    let mut configured_ports = HashMap::new();
-    let mut children = HashMap::<Pid, Vec<Pid>>::new();
+    let mut detected = HashMap::new();
     for (pid, process) in st.sys.processes() {
         if let Some(parent) = process.parent() {
             children.entry(parent).or_default().push(*pid);
@@ -1533,7 +1543,7 @@ fn project_metrics(
                     .find(|(_, path)| dir.to_string_lossy().eq_ignore_ascii_case(path))
                 {
                     external.insert(id.clone(), (*pid, process.start_time() as i64 * 1000));
-                    configured_ports.insert(*pid, ports);
+                    detected.insert(*pid, ports);
                 }
             }
         } else if !process_ports(process, &tcp).is_empty() {
@@ -1545,6 +1555,31 @@ fn project_metrics(
     st.external = external.iter().filter_map(|(id, (pid, start))| {
         Some((id.clone(), (pid.as_u32(), *start, paths.get(id)?.clone())))
     }).collect();
+    st.discovered=Some(std::time::Instant::now());
+    st.iis_ports=detected;
+    } else {
+        for (pid,process) in st.sys.processes() {
+            if let Some(parent)=process.parent(){children.entry(parent).or_default().push(*pid);}
+        }
+        let mut pending:Vec<_>=st.running.values().map(|r|Pid::from_u32(r.pid))
+            .chain(st.external.values().map(|e|Pid::from_u32(e.0))).collect();
+        let mut known=std::collections::HashSet::new();
+        while let Some(pid)=pending.pop(){
+            if known.insert(pid){if let Some(kids)=children.get(&pid){pending.extend(kids);}}
+        }
+        let targets:Vec<_>=known.into_iter().collect();
+        if !targets.is_empty(){
+            st.sys.refresh_processes_specifics(ProcessesToUpdate::Some(&targets),true,
+                ProcessRefreshKind::nothing().with_cpu().with_memory());
+        }
+        for (id,(pid,start,path)) in &st.external {
+            let pid=Pid::from_u32(*pid);
+            if paths.get(id)==Some(path) && st.sys.process(pid).is_some_and(|p|p.start_time() as i64*1000==*start){
+                external.insert(id.clone(),(pid,*start));
+            }
+        }
+    }
+    configured_ports=&st.iis_ports;
     // sysinfo reports 100% per logical processor. Use the same CPU list
     // sysinfo initialized when refreshing processes above.
     let logical = st.sys.cpus().len();
@@ -1583,7 +1618,7 @@ fn project_metrics(
                 if let Some(process) = st.sys.process(current_pid) {
                     ports.extend(process_ports(process, &tcp));
                     if let Some(site) = configured_ports.get(&current_pid) {
-                        ports.extend_from_slice(site);
+                        ports.extend(site.iter().copied().filter(|p|tcp.get(&4).is_some_and(|v|v.contains(p))));
                     }
                     cpu += process.cpu_usage();
                     mem_bytes = mem_bytes.saturating_add(process.memory());
@@ -2456,7 +2491,7 @@ fn restrict_commands(
 fn window_command_allowed(label: &str, command: &str) -> bool {
     match command {
         "screen_frame" => label.starts_with("screen-"),
-        "note_window" => label == "main" || label.starts_with("note-"),
+        "note_window" | "local_data" => label == "main" || label.starts_with("note-"),
         "note_opacity" => label.starts_with("note-"),
         _ => label == "main",
     }
@@ -2480,6 +2515,9 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| quick_share::startup(app,args)))
         .setup(|app| {
+            if let (Some(window),Some(icon))=(app.get_webview_window("main"),app.default_window_icon()){
+                window.set_icon(icon.clone())?;
+            }
             let handle=app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 use tauri::Manager;
@@ -2500,6 +2538,8 @@ fn main() {
         .manage(phonelink::Link::default())
         .invoke_handler(restrict_commands(tauri::generate_handler![
             phonelink::phone,
+            project_cleaner::project_cleaner,
+            local_data::local_data,
             powertoy::powertoy_config,
             phonelink::screen_frame,
             quick_share::quick_share,
@@ -2556,7 +2596,11 @@ fn main() {
         ]))
         .build(tauri::generate_context!())
         .expect("lỗi khi chạy WorkSpace");
-    let code = app.run_return(|_, _| {});
+    let code = app.run_return(|handle, event| {
+        if matches!(event,tauri::RunEvent::Exit) {
+            handle.state::<powertoy::PowerToy>().shutdown();
+        }
+    });
     if let Err(error) = updates::finish_update() {
         eprintln!("Không khôi phục được bản cập nhật: {error}");
     }

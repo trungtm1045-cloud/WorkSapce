@@ -1,4 +1,4 @@
-require("../ui/locales/vi.js");require("../ui/locales/en.js");require("../ui/i18n.js");
+require("../ui/locales/vi.js");require("../ui/locales/en.js");require("../ui/core/i18n.js");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 global.window={};

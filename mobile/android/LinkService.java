@@ -113,7 +113,7 @@ public final class LinkService extends Service {
             if(!LinkPolicy.canStart(requested,intent==null,opted,Live.pc!=null||intent==null,allowed(this)))return end();
             if(Live.pc==null){
                 Peer saved=new Vault(this).load();
-                if(saved==null||!Peer.endpoint(saved.address))return end();
+                if(saved==null||(!Peer.lan(saved.address)&&!Peer.overlay(saved.address)))return end();
                 Live.attach(this,saved,false);
             }
             if(!Live.settings(this).edit().putBoolean("background",true).commit())return end();

@@ -21,7 +21,8 @@ final class Vault {
     }
     void save(Peer p)throws Exception{
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());
-        byte[] b=new JSONObject().put("address",p.address).put("pin",p.pin).put("secret",p.secret).toString().getBytes("UTF-8");
+        p.remember(p.address);
+        byte[] b=new JSONObject().put("lan",p.lanAddress).put("vpn",p.vpnAddress).put("address",p.address).put("pin",p.pin).put("secret",p.secret).toString().getBytes("UTF-8");
         if(!prefs.edit().putString("iv",Base64.encodeToString(c.getIV(),2)).putString("data",Base64.encodeToString(c.doFinal(b),2)).commit())throw new java.io.IOException();
     }
     Peer load()throws Exception{
@@ -29,7 +30,11 @@ final class Vault {
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(prefs.getString("iv",""),2)));
         JSONObject d=new JSONObject(new String(c.doFinal(Base64.decode(prefs.getString("data",""),2)),"UTF-8"));
-        Peer p=new Peer();p.address=d.getString("address");p.pin=d.getString("pin");p.secret=d.getString("secret");return p;
+        Peer p=new Peer();p.address=d.getString("address");p.pin=d.getString("pin");p.secret=d.getString("secret");
+        String lan=d.optString("lan",""),vpn=d.optString("vpn","");
+        if(Peer.lan(lan))p.lanAddress=lan;
+        if(Peer.overlay(vpn))p.vpnAddress=vpn;
+        p.remember(p.address);return p;
     }
-    void forget(){prefs.edit().clear().commit();try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(ALIAS);}catch(Exception ignored){}}
+    void forget(){prefs.edit().clear().commit();try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(ALIAS);ks.deleteEntry(AwayAccess.ALIAS);}catch(Exception ignored){}}
 }
