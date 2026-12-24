@@ -19,18 +19,87 @@ fn base(key: &str) -> Probe<PathBuf> {
         .filter(|p| p.is_absolute())
         .ok_or("missing")
 }
-fn program(agent: &str) -> Probe<PathBuf> {
-    let path=match agent {
-        "codex"=>base("APPDATA")?.join(r"npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe"),
-        "claude"=>base("APPDATA")?.join(r"npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe"),
-        "agy"=>base("LOCALAPPDATA")?.join(r"agy\bin\agy.exe"),
-        _=>return Err("missing"),
-    };
-    if path.is_file() {
-        Ok(path)
-    } else {
-        Err("missing")
+// Prefer known user/system installations, then search user-configured absolute
+// local PATH directories for native provider executables. No renderer-supplied
+// path, shell shim, current-directory executable or project checkout is run.
+fn program_locations(agent: &str) -> Probe<&'static [(&'static str,&'static str)]> {
+    match agent {
+        "codex"=>Ok(&[
+            ("APPDATA",r"npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe"),
+            ("LOCALAPPDATA",r"Programs\OpenAI\Codex\bin\codex.exe"),
+            ("USERPROFILE",r".local\bin\codex.exe"),
+            ("LOCALAPPDATA",r"Microsoft\WinGet\Links\codex.exe"),
+            ("PROGRAMFILES",r"OpenAI\Codex\bin\codex.exe"),
+        ]),
+        "claude"=>Ok(&[
+            ("APPDATA",r"npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe"),
+            ("USERPROFILE",r".local\bin\claude.exe"),
+            ("LOCALAPPDATA",r"Programs\Claude\bin\claude.exe"),
+            ("LOCALAPPDATA",r"Microsoft\WinGet\Links\claude.exe"),
+        ]),
+        "agy"=>Ok(&[
+            ("LOCALAPPDATA",r"agy\bin\agy.exe"),
+            ("USERPROFILE",r".local\bin\agy.exe"),
+            ("LOCALAPPDATA",r"Microsoft\WinGet\Links\agy.exe"),
+            ("LOCALAPPDATA",r"Programs\antigravity\bin\agy.exe"),
+        ]),
+        _=>Err("missing"),
     }
+}
+fn find_program(agent: &str, root: impl Fn(&str)->Probe<PathBuf>) -> Probe<PathBuf> {
+    program_locations(agent)?.iter()
+        .filter_map(|(key,relative)|root(key).ok().map(|p|p.join(relative)))
+        .find(|p|p.is_file()).ok_or("missing")
+}
+fn cli_names(agent: &str) -> Probe<&'static [&'static str]> {
+    match agent {
+        "codex"=>Ok(&["codex.exe",r"node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe"]),
+        "claude"=>Ok(&["claude.exe",r"node_modules\@anthropic-ai\claude-code\bin\claude.exe"]),
+        "agy"=>Ok(&["agy.exe"]),
+        _=>Err("missing"),
+    }
+}
+fn local_absolute(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        path.is_absolute() && matches!(path.components().next(),
+            Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+    }
+    #[cfg(not(windows))]
+    { path.is_absolute() }
+}
+fn in_source_checkout(dir: &Path) -> bool {
+    dir.ancestors().any(|parent| parent.join(".git").exists()
+        || (parent.join("src-tauri").join("Cargo.toml").is_file() && parent.join("ui").join("index.html").is_file()))
+}
+fn safe_path_dir(dir: &Path, excluded: &[PathBuf]) -> bool {
+    local_absolute(dir) && !excluded.iter().any(|x| dir == x) && !in_source_checkout(dir)
+}
+fn find_path_program(agent: &str, dirs: impl IntoIterator<Item=PathBuf>, excluded: &[PathBuf]) -> Probe<PathBuf> {
+    let names=cli_names(agent)?;
+    for entry in dirs {
+        if !local_absolute(&entry) {continue}
+        let Ok(dir)=entry.canonicalize() else {continue};
+        if !safe_path_dir(&dir,excluded) {continue}
+        for basename in names {
+            let candidate=dir.join(basename);
+            if !candidate.is_file() {continue}
+            let Ok(exe)=candidate.canonicalize() else {continue};
+            if exe.extension().and_then(|v| v.to_str()).is_some_and(|v| v.eq_ignore_ascii_case("exe"))
+                && exe.parent().is_some_and(|parent|safe_path_dir(parent,excluded)) {
+                return Ok(exe)
+            }
+        }
+    }
+    Err("missing")
+}
+fn program(agent: &str) -> Probe<PathBuf> {
+    if let Ok(path)=find_program(agent,base) {return Ok(path)}
+    let excluded=[env::current_dir().ok(),env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf))]
+        .into_iter().flatten().filter_map(|p|p.canonicalize().ok()).collect::<Vec<_>>();
+    let path=env::var_os("PATH").ok_or("missing")?;
+    find_path_program(agent,env::split_paths(&path),&excluded)
 }
 struct Process(Child);
 impl Drop for Process {
@@ -251,12 +320,18 @@ fn isolated(label:&str) -> Probe<Option<PathBuf>> {
     let bytes=label.as_bytes();
     if bytes.len()!=2 || !matches!(bytes[0],b'G'|b'H') || !bytes[1].is_ascii_uppercase() || label=="GA" {return Err("profile")}
     let home=base("LOCALAPPDATA")?.join("WorkSpace").join("studio-profiles").join(label);
-    std::fs::create_dir_all(&home).map_err(|_|"storage")?;
     Ok(Some(home))
+}
+fn initialized_scope(label:&str)->Probe<Option<PathBuf>>{
+    let scope=isolated(label)?;
+    if let Some(path)=&scope{
+        if !profile_directory(path)?{return Err("signedOut")}
+    }
+    Ok(scope)
 }
 fn login_status(label:&str,path:&Path,dir:&Path)->Probe<bool>{
     if codex_label(label) {return Ok(codex(path,label)?.0["status"]=="local")}
-    let isolated=isolated(label)?;
+    let isolated=initialized_scope(label)?;
     if label.starts_with('H') {
         let raw=scoped_output(path,&["auth","status","--json"],dir,isolated.as_deref())?;
         return serde_json::from_str::<Value>(&raw).map_err(|_|"protocol")?["loggedIn"].as_bool().ok_or("protocol")
@@ -265,8 +340,19 @@ fn login_status(label:&str,path:&Path,dir:&Path)->Probe<bool>{
     Ok(raw.trim().starts_with("Signed in as "))
 }
 pub fn profile_info(label:&str)->Probe<Value>{
-    if codex_label(label){return Ok(codex(&program("codex")?,label)?.0)}
-    let home=isolated(label)?;
+    if codex_label(label){
+        // A clean installation has no added Codex accounts. Polling account
+        // status must not initialize homes or pretend the default slot exists.
+        if codex_profile_paths(&codex_profile_root()?,label)?.is_none(){
+            return Ok(json!({"label":label,"status":"uninitialized","windows":[]}))
+        }
+        return Ok(codex(&program("codex")?,label)?.0)
+    }
+    let home=match initialized_scope(label){
+        Ok(home)=>home,
+        Err("signedOut")=>return Ok(json!({"label":label,"status":"uninitialized","windows":[]})),
+        Err(err)=>return Err(err)
+    };
     let dir=base("LOCALAPPDATA")?.join("WorkSpace").join("studio-check");
     std::fs::create_dir_all(&dir).map_err(|_|"storage")?;
     let claude=label.starts_with('H');
@@ -278,9 +364,10 @@ pub fn profile_info(label:&str)->Probe<Value>{
     } else {vec![]};
     Ok(json!({"label":label,"status":if ok{"local"}else{"signedOut"},"windows":windows}))
 }
+// Serializes all authentication mutations, regardless of the originating view.
+static AUTH_MUTATION:std::sync::Mutex<()>=std::sync::Mutex::new(());
 pub fn login_empty(label:&str)->Probe<Value>{
-    static LOGIN:std::sync::Mutex<()>=std::sync::Mutex::new(());
-    let _guard=LOGIN.try_lock().map_err(|_|"busy")?;
+    let _guard=AUTH_MUTATION.try_lock().map_err(|_|"busy")?;
     let codex=codex_label(label);
     let claude=label.starts_with('H');
     let scoped=if codex{None}else{isolated(label)?};
@@ -288,12 +375,21 @@ pub fn login_empty(label:&str)->Probe<Value>{
     let root=base("LOCALAPPDATA")?.join("WorkSpace-Spike0").join("trial-01");
     let home=root.join(format!("home-{label}"));
     let dir=root.join(format!("fake-{label}"));
-    std::fs::create_dir_all(&dir).map_err(|_|"profile")?;
-    if codex{std::fs::create_dir_all(&home).map_err(|_|"profile")?;}
+    if codex {let _=codex_profile_paths(&root,label)?;}
+    // Only this explicit login action may initialize an empty Codex profile.
+    std::fs::create_dir_all(&dir).map_err(|_|"storage")?;
+    if codex{std::fs::create_dir_all(&home).map_err(|_|"storage")?;}
+    if let Some(scope)=&scoped{std::fs::create_dir_all(scope).map_err(|_|"storage")?;}
     if login_status(label,&path,&dir)? {return Ok(json!(true))}
     let args:&[&str]=if codex{&["-c","cli_auth_credentials_store=\"keyring\"","login"]}else if claude{&["auth","login","--claudeai"]}else{&["login"]};
     let mut proc=spawn_scoped(&path,args,&dir,if codex{Some(&home)}else{None},scoped.as_deref())?;
-    for _ in 0..720 {
+    // The CLI owns its browser login; discard (never log) auth-flow output,
+    // so a full pipe cannot block completion. No credentials are supplied via stdin.
+    drop(proc.0.stdin.take());
+    if let Some(mut out)=proc.0.stdout.take(){
+        thread::spawn(move||{let _=std::io::copy(&mut out,&mut std::io::sink());});
+    }
+    for _ in 0..1200 {
         if let Some(exit)=proc.0.try_wait().map_err(|_|"launch")? {
             if !exit.success() || !login_status(label,&path,&dir)? {return Err("signedOut")}
             return Ok(json!(true));
@@ -302,20 +398,108 @@ pub fn login_empty(label:&str)->Probe<Value>{
     }
     Err("timeout")
 }
+fn logout_target(label:&str,confirm_shared:bool)->Probe<(&'static str,&'static [&'static str])>{
+    if codex_label(label){
+        return Ok(("codex",&["-c","cli_auth_credentials_store=\"keyring\"","logout"]));
+    }
+    let bytes=label.as_bytes();
+    if bytes.len()==2 && bytes[0]==b'H' && bytes[1].is_ascii_uppercase(){
+        return Ok(("claude",&["auth","logout"]));
+    }
+    // Antigravity's official CLI shares the OS keyring across local surfaces.
+    // We cannot prove that isolated HOME paths prevent account-wide logout.
+    if label=="G" {
+        return if confirm_shared {Ok(("agy",&["logout"]))} else {Err("sharedAuthScope")};
+    }
+    if bytes.len()==2 && bytes[0]==b'G' && bytes[1].is_ascii_uppercase() {
+        return Err("sharedAuthScope");
+    }
+    Err("profile")
+}
+fn auth_command_exit(path:&Path,args:&[&str],dir:&Path,home:Option<&Path>,scope:Option<&Path>)->Probe<i32>{
+    let mut proc=spawn_scoped(path,args,dir,home,scope)?;
+    drop(proc.0.stdin.take());
+    if let Some(mut out)=proc.0.stdout.take(){
+        thread::spawn(move||{let _=std::io::copy(&mut out,&mut std::io::sink());});
+    }
+    for _ in 0..120 {
+        if let Some(exit)=proc.0.try_wait().map_err(|_|"launch")?{
+            return exit.code().ok_or("protocol")
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    Err("timeout")
+}
+fn claude_logout_status(path:&Path,dir:&Path,scope:&Path)->Probe<bool>{
+    // Current Claude CLI reports its effective config directory in JSON. Require
+    // that proof before removing any credential; older CLI versions fail closed.
+    let raw=scoped_output(path,&["auth","status"],dir,Some(scope))?;
+    let info:Value=serde_json::from_str(&raw).map_err(|_|"protocol")?;
+    let config=info["configDirectory"].as_str().ok_or("sharedAuthScope")?;
+    let actual=Path::new(config).canonicalize().map_err(|_|"sharedAuthScope")?;
+    if scope.canonicalize().map_err(|_|"sharedAuthScope")? != actual {return Err("sharedAuthScope")}
+    info["loggedIn"].as_bool().ok_or("protocol")
+}
+pub(super) fn logout_profile(label:&str,confirm_shared:bool)->Probe<Value>{
+    let _guard=AUTH_MUTATION.try_lock().map_err(|_|"busy")?;
+    let (vendor,args)=logout_target(label,confirm_shared)?;
+    let path=program(vendor)?;
+    let root=base("LOCALAPPDATA")?.join("WorkSpace-Spike0").join("trial-01");
+    let profile_home=root.join(format!("home-{label}"));
+    // Shared Anti may be logged in independently of the Studio login dialog.
+    let dir=if vendor=="agy"{
+        let scratch=base("LOCALAPPDATA")?.join("WorkSpace").join("studio-check");
+        std::fs::create_dir_all(&scratch).map_err(|_|"storage")?;scratch
+    }else{root.join(format!("fake-{label}"))};
+    if !dir.is_dir(){return Err("profile")}
+    let home=if vendor=="codex" {
+        if !profile_home.is_dir(){return Err("profile")}
+        Some(profile_home.as_path())
+    }else{None};
+    let scope=if vendor=="claude"{initialized_scope(label)?}else{None};
+    let signed_in=||match vendor{
+        "codex"=>login_status(label,&path,&dir),
+        "claude"=>claude_logout_status(&path,&dir,scope.as_deref().ok_or("profile")?),
+        "agy"=>match auth_command_exit(&path,&["login","--status"],&dir,None,None)?{
+            0=>Ok(true),1=>Ok(false),_=>Err("protocol")
+        },
+        _=>Err("profile")
+    };
+    if !signed_in()?{return Ok(json!(true))}
+    if auth_command_exit(&path,args,&dir,home,scope.as_deref())?!=0 {return Err("logoutFailed")}
+    if signed_in()?{return Err("logoutFailed")}
+    Ok(json!(true))
+}
+fn codex_profile_root()->Probe<PathBuf>{
+    Ok(base("LOCALAPPDATA")?.join("WorkSpace-Spike0").join("trial-01"))
+}
+fn profile_directory(path:&Path)->Probe<bool>{
+    match std::fs::metadata(path){
+        Ok(meta) if meta.is_dir()=>Ok(true),
+        Ok(_)=>Err("profile"),
+        Err(err) if err.kind()==std::io::ErrorKind::NotFound=>Ok(false),
+        Err(_)=>Err("storage"),
+    }
+}
+fn codex_profile_paths(root:&Path,label:&str)->Probe<Option<(PathBuf,PathBuf)>>{
+    if !codex_label(label){return Err("profile")}
+    let home=root.join(format!("home-{label}"));
+    let dir=root.join(format!("fake-{label}"));
+    // Inspect presence only. Never read or overwrite legacy auth material.
+    match std::fs::symlink_metadata(home.join("auth.json")){
+        Ok(_)=>return Err("authStore"),
+        Err(err) if err.kind()==std::io::ErrorKind::NotFound=>{},
+        Err(_)=>return Err("storage"),
+    }
+    if !profile_directory(&home)? || !profile_directory(&dir)?{
+        return Ok(None)
+    }
+    Ok(Some((home,dir)))
+}
 fn connect_codex(path: &Path, label: &str, cwd: Option<&Path>) -> Probe<Server> {
-    if !codex_label(label) {
-        return Err("profile");
-    }
-    let root = base("LOCALAPPDATA")?
-        .join("WorkSpace-Spike0")
-        .join("trial-01");
-    let home = root.join(format!("home-{label}"));
-    let dir = root.join(format!("fake-{label}"));
-    if !home.is_dir() || !cwd.unwrap_or(&dir).is_dir() {
-        return Err("profile");
-    }
-    if home.join("auth.json").exists() {
-        return Err("profile");
+    let (home,dir)=codex_profile_paths(&codex_profile_root()?,label)?.ok_or("signedOut")?;
+    if let Some(cwd)=cwd{
+        if !profile_directory(cwd)?{return Err("profile")}
     }
     let mut s = Server::start(spawn(
         path,
@@ -355,20 +539,27 @@ fn connect_codex(path: &Path, label: &str, cwd: Option<&Path>) -> Probe<Server> 
     s.send(json!({"jsonrpc":"2.0","method":"initialized"}))?;
     Ok(s)
 }
+// App-server GetAccountResponse.account is explicitly nullable. A missing or
+// malformed field is a protocol error, not proof of sign-out. Only a verifiable
+// ChatGPT account can own a Studio subscription-backed conversation.
+fn codex_account_identity(info:&Value)->Probe<Option<String>>{
+    let acc=info.get("account").ok_or("protocol")?;
+    if acc.is_null(){return Ok(None)}
+    let kind=acc["type"].as_str().ok_or("protocol")?;
+    if kind!="chatgpt"{return Err("accountType")}
+    let email=acc["email"].as_str().map(|s|s.trim().to_lowercase())
+        .filter(|s|!s.is_empty()).ok_or("identity")?;
+    Ok(Some(email))
+}
 fn codex(path: &Path, label: &str) -> Probe<(Value, Option<String>)> {
-    let mut s = connect_codex(path, label, None)?;
-    let info = s.rpc(2, "account/read", json!({"refreshToken":false}))?;
-    let acc = &info["account"];
-    if acc.is_null() {
-        return Ok((json!({"label":label,"status":"signedOut"}), None));
-    }
-    if acc["type"] != "chatgpt" {
-        return Err("profile");
-    }
-    let identity = acc["email"]
-        .as_str()
-        .map(|s| s.trim().to_lowercase())
-        .filter(|s| !s.is_empty());
+    let mut s=match connect_codex(path,label,None){
+        Ok(s)=>s,
+        Err("signedOut")=>return Ok((json!({"label":label,"status":"uninitialized","windows":[]}),None)),
+        Err(err)=>return Err(err),
+    };
+    let info=s.rpc(2,"account/read",json!({"refreshToken":false}))?;
+    let identity=codex_account_identity(&info)?;
+    if identity.is_none(){return Ok((json!({"label":label,"status":"signedOut","windows":[]}),None))}
     let quota = s.rpc(3, "account/rateLimits/read", json!({}));
     let limits = quota
         .as_ref()
@@ -487,5 +678,79 @@ mod tests {
     #[test]
     fn refuses_unknown_commands() {
         assert!(program("cmd.exe").is_err())
+    }
+    #[test]
+    fn clean_codex_profile_is_uninitialized_without_creating_directories(){
+        let fixture=tempfile::tempdir().unwrap();
+        let root=fixture.path().join("new-user").join("trial-01");
+        assert_eq!(codex_profile_paths(&root,"A"),Ok(None));
+        assert_eq!(codex_profile_paths(&root,"B"),Ok(None));
+        assert!(!root.exists());
+        let home=root.join("home-A");
+        let dir=root.join("fake-A");
+        std::fs::create_dir_all(&home).unwrap();
+        assert_eq!(codex_profile_paths(&root,"A"),Ok(None));
+        assert!(!dir.exists());
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(codex_profile_paths(&root,"A"),Ok(Some((home.clone(),dir))));
+        assert_eq!(codex_profile_paths(&root,"B"),Ok(None));
+        // Fixture is an empty marker, not an actual credential file.
+        std::fs::write(home.join("auth.json"),b"").unwrap();
+        assert_eq!(codex_profile_paths(&root,"A"),Err("authStore"));
+        assert_eq!(codex_profile_paths(&root,"../A"),Err("profile"));
+    }
+    #[test]
+    fn codex_schema_distinguishes_signed_out_and_unusable_accounts(){
+        assert_eq!(codex_account_identity(&json!({"account":null})),Ok(None));
+        assert_eq!(codex_account_identity(&json!({})),Err("protocol"));
+        assert_eq!(codex_account_identity(&json!({"account":{"type":"apiKey"}})),Err("accountType"));
+        assert_eq!(codex_account_identity(&json!({"account":{"type":"amazonBedrock"}})),Err("accountType"));
+        assert_eq!(codex_account_identity(&json!({"account":{"type":"gcp"}})),Err("accountType"));
+        assert_eq!(codex_account_identity(&json!({"account":{"type":"chatgpt","email":null}})),Err("identity"));
+        assert_eq!(codex_account_identity(&json!({"account":{"type":"chatgpt","email":" person@example.invalid "}})),Ok(Some("person@example.invalid".into())));
+    }
+    #[test]
+    fn logout_is_provider_scoped_and_shared_anti_requires_confirmation(){
+        assert_eq!(logout_target("A",false),Ok(("codex",&["-c","cli_auth_credentials_store=\"keyring\"","logout"][..])));
+        assert_eq!(logout_target("CXG",false).unwrap().0,"codex");
+        assert_eq!(logout_target("HA",false),Ok(("claude",&["auth","logout"][..])));
+        assert_eq!(logout_target("G",false),Err("sharedAuthScope"));
+        assert_eq!(logout_target("G",true),Ok(("agy",&["logout"][..])));
+        assert_eq!(logout_target("GB",true),Err("sharedAuthScope"));
+        assert_eq!(logout_target("../other",true),Err("profile"));
+    }
+    #[test]
+    fn finds_desktop_codex_and_native_cli_installations() {
+        let home=tempfile::tempdir().unwrap();
+        let locate=|key:&str|if key=="LOCALAPPDATA" { Ok(home.path().to_path_buf()) } else { Err("missing") };
+        assert_eq!(find_program("codex",locate),Err("missing"));
+        let exe=home.path().join(r"Programs\OpenAI\Codex\bin\codex.exe");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe,b"fixture").unwrap();
+        assert_eq!(find_program("codex",locate),Ok(exe));
+        assert_eq!(find_program("cmd.exe",locate),Err("missing"));
+        assert_eq!(find_program("agy",locate),Err("missing"));
+    }
+    #[test]
+    fn custom_path_discovery_stays_native_and_ignores_projects() {
+        let temp=tempfile::tempdir().unwrap();
+        let current=temp.path().join("Current");
+        let repo=temp.path().join("renamed-checkout");
+        let installed=temp.path().join("Other User").join("Tools custom");
+        let wrapper=temp.path().join("npm custom");
+        for dir in [&current,&repo,&installed,&wrapper] {std::fs::create_dir_all(dir).unwrap();}
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        for dir in [&current,&repo,&installed] {std::fs::write(dir.join("codex.exe"),b"fixture").unwrap();}
+        std::fs::write(installed.join("agy.exe"),b"fixture").unwrap();
+        std::fs::write(installed.join("claude.exe"),b"fixture").unwrap();
+        std::fs::write(wrapper.join("codex.cmd"),b"fixture").unwrap();
+        let excluded=vec![current.canonicalize().unwrap()];
+        let rejected=vec![PathBuf::from("."),PathBuf::from("relative-bin"),current.clone(),repo.clone(),wrapper.clone()];
+        assert_eq!(find_path_program("codex",rejected.clone(),&excluded),Err("missing"));
+        let mut dirs=rejected;dirs.push(installed.clone());
+        for (agent,filename) in [("codex","codex.exe"),("agy","agy.exe"),("claude","claude.exe")] {
+            assert_eq!(find_path_program(agent,dirs.clone(),&excluded),Ok(installed.join(filename).canonicalize().unwrap()));
+        }
+        assert_eq!(find_path_program("cmd.exe",dirs,&excluded),Err("missing"));
     }
 }

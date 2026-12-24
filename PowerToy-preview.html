@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PowerToy · WorkSpace</title>
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#191e25;--inset:#12171d;--line:#303945;--text:#eff3f6;--sub:#b8c3ce;--mut:#98a7b7;--accent:#ffad76;--sel:#243039;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",sans-serif}
+main{max-width:1260px;margin:auto;padding:32px clamp(16px,4vw,58px)}
+header,.actions,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}header{margin:16px 0 24px}nav,small,footer,p{color:var(--sub);font-size:13px}
+nav{display:flex;gap:12px;align-items:center}nav span{color:var(--accent)}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:-.7px}h2{font-size:19px}
+button,input,select{font:inherit;background:var(--inset);color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer}
+button:hover,select:hover{border-color:#78889c}button:focus-visible{outline:2px solid var(--accent)}
+.primary{color:#241608;background:var(--accent);font-weight:600}button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+[hidden]{display:none!important}
+.pt-card small,.pt-modal small{color:var(--sub);line-height:1.5}
+.pt-card .actions{flex-wrap:wrap}
+.pt-card .actions:last-child{margin-top:auto}
+.pt-card input[type=color]{width:38px;padding:3px}
+.pt-card .pt-key{font:13px var(--mono);color:var(--accent);background:var(--inset)}
+.pt-card .pt-toggle{position:relative;box-sizing:border-box;flex:none;width:40px;height:22px;min-height:22px;border:0;border-radius:15px;background:var(--mut);padding:0;transition:background-color .2s ease}
+.pt-card .pt-toggle:before{content:"";position:absolute;left:3px;top:3px;background:var(--panel);width:16px;height:16px;border-radius:50%;transition:transform .2s cubic-bezier(.2,.7,.3,1)}
+.pt-card .pt-toggle[aria-checked=true]{background:var(--accent)}
+.pt-card .pt-toggle[aria-checked=true]:before{transform:translateX(18px)}
+dialog.pt-modal{width:min(790px,94vw);max-height:92vh;overflow:auto;padding:22px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px}
+.pt-modal::backdrop{background:#0009}
+.pt-modal>*,.pt-keys>div{margin:6px 3px}
+.pt-modal small{display:block}
+.pt-modal button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.pt-keys{overflow:auto;padding:6px 0}
+.pt-keys>div{display:flex;gap:4px;min-width:590px}
+.pt-keys button{flex:1;padding:6px 4px;font:12px var(--mono)}
+.pt-modal>.actions:last-child{justify-content:flex-end}
+.pt-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pt-settings label{display:grid;gap:5px;align-content:end;color:var(--sub);font-size:12px}
+.pt-settings :is(select,input){min-width:0;width:100%;box-sizing:border-box}
+.pt-settings input[type=range]{accent-color:var(--accent);padding:0;height:18px;cursor:pointer}
+.pt-settings output{color:var(--accent);font:12px var(--mono)}
+
+
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.tile{position:relative;height:164px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:13px;transition:background .18s,border-color .18s}
+.tile:hover{background:#202730;border-color:#546171}
+.open{display:flex;flex-direction:column;align-items:stretch;width:100%;height:100%;background:none;border:0;text-align:left;padding:19px;gap:10px}
+.open strong{font-size:15px;letter-spacing:-.2px}
+.open .row{padding-right:46px;flex-wrap:nowrap}
+.glyph{display:grid;flex:none;place-items:center;width:33px;height:33px;background:#27303a;color:#afc4db;border-radius:9px}
+.tile:has([aria-checked=true]) .glyph,dialog .glyph{color:var(--accent);background:#382c26}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tile>.pt-toggle{position:absolute;right:18px;top:24px}
+.bottom{margin-top:auto;display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
+.bottom svg{margin-left:auto;width:17px}
+kbd{font:12px var(--mono);border:1px solid #35404d;border-radius:5px;background:var(--inset);padding:4px 7px;color:var(--sub)}
+footer{margin-top:24px;border-top:1px solid var(--line);padding-top:15px}
+dialog.options{width:min(530px,94vw);border-radius:16px;padding:0;max-height:90vh;background:var(--panel);color:var(--text);border:1px solid #3b4654;box-shadow:0 24px 100px #0008}
+dialog::backdrop{background:#03060bb5;backdrop-filter:blur(4px)}
+.options header{margin:0;padding:18px 22px;border-bottom:1px solid var(--line)}
+.content{padding:20px 22px;display:grid;gap:18px}
+.content .row{justify-content:space-between}
+.options footer{margin:0;padding:16px 22px;justify-content:flex-end;background:#151a21}
+.close{border:0;background:none;font-size:20px;color:var(--sub);padding:0 6px}
+.content .pt-settings{gap:16px}
+.content input[type=color]{height:37px;padding:4px;min-width:42px}
+.content .pt-toggle{position:relative}
+.content .actions{gap:7px}
+.content .pt-key{color:var(--accent);font:13px var(--mono)}
+.content output{display:block}
+#status{color:var(--accent)}
+@media(max-width:990px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:660px){.grid{grid-template-columns:1fr}.open strong{font-size:14px}.tile{height:174px}.open{padding:16px}.tile>.pt-toggle{right:14px;top:21px}}
+</style>
+<main><nav>WorkSpace <b>›</b> Hỗ trợ <b>›</b> <span>PowerToy</span></nav>
+<header><h1>PowerToy</h1><small id="count"></small></header>
+<div class="grid" id="helper-power"></div>
+<footer><span>Bản xem trước · Các thay đổi chỉ lưu trong trình duyệt</span><span id="status" role="status"></span></footer></main>
+<dialog class="options" aria-labelledby="heading"></dialog>
+<script>
+"use strict";
+(()=>{
+  const root=document.getElementById("helper-power");
+  if(!root)return;
+  const translate=value=>value;
+  const names=["Alt+Tab per monitor","Always On Top","Color Picker","Screen Ruler","Screen Shot","Find My Mouse","Keyboard Manager"];
+  const descriptions=[
+    "Chuyển cửa sổ trên màn hình chứa chuột. Giữ phím bổ trợ và nhấn phím tắt nhiều lần.",
+    "Ghim hoặc bỏ ghim cửa sổ hiện tại.",
+    "Nhấp vào điểm cần lấy màu để sao chép mã.",
+    "Ctrl + 1–6 · Vùng, hai chiều, ngang, dọc, tròn, elip. U đổi đơn vị.",
+    "Kéo chọn vùng, chú thích rồi nhấn Ctrl + C hoặc Ctrl + S.",
+    "Nhấp chuột để kết thúc hiệu ứng.",
+    "Chọn một phím nguồn rồi đặt phím hoặc tổ hợp thay thế."
+  ];
+  const defaults=[[9,1],[84,10],[67,12],[82,10],[83,9],[70,12]];
+  const storage="workspace-power-preview-v1";
+  let cfg={tools:defaults.map(([key,mods])=>({key,mods,on:key===9||key===84||key===67||key===70})),keyboard:false,rows:[],format:"HEX",mouse:""};
+  try{const saved=JSON.parse(localStorage.getItem(storage));if(saved?.tools?.length===6)cfg=saved;}catch{}
+  let settings={unit:"px",cmPerPx:0.02645833,radius:85,stroke:2,shade:65,tint:0,spotShape:"circle",spotFill:"#ffffff",...cfg.visual};
+  cfg.visual=settings;
+  const labels={8:"Backspace",9:"Tab",13:"Enter",16:"Shift",17:"Ctrl",18:"Alt",19:"Pause",20:"Caps",27:"Esc",32:"Space",33:"PgUp",34:"PgDn",35:"End",36:"Home",37:"←",38:"↑",39:"→",40:"↓",45:"Ins",46:"Del",91:"Win",92:"Win R",93:"Menu",106:"Num *",107:"Num +",109:"Num -",110:"Num .",111:"Num /",144:"Num Lock",145:"Scroll",186:";",187:"=",188:",",189:"-",190:".",191:"/",192:"~",219:"[",220:"\\",221:"]",222:"'"};
+  for(let k=48;k<=90;k++)if(k<58||k>=65)labels[k]=String.fromCharCode(k);
+  for(let i=0;i<24;i++)labels[112+i]="F"+(i+1);
+  for(let i=0;i<10;i++)labels[96+i]="Num "+i;
+  const mods=[["Win",8],["Ctrl",2],["Alt",1],["Shift",4]];
+  const caption=(k,m)=>mods.filter(([,bit])=>m&bit).map(([n])=>n).concat(labels[k]||"Chọn phím").join(" + ");
+  const accent=()=>getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#72c4fa";
+  const status=document.querySelector("#status");
+  status.role="status";
+  let editing=false;
+  function node(parent,tag,text,cls){
+    const n=document.createElement(tag);
+    if(cls)n.className=cls;
+    n.textContent=translate(text||"");parent.append(n);return n;
+  }
+  function button(parent,text,click,cls){
+    const b=node(parent,"button",text,cls);b.type="button";b.onclick=click;return b;
+  }
+  function toggle(parent,on,fn,label){
+    const b=button(parent,"",()=>{
+      fn(!on);
+      const problem=conflict();
+      if(problem){fn(on);(active>=0?feedback:status).textContent=problem;return;}
+      on=!on;
+      b.setAttribute("aria-checked",String(on));
+      apply(false);
+    },"pt-toggle");
+    b.setAttribute("role","switch");b.setAttribute("aria-checked",on);b.setAttribute("aria-label",label);
+  }
+  function conflict(){
+    const seen=new Set();
+    for(const t of cfg.tools){
+      const id=caption(t.key,t.mods);
+      if(seen.has(id))return "Trùng phím tắt "+id;
+      seen.add(id);
+    }
+    const keys=new Set();
+    for(const r of cfg.rows){
+      if(keys.has(r.key))return "Phím "+labels[r.key]+" đã được gán.";
+      if(r.key===r.action&&!r.mods)return "Chọn phím thay thế khác phím nguồn.";
+      if(cfg.keyboard&&r.on&&cfg.tools.some(t=>t.on&&t.key===r.key))return "Phím "+labels[r.key]+" đang dùng trong PowerToy.";
+      keys.add(r.key);
+    }
+  }
+  function edit(index,row){
+    editing=true;
+    const dialog=node(document.body,"dialog",null,"pt-modal");
+    const binding={...(row||cfg.tools[index]||{on:true,key:0,action:0,mods:0})};
+    const remap=index===6;
+    node(dialog,"h3",names[index]);
+    const source=remap?button(dialog,"",()=>{field="key";refresh();}):null;
+    let field=remap&&!row?"key":remap?"action":"key";
+    const target=button(dialog,"",()=>{field=remap?"action":"key";refresh();});
+    const modBar=node(dialog,"div",null,"actions");
+    const modButtons=mods.map(([n,bit])=>button(modBar,n,()=>{binding.mods^=bit;refresh();}));
+    node(dialog,"small","Nhấn phím hoặc chọn trên bàn phím. Có thể chọn Win và Alt ở đây.");
+    const keyboard=node(dialog,"div",null,"pt-keys");
+    const warning=node(dialog,"small");
+    function choose(k,m){
+      if(!labels[k])return;
+      binding[field]=k;
+      if(field==="action"||!remap){
+        if(m)binding.mods=m;
+      }else field="action";
+      refresh();
+    }
+    const layout=[[27,...Array.from({length:12},(_,i)=>112+i)],[192,49,50,51,52,53,54,55,56,57,48,189,187,8],[9,81,87,69,82,84,89,85,73,79,80,219,221,220],[20,65,83,68,70,71,72,74,75,76,186,222,13],[16,90,88,67,86,66,78,77,188,190,191,38],[17,91,18,32,37,40,39,36,35,33,34,45,46]];
+    for(const line of layout){
+      const lineBox=node(keyboard,"div");
+      for(const k of line)button(lineBox,labels[k],()=>choose(k));
+    }
+    dialog.onkeydown=e=>{
+      if(e.key==="Escape")return;
+      e.stopPropagation();e.preventDefault();
+      if([16,17,18,91,92].includes(e.keyCode)||e.repeat)return;
+      choose(e.keyCode,+e.altKey+2*e.ctrlKey+4*e.shiftKey+8*e.metaKey);
+    };
+    function refresh(){
+      const isSource=remap&&field==="key";
+      modBar.hidden=isSource;
+      if(source){source.textContent="Từ · "+caption(binding.key,0);source.classList.toggle("primary",isSource);}
+      target.textContent=(remap?"Sang · ":"")+caption(remap?binding.action:binding.key,binding.mods);
+      target.classList.toggle("primary",!isSource);
+      modButtons.forEach((b,i)=>b.setAttribute("aria-pressed",!!(binding.mods&mods[i][1])));
+    }
+    const actions=node(dialog,"div",null,"actions");
+    button(actions,"Hủy",()=>dialog.close());
+    if(!remap)button(actions,"Mặc định",()=>{[binding.key,binding.mods]=defaults[index];refresh();});
+    button(actions,"Lưu",()=>{
+      if(!binding.key||remap&&!binding.action||!remap&&!binding.mods){warning.textContent="Chọn đủ phím. Phím tắt cần có phím bổ trợ.";return;}
+      if(!remap&&[16,17,18,91,92].includes(binding.key)){
+        warning.textContent="Chọn phím chính ngoài Ctrl, Alt, Shift và Win.";return;
+      }
+      const before=structuredClone(cfg);
+      if(!remap)cfg.tools[index]=binding;
+      else if(row)cfg.rows[cfg.rows.indexOf(row)]=binding;
+      else cfg.rows.push(binding);
+      const err=conflict();
+      if(err){
+        if(row)cfg.rows[cfg.rows.indexOf(binding)]=row;
+        else if(remap)cfg.rows.pop();
+        else cfg.tools[index]=before.tools[index];
+        warning.textContent=err;return;
+      }
+      dialog.close();apply();
+    },"primary");
+    dialog.onclose=()=>{editing=false;dialog.remove();};
+    refresh();dialog.showModal();
+  }
+  function visualControls(card,i){
+    const group=node(card,"div",null,"pt-settings");
+    function field(title,tag="input"){
+      const label=node(group,"label",title);
+      return node(label,tag);
+    }
+    function options(title,key,values){
+      const input=field(title,"select");
+      for(const [value,name] of Object.entries(values))input.add(new Option(translate(name),value));
+      input.value=settings[key];
+      input.onchange=()=>{settings[key]=input.value;apply(false);};
+    }
+    if(i===3){
+      options("Đơn vị","unit",{px:"px",cm:"cm",mm:"mm",in:"inch"});
+      const scale=field("1 px = … cm");
+      scale.type="number";scale.step="any";scale.min="0.00000001";scale.required=true;
+      scale.value=settings.cmPerPx;
+      scale.onchange=()=>{
+        if(!scale.reportValidity())return;
+        settings.cmPerPx=scale.valueAsNumber;apply(false);
+      };
+      node(card,"small","Mặc định theo 96 DPI. Đo một vật có chiều dài đã biết rồi lấy số cm chia cho số px để hiệu chỉnh.");
+      return;
+    }
+    options("Hình dạng","spotShape",{circle:"Tròn",ellipse:"Elip",square:"Vuông",diamond:"Thoi"});
+    const fill=field("Màu bên trong");
+    fill.type="color";fill.value=settings.spotFill;
+    fill.onchange=()=>{
+      settings.spotFill=fill.value;
+      if(!settings.tint)settings.tint=25;
+      apply();
+    };
+    function slider(title,key,min,max,suffix){
+      const input=field(title);input.type="range";input.min=min;input.max=max;input.value=settings[key];
+      const output=node(input.parentNode,"output");
+      input.oninput=()=>{output.value=input.value+suffix;};
+      input.oninput();
+      input.onchange=()=>{settings[key]=input.valueAsNumber;apply(false);};
+    }
+    slider("Bán kính","radius",20,450," px");
+    slider("Độ dày viền","stroke",0,24," px");
+    slider("Độ tối xung quanh","shade",0,100,"%");
+    slider("Độ đậm màu bên trong","tint",0,100,"%");
+  }
+  const paths=[
+    'M3 4h18v12H3z M8 20h8 M12 16v4 M7 10h10 M9 8l-2 2 2 2 M15 8l2 2-2 2',
+    'M10 4l10 10 M12 6l-5 5-3 1 8 8 1-3 5-5 M8 16l-5 5',
+    'M15 8l4-4a2 2 0 0 1 3 3l-4 4 M13 6l6 6 M14 8L4 18l-1 4 4-1 10-10',
+    'M2 16L16 2l6 6L8 22z M6 12l3 3 M10 8l2 2 M14 4l3 3',
+    'M3 9V4h5 M16 4h5v5 M21 15v5h-5 M8 20H3v-5 M8 9h8v6H8z',
+    'M19 10a8 8 0 1 0-9 9 M12 12l9 4-4 1-1 4z M12 1v5 M1 12h5',
+    'M2 5h20v14H2z M6 9h1m3 0h1m3 0h1m3 0h.2 M6 12h1m3 0h1m3 0h1m3 0h.2 M8 15h8'
+  ];
+  function glyph(parent,i){
+    const span=node(parent,"span","","glyph");
+    span.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>';
+  }
+  const brief=["Chuyển cửa sổ trên màn hình có chuột.","Ghim cửa sổ và tùy chỉnh viền ngoài.","Lấy mã màu tại vị trí con trỏ.","Đo kích thước và khoảng cách trên màn hình.","Chụp vùng chọn và thêm chú thích.","Làm nổi bật vị trí con trỏ.","Gán lại phím hoặc tổ hợp phím."];
+  const modal=document.querySelector(".options");
+  let active=-1,backup;
+  function count(){
+    document.querySelector("#count").textContent=(cfg.tools.filter(t=>t.on).length+Number(cfg.keyboard))+" / 7 tiện ích đang bật";
+  }
+  function persist(){
+    try{localStorage.setItem(storage,JSON.stringify(cfg));}catch{}
+    count();
+  }
+  function apply(refresh=true){
+    if(active>=0){if(refresh)panel();return;}
+    persist();
+  }
+  function render(){
+    root.replaceChildren();
+    names.forEach((name,i)=>{
+      const tile=node(root,"section","","tile pt-card");
+      const open=button(tile,"",()=>show(i),"open");
+      open.setAttribute("aria-haspopup","dialog");
+      const title=node(open,"span","","row");
+      glyph(title,i);node(title,"strong",name);
+      node(open,"small",brief[i]);
+      const bottom=node(open,"span","","bottom");
+      const t=cfg.tools[i];
+      if(t)caption(t.key,t.mods).split(" + ").forEach(k=>node(bottom,"kbd",k));
+      else node(bottom,"kbd",cfg.rows.length+" phím đã gán");
+      bottom.insertAdjacentHTML("beforeend",'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>');
+      toggle(tile,t?t.on:cfg.keyboard,on=>{if(t)t.on=on;else cfg.keyboard=on;},name);
+    });
+    count();
+  }
+  function show(i){
+    status.textContent="";active=i;backup=structuredClone(cfg);
+    panel();modal.showModal();
+  }
+  function dismiss(save){
+    if(save){
+      const invalid=modal.querySelector("input:invalid");
+      if(invalid){invalid.reportValidity();return;}
+      if(conflict()){feedback.textContent=conflict();return;}
+      persist();status.textContent="Đã lưu "+names[active];
+    }else{cfg=backup;settings=cfg.visual;}
+    const index=active;
+    active=-1;modal.close();render();root.children[index].querySelector(".open").focus({preventScroll:true});
+  }
+  modal.oncancel=e=>{e.preventDefault();dismiss(false);};
+  modal.onclick=e=>{
+    const r=modal.getBoundingClientRect();
+    if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dismiss(false);
+  };
+  const feedback=document.createElement("small");
+  feedback.style.color="#ffb395";
+  function panel(){
+    modal.replaceChildren();
+    const i=active,t=cfg.tools[i];
+    const head=node(modal,"header");
+    const title=node(head,"div","","row");
+    glyph(title,i);node(title,"h2",names[i]).id="heading";
+    button(head,"×",()=>dismiss(false),"close").setAttribute("aria-label","Đóng");
+    const card=node(modal,"section","","content pt-card");
+    node(card,"p",descriptions[i]);
+    const line=node(card,"div","","row");
+    if(t)node(line,"span","Phím tắt");
+      if(t)button(line,caption(t.key,t.mods),()=>edit(i), "pt-key");
+      if(i===2){
+        const select=node(node(card,"div","","row"),"select");
+        for(const f of ["HEX","RGB","HLS"])select.add(new Option(f,f));
+        select.value=cfg.format;select.onchange=()=>{cfg.format=select.value;apply();};
+      }
+      if(i===1||i===5){
+        const field=i===1?"pinColor":"mouse";
+        const controls=node(card,"div",null,"actions");
+        node(controls,"small","Màu viền");
+        if(i===1){
+          const width=node(controls,"select");
+          width.setAttribute("aria-label",translate("Độ dày viền"));
+          for(let n=1;n<=10;n++)width.add(new Option(n+" px",n));
+          width.value=cfg.pinWidth||3;
+          width.onchange=()=>{cfg.pinWidth=Number(width.value);apply(false);};
+        }
+        const color=node(controls,"input");color.type="color";color.value=cfg[field]||accent();
+        color.setAttribute("aria-label",translate(i===1?"Màu viền":"Màu vòng tròn"));
+        color.onchange=()=>{cfg[field]=color.value;apply();};
+        const reset=button(controls,"Accent",()=>{cfg[field]="";apply();});
+        reset.setAttribute("aria-pressed",String(!cfg[field]));
+      }
+      if(i===3||i===5)visualControls(card,i);
+      if(!t){
+        button(line,"＋ Gán phím",()=>edit(i));
+        for(const row of cfg.rows){
+          const entry=node(card,"div",null,"actions");
+          button(entry,labels[row.key]+" → "+caption(row.action,row.mods),()=>edit(i,row),"pt-key");
+          toggle(entry,row.on,on=>row.on=on,labels[row.key]);
+          button(entry,"Xóa",()=>{cfg.rows.splice(cfg.rows.indexOf(row),1);apply();});
+        }
+      }
+
+    if(i===2)card.querySelector("select").before("Định dạng màu  ");
+    if(i===4)node(card,"small","P · Bút   /   R · Hình chữ nhật   /   O · Elip   /   S · Sao   /   A · Mũi tên   /   T · Chữ");
+    if(i===6&&!cfg.rows.length)node(card,"small","Chưa có phím nào được gán.");
+    feedback.textContent="";card.append(feedback);
+    const foot=node(modal,"footer");
+    button(foot,"Hủy",()=>dismiss(false));
+    button(foot,"Lưu thay đổi",()=>dismiss(true),"primary");
+  }
+  render();
+})();
+</script></html>

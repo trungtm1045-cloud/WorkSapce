@@ -1,7 +1,60 @@
 //! Separate Edge controller on the UI thread. Never register it as a Tauri webview.
 use tauri::Manager;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BotProvider { Gpt, Claude, Gemini, Grok, DeepSeek, Muse }
+impl BotProvider {
+    fn parse(key:&str)->Result<Self,String> {
+        match key {
+            "gpt"=>Ok(Self::Gpt),"claude"=>Ok(Self::Claude),"gemini"=>Ok(Self::Gemini),
+            "grok"=>Ok(Self::Grok),"deepseek"=>Ok(Self::DeepSeek),"muse"=>Ok(Self::Muse),
+            _=>Err("invalid".into())
+        }
+    }
+    fn key(self)->&'static str {
+        match self {Self::Gpt=>"gpt",Self::Claude=>"claude",Self::Gemini=>"gemini",
+            Self::Grok=>"grok",Self::DeepSeek=>"deepseek",Self::Muse=>"muse"}
+    }
+    fn url(self)->&'static str {
+        match self {
+            Self::Gpt=>"https://chatgpt.com/",
+            Self::Claude=>"https://claude.ai/",
+            Self::Gemini=>"https://gemini.google.com/",
+            Self::Grok=>"https://grok.com/",
+            Self::DeepSeek=>"https://chat.deepseek.com/",
+            Self::Muse=>"https://muse.ai/",
+        }
+    }
+}
+
+#[cfg(windows)]
+fn bot_directory(root:&std::path::Path,provider:BotProvider)->Result<std::path::PathBuf,String>{
+    use std::os::windows::fs::MetadataExt;
+    use std::path::{Path,PathBuf};
+    fn child(parent:&Path,name:&str)->Result<PathBuf,String>{
+        let dir=parent.join(name);
+        match std::fs::create_dir(&dir){
+            Ok(())=>{},
+            Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},
+            Err(_)=>return Err("storage".into())
+        }
+        let meta=std::fs::symlink_metadata(&dir).map_err(|_|"storage")?;
+        if !meta.is_dir() || meta.file_type().is_symlink() || meta.file_attributes()&0x400!=0 {
+            return Err("storage".into());
+        }
+        let real=dir.canonicalize().map_err(|_|"storage")?;
+        if real.parent()!=Some(parent){return Err("storage".into());}
+        Ok(real)
+    }
+    std::fs::create_dir_all(root).map_err(|_|"storage")?;
+    let root=root.canonicalize().map_err(|_|"storage")?;
+    let base=child(&root,"studio-bot-web")?;
+    child(&base,provider.key())
+}
+
 #[cfg(windows)]
 mod native {
+    use super::BotProvider;
     use std::{cell::RefCell, path::PathBuf};
     use tauri::Emitter;
     use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -14,6 +67,7 @@ mod native {
         id: String,
         bounds: RECT,
         controller: Option<ICoreWebView2Controller>,
+        persistent: bool,
     }
     impl Drop for Pane {
         fn drop(&mut self) {
@@ -39,6 +93,18 @@ mod native {
                 )
             })
     }
+    // Bot pages may navigate through normal HTTPS identity-provider redirects, but
+    // never expose internal/localhost endpoints or custom schemes to their webview.
+    fn allowed_bot(raw:&str)->bool {
+        if !allowed(raw){return false;}
+        let Ok(u)=tauri::Url::parse(raw) else{return false;};
+        u.scheme()=="https" && u.host_str().is_some_and(|host|{
+            let host=host.trim_end_matches('.').to_ascii_lowercase();
+            host.contains('.') && !host.ends_with(".localhost") &&
+                !host.ends_with(".local") && !host.ends_with(".internal") &&
+                host.parse::<std::net::IpAddr>().is_err()
+        })
+    }
     fn current(id: &str) -> bool {
         PANE.with(|state| state.borrow().as_ref().is_some_and(|p| p.id == id))
     }
@@ -52,6 +118,7 @@ mod native {
         id: &str,
         app: tauri::AppHandle,
         url: &str,
+        persistent: bool,
     ) -> windows::core::Result<()> {
         if !current(id) {
             return c.Close();
@@ -76,10 +143,15 @@ mod native {
             })),
             &mut token,
         )?;
+        let popup_key=id.to_owned();
+        let popup_app=app.clone();
         view.add_NewWindowRequested(
-            &NewWindowRequestedEventHandler::create(Box::new(|_, args| {
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
-                    a.SetHandled(true)?
+                    a.SetHandled(true)?;
+                    if persistent && current(&popup_key) {
+                        let _=popup_app.emit_to("main","studio-bot-web-popup",&popup_key);
+                    }
                 }
                 Ok(())
             })),
@@ -95,11 +167,12 @@ mod native {
             &mut token,
         )?;
         view.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(|_, args| {
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
                     let mut ptr = PWSTR::null();
                     a.Uri(&mut ptr)?;
-                    if !allowed(&take_pwstr(ptr)) {
+                    let source=take_pwstr(ptr);
+                    if !(if persistent {allowed_bot(&source)} else {allowed(&source)}) {
                         a.SetCancel(true)?
                     }
                 }
@@ -107,21 +180,62 @@ mod native {
             })),
             &mut token,
         )?;
-        let key = id.to_owned();
-        view.add_SourceChanged(
-            &SourceChangedEventHandler::create(Box::new(move |view, _| {
-                if let Some(v) = view {
-                    let mut ptr = PWSTR::null();
-                    v.Source(&mut ptr)?;
-                    let source = take_pwstr(ptr);
-                    if allowed(&source) {
-                        let _ = app.emit_to("main", "studio-web-source", (&key, source));
+        if persistent {
+            view.add_FrameNavigationStarting(
+                &NavigationStartingEventHandler::create(Box::new(|_,args| {
+                    if let Some(a)=args {
+                        let mut ptr=PWSTR::null();
+                        a.Uri(&mut ptr)?;
+                        let uri=take_pwstr(ptr);
+                        if uri!="about:blank" && uri!="about:srcdoc" && !allowed_bot(&uri){
+                            a.SetCancel(true)?;
+                        }
                     }
-                }
-                Ok(())
-            })),
-            &mut token,
-        )?;
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
+        let key = id.to_owned();
+        if persistent {
+            let handle=app.clone();
+            view.add_NavigationCompleted(
+                &NavigationCompletedEventHandler::create(Box::new(move |_,args|{
+                    if current(&key) {
+                        if let Some(a)=args {
+                            let mut ok=windows::core::BOOL(0);
+                            a.IsSuccess(&mut ok)?;
+                            if ok.as_bool(){
+                                let _=handle.emit_to("main","studio-bot-web-ready",&key);
+                            } else {
+                                let mut status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                                a.WebErrorStatus(&mut status)?;
+                                if status!=COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                                    failure(&handle,&key);
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        } else {
+            view.add_SourceChanged(
+                &SourceChangedEventHandler::create(Box::new(move |view, _| {
+                    if let Some(v) = view {
+                        let mut ptr = PWSTR::null();
+                        v.Source(&mut ptr)?;
+                        let source = take_pwstr(ptr);
+                        if allowed(&source) {
+                            let _ = app.emit_to("main", "studio-web-source", (&key, source));
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
         let bounds = PANE.with(|state| state.borrow().as_ref().map(|p| p.bounds));
         let Some(bounds) = bounds else {
             return c.Close();
@@ -142,6 +256,7 @@ mod native {
         dir: PathBuf,
         id: String,
         url: String,
+        persistent: bool,
     ) -> windows::core::Result<()> {
         let callback =
             CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |result, env| {
@@ -154,14 +269,14 @@ mod native {
                         .ok_or_else(windows::core::Error::empty)?
                         .cast::<ICoreWebView2Environment10>()?;
                     let options = e.CreateCoreWebView2ControllerOptions()?;
-                    options.SetIsInPrivateModeEnabled(true)?;
+                    options.SetIsInPrivateModeEnabled(!persistent)?;
                     let key = id.clone();
                     let handle = app.clone();
                     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
                         move |result, controller| {
                             if let Some(c) = controller {
                                 if result.is_err()
-                                    || configure(c.clone(), &key, handle.clone(), &url).is_err()
+                                    || configure(c.clone(), &key, handle.clone(), &url, persistent).is_err()
                                 {
                                     let _ = c.Close();
                                     failure(&handle, &key)
@@ -194,6 +309,7 @@ mod native {
         op: String,
         raw: String,
         b: [i32; 4],
+        provider: Option<BotProvider>,
     ) -> std::result::Result<(), String> {
         let bounds = RECT {
             left: b[0],
@@ -211,18 +327,25 @@ mod native {
         {
             return Err("bounds".into());
         }
+        let raw=if let Some(provider)=provider {
+            if op!="open"{return Err("invalid".into());}
+            provider.url().to_owned()
+        }else{raw};
         if matches!(op.as_str(), "open" | "navigate") && (!allowed(&raw) || raw.len() > 8192) {
             return Err("url".into());
         }
         if op == "open" {
+            let persistent=provider.is_some();
+            if persistent && !allowed_bot(&raw){return Err("url".into());}
             PANE.with(|state| {
                 state.replace(Some(Pane {
                     id: id.clone(),
                     bounds,
                     controller: None,
+                    persistent,
                 }))
             });
-            return unsafe { create(app, HWND(parent as _), dir, id, raw) }
+            return unsafe { create(app, HWND(parent as _), dir, id, raw, persistent) }
                 .map_err(|_| "webview".into());
         }
         if !current(&id) {
@@ -231,6 +354,9 @@ mod native {
         if op == "close" {
             PANE.with(|state| state.take());
             return Ok(());
+        }
+        if op=="navigate" && PANE.with(|state|state.borrow().as_ref().is_some_and(|p|p.persistent)){
+            return Err("denied".into());
         }
         let ctl = PANE.with(|state| {
             state.borrow_mut().as_mut().and_then(|p| {
@@ -274,6 +400,29 @@ mod native {
             assert!(!allowed(url))
         }
         assert!(allowed("http://localhost:7019/swagger"));
+        assert!(!allowed_bot("http://chatgpt.com/"));
+        assert!(!allowed_bot("https://127.0.0.1/"));
+        assert!(!allowed_bot("https://foo.localhost/"));
+        assert!(!allowed_bot("https://ipc.localhost/"));
+        assert!(allowed_bot("https://accounts.google.com/"));
+        assert!(allowed_bot("https://chatgpt.com/"));
+    }
+    #[cfg(test)]
+    #[test]
+    fn studio_bot_web_profile_isolation(){
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path();
+        let providers=[BotProvider::Gpt,BotProvider::Claude,BotProvider::Gemini,
+            BotProvider::Grok,BotProvider::DeepSeek,BotProvider::Muse];
+        let mut dirs=std::collections::HashSet::new();
+        for provider in providers{
+            assert_eq!(BotProvider::parse(provider.key()).unwrap(),provider);
+            assert!(allowed_bot(provider.url()));
+            let dir=super::bot_directory(root,provider).unwrap();
+            assert_eq!(super::bot_directory(root,provider).unwrap(),dir);
+            assert!(dirs.insert(dir));
+        }
+        assert!(BotProvider::parse("../gpt").is_err());
     }
 }
 #[tauri::command(async)]
@@ -283,6 +432,7 @@ pub fn studio_web(
     op: String,
     url: String,
     bounds: [i32; 4],
+    provider: Option<String>,
 ) -> Result<(), String> {
     if window.label() != "main" || id.len() > 64 {
         return Err("denied".into());
@@ -290,16 +440,17 @@ pub fn studio_web(
     #[cfg(windows)]
     {
         let app = window.app_handle().clone();
-        let dir = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|_| "storage")?
-            .join("studio-browser");
+        let provider=provider.as_deref().map(BotProvider::parse).transpose()?;
+        if provider.is_some() && op!="open"{return Err("invalid".into());}
+        let root=app.path().app_local_data_dir().map_err(|_| "storage")?;
+        let dir=if let Some(provider)=provider{
+            bot_directory(&root,provider)?
+        }else{root.join("studio-browser")};
         let hwnd = window.hwnd().map_err(|_| "webview")?.0 as isize;
         let (tx, rx) = std::sync::mpsc::channel();
         window
             .run_on_main_thread(move || {
-                let _ = tx.send(native::apply(app, hwnd, dir, id, op, url, bounds));
+                let _ = tx.send(native::apply(app, hwnd, dir, id, op, url, bounds, provider));
             })
             .map_err(|_| "webview")?;
         rx.recv_timeout(std::time::Duration::from_secs(5))
