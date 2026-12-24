@@ -31,7 +31,7 @@
     toolbox:'<path d="M3 7h18v14H3zM8 7V3h8v4M3 12h18M10 11h4v3h-4z"/>',
     port:'<path d="M2 5h20v14H2zM6 8v4m4-4v4m4-4v4m4-4v4M9 16h6"/>',
     star:'<path d="m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z"/>',
-    spark:'<path d="M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9M19 2v6m-3-3h6"/>',
+    brainai: '<path d="M8.5 13c.907 0 1.733.345 2.355.911"/><path d="M10 20.663c-.455.216-.963.337-1.5.337-1.933 0-3.5-1.567-3.5-3.5v-1.8"/><path d="M20.67 11.013c-.559-1.19-1.768-2.013-3.17-2.013h-.5"/><path d="M19 9.3v-2.8a3.5 3.5 0 0 0-7 0"/><path d="M6.5 16a3.5 3.5 0 0 1 0-7h.5"/><path d="M5 9.3v-2.8c0-1.933 1.567-3.5 3.5-3.5s3.5 1.567 3.5 3.5v6.028"/><path d="M14 21v-4a2 2 0 1 1 4 0v4"/><path d="M14 19h4"/><path d="M21 15v6"/>',
     build:'<path d="M13 5a6 6 0 0 0-2 7l-8 7 2 2 8-7a6 6 0 0 0 7-7l-4 4-3-3 4-4a6 6 0 0 0-4 1Z"/>',
     api:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
     phone:'<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4"/>',
@@ -81,7 +81,7 @@
     api:["API Client","api"],
     phonelink:["PhoneLink","phone"],
     utilities:["Công cụ","toolbox"],support:["Hỗ trợ","support"],
-    studio:["AI Studio","spark"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
+    studio:["AI Studio","brainai"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const pages={};
   function translatePages(){
     for(const [id,[name,icon]] of Object.entries(pageSources))pages[id]=[wsT(name),icon];

@@ -203,8 +203,8 @@
   }
   const paths=[
     'M3 4h18v12H3z M8 20h8 M12 16v4 M7 10h10 M9 8l-2 2 2 2 M15 8l2 2-2 2',
-    'M10 4l10 10 M12 6l-5 5-3 1 8 8 1-3 5-5 M8 16l-5 5',
-    'M15 8l4-4a2 2 0 0 1 3 3l-4 4 M13 6l6 6 M14 8L4 18l-1 4 4-1 10-10',
+    'M15 4.5l-4 4-4 1.5-1.5 1.5 7 7 1.5-1.5 1.5-4 4-4 M9 15l-4.5 4.5 M14.5 4l5.5 5.5',
+    'M11 7l6 6 M4 16l11.7-11.7a1 1 0 0 1 1.4 0l2.6 2.6a1 1 0 0 1 0 1.4L8 20H4z',
     'M2 16L16 2l6 6L8 22z M6 12l3 3 M10 8l2 2 M14 4l3 3',
     'M3 9V4h5 M16 4h5v5 M21 15v5h-5 M8 20H3v-5 M8 9h8v6H8z',
     'M19 10a8 8 0 1 0-9 9 M12 12l9 4-4 1-1 4z M12 1v5 M1 12h5',
@@ -224,7 +224,7 @@
     ["Text Extractor","Kéo chọn vùng để nhận diện và copy chữ.",81,12,"M4 8V4h4 M16 4h4v4 M4 16v4h4 M20 16v4h-4 M8 9h8 M12 9v7"],
     ["Crop & Lock","Ghim vùng của cửa sổ tại tâm vùng chọn, kể cả khi bị che.",88,10,"M6 2v16h16 M2 6h16v16"],
     ["Screen Zoom","Phóng to vùng quanh con trỏ chuột.",90,9,"M10 17a7 7 0 1 1 0-14 7 7 0 1 1 0 14 M15 15l6 6 M10 7v6 M7 10h6"],
-    ["Screen Annotation","Vẽ và chú thích toàn màn hình.",68,9,"M4 16l12-12 4 4-12 12H4z M13 7l4 4"],
+    ["Screen Annotation","Vẽ và chú thích toàn màn hình.",68,9,"M4 20h4l10.5-10.5a2.828 2.828 0 1 0-4-4L4 16z M13.5 6.5l4 4 M16 19h6 M19 16v6"],
     ["Awake","Giữ máy và màn hình hoạt động theo hẹn giờ.",65,11,"M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z M17 9h2a3 3 0 0 1 0 6h-2 M7 3v2 M12 3v2"],
     ["Mouse Without Borders","Ghép máy qua Microsoft PowerToys.",77,11,"M2 5h8v11H2z M14 5h8v11h-8z M6 16v3h12v-3"],
     null,
@@ -241,7 +241,7 @@
     ["Screen Recorder","Kéo chọn vùng, ghi GIF hoặc MP4.",82,11,"M2 6h13v12H2z M15 10l7-4v12l-7-4"]
     ,null, // 27 reserved for the launcher file dialog
     ["Screen Curtain","Che vùng đã chọn. Nhấn lại phím tắt hoặc nhấp đúp để đóng.",67,11,"M3 4h18v16H3z M7 8h10v8H7z"],
-    ["Mouse Highlighter","Nhấn phím tắt để bật hoặc tắt vòng sáng khi nhấp trái và phải.",72,11,"M12 2v8 M5 10a7 7 0 0 1 14 0v5a7 7 0 0 1-14 0z"],
+    ["Mouse Highlighter", "Nhấn phím tắt để bật hoặc tắt vòng sáng khi nhấp trái và phải.", 72, 11,"M3 12h3 M12 3v3 M7.8 7.8l-2.2-2.2 M16.2 7.8l2.2-2.2 M7.8 16.2l-2.2 2.2 M12 12l9 3-4 2-2 4z"],
     ["File Locksmith","Chọn file để xem tên ứng dụng và PID đang giữ file.",76,7,"M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4 M12 14v3"]
   ];
   // Preserve stored shortcut indices across retired tools.
