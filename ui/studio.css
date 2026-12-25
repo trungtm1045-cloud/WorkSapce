@@ -7,6 +7,8 @@ main > #page-studio.page:not([hidden]) {
   max-width:none;
   overflow:hidden;
 }
+.modozu-icon{display:block;line-height:0}
+.modozu-icon svg{width:96px;height:96px}
 #ai-desk {flex:1;min-width:0;min-height:0}
 
 #ai-desk.full{position:fixed;inset:0;z-index:9;width:100vw;height:100dvh}

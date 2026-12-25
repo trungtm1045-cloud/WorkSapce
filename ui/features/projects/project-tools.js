@@ -106,6 +106,7 @@ window.projectTools=({readLocal,writeLocal,ask,toast,call,act,projects,esc,paint
           if(!["running","starting"].includes(p.st))await start(p);
           const until=Date.now()+1000*(get(p).timeout||60);
           while(Date.now()<until){
+            if(p.st==="starting"&&p.iisFailed)throw Error(wsT("Lỗi khởi động")+" · IIS");
             if(p.st==="running"&&await probe(p,portOf)){results.push(p.name+" · Ready");return}
             if(!["starting","running"].includes(p.st))throw Error(wsT("Đã dừng"));
             await sleep(1200);

@@ -11,9 +11,12 @@ using System.Web.Script.Serialization;
 namespace WorkSpace {
 public class Binding {
     public int key, mods, action;
+    // Additional non-modifier keys, in press order. Old profiles omit this field.
+    public int[] extraKeys;
     public bool on;
 }
 public class Config {
+    public bool editingShortcut;
     public int launch=-1,minutes=60,zoom=2,frames=8;
     public string ocrDir,ocrWarning;
     public string[] captions;
@@ -72,39 +75,107 @@ public partial class PowerTools : Control {
     volatile Form overlay;
     volatile WindowGrid list;
     List<IntPtr> windows=new List<IntPtr>();
+    const int WsExTopmost=0x00000008;
+    static int SwitchStart(List<IntPtr> handles,IntPtr foreground,bool reverse){
+        int first=reverse?handles.Count-1:0;
+        if(handles.Count>1&&handles[first]==foreground)return reverse?first-1:1;
+        return first;
+    }
+    static void AddSwitchEntry(List<IntPtr> handles,List<string> titles,ref int ordinary,
+                               IntPtr h,string title,int flags){
+        // Stable partition in monitor Z order. Keep titles and handles paired for close/activate.
+        int index=(flags&WsExTopmost)!=0?handles.Count:ordinary++;
+        handles.Insert(index,h);
+        titles.Insert(index,title);
+    }
     static readonly int[] modifiers={18,17,16,91};
     static bool Down(int k){return GetAsyncKeyState(k)<0;}
     static int Mods(){
         return (Down(18)?1:0)|(Down(17)?2:0)|(Down(16)?4:0)|(Down(91)||Down(92)?8:0);
     }
     static void Send(int k,bool up){
-        bool ext=(k>=33&&k<=46)||k==91||k==92||k==111||k==163||k==165;
+        bool ext=(k>=33&&k<=46)||k==91||k==92||k==111||k==163||k==165||(k>=166&&k<=183);
         keybd_event((byte)k,0,(uint)((ext?1:0)|(up?2:0)),UIntPtr.Zero);
     }
     static void Replace(Binding b,bool up){
         if(!up)for(int i=0;i<4;i++)if((b.mods&(1<<i))!=0)Send(modifiers[i],false);
+        if(up&&b.extraKeys!=null)for(int i=b.extraKeys.Length-1;i>=0;i--)Send(b.extraKeys[i],true);
         Send(b.action,up);
+        if(!up&&b.extraKeys!=null)foreach(int key in b.extraKeys)Send(key,false);
         if(up)for(int i=3;i>=0;i--)if((b.mods&(1<<i))!=0)Send(modifiers[i],true);
     }
+    // Only defer keys that match an enabled multi-key shortcut. Never replay
+    // an unfinished shortcut into a different window.
+    sealed class Chord {
+        internal readonly List<int> prefix=new List<int>(2);
+        internal IntPtr owner;
+        internal int mods;
+        internal int Match(Binding[] tools,int key,int mask,bool overlayOpen){
+            int partial=-1;
+            for(int i=0;i<tools.Length;i++){
+                if(i>0&&overlayOpen)break;
+                Binding b=tools[i];
+                if(!b.on||b.action!=0||Retired(i)||mask!=b.mods&&!(i==0&&(b.mods|4)==mask))continue;
+                int n=b.extraKeys==null?0:b.extraKeys.Length;
+                if(n<prefix.Count||n>2||b.key!=(prefix.Count==0?key:prefix[0]))continue;
+                if(prefix.Count==2&&b.extraKeys[0]!=prefix[1])continue;
+                if(prefix.Count>0&&b.extraKeys[prefix.Count-1]!=key)continue;
+                if(n==prefix.Count)return i;
+                partial=-2;
+            }
+            return partial;
+        }
+        internal void Flush(){
+            if(prefix.Count==0)return;
+            if(owner==GetForegroundWindow()&&mods==Mods()){
+                foreach(int key in prefix)Send(key,false);
+                for(int i=prefix.Count-1;i>=0;i--)Send(prefix[i],true);
+            }
+            prefix.Clear();
+        }
+    }
+    readonly Chord chord=new Chord();
     IntPtr Filter(int code,IntPtr msg,IntPtr data){
         if(code>=0 && (Marshal.ReadInt32(data,8)&16)==0){
             int k=Marshal.ReadInt32(data);
             bool up=(msg.ToInt32()&1)!=0;
             Binding b;
-            var bindings=config.tools;
+            var snapshot=config;
+            var bindings=snapshot.tools;
+            if(chord.prefix.Count>0){
+                if(chord.owner!=GetForegroundWindow())chord.prefix.Clear();
+                else if(up&&(chord.prefix.Contains(k)||ModifierBit(k)!=0))chord.Flush();
+            }
             if(up && bindings[0].on && (ModifierBit(k)&bindings[0].mods)!=0)
                 BeginInvoke(new Action(Choose));
             if(held.TryGetValue(k,out b)){
                 if(up){
                     held.Remove(k);
                     if(b.action>0)Replace(b,true);
-                }else if(b.action>0)Send(b.action,false);
+                }else if(b.action>0)Send(b.extraKeys!=null&&b.extraKeys.Length>0?b.extraKeys[b.extraKeys.Length-1]:b.action,false);
                 return (IntPtr)1;
+            }
+            if(snapshot.editingShortcut){
+                uint pid;
+                GetWindowThreadProcessId(GetForegroundWindow(),out pid);
+                if(pid==AppPid)return CallNextHookEx(hook,code,msg,data);
             }
             if(!up){
                 int mods=Mods();
                 // LLKHF_ALTDOWN belongs to this event even during a rapid Alt+Tab.
                 if((Marshal.ReadInt32(data,8)&0x20)!=0)mods|=1;
+                if(chord.prefix.Count>0&&chord.mods!=mods)chord.Flush();
+                int match=chord.Match(bindings,NormalKey(k),mods,overlay!=null&&list==null);
+                if(match==-1&&chord.prefix.Count>0){
+                    chord.Flush();
+                    match=chord.Match(bindings,NormalKey(k),mods,overlay!=null&&list==null);
+                }
+                if(match==-2){
+                    chord.owner=GetForegroundWindow();chord.mods=mods;
+                    chord.prefix.Add(k);held[k]=new Binding();
+                    return (IntPtr)1;
+                }
+                if(match>=0)chord.prefix.Clear();
                 if(ExpandSnippet(k,mods)){
                     held[k]=new Binding();
                     return (IntPtr)1;
@@ -112,9 +183,7 @@ public partial class PowerTools : Control {
                 for(int i=0;i<bindings.Length;i++){
                     if(i>0&&overlay!=null&&list==null)break;
                     b=bindings[i];
-                    if(!b.on || b.key!=NormalKey(k))continue;
-                    if(b.action==0 && b.mods!=mods && !(i==0 && (b.mods|4)==mods))continue;
-                    if(b.action==0&&Retired(i))continue;
+                    if(!b.on || (b.action==0?i!=match:b.key!=NormalKey(k)))continue;
                     held[k]=b;
                     if(b.action>0)Replace(b,false);
                     else {
@@ -226,6 +295,7 @@ public partial class PowerTools : Control {
         switchMonitor=screen.DeviceName;
         var names=new List<string>();
         windows.Clear();
+        int ordinary=0;
         EnumWindows(delegate(IntPtr h,IntPtr arg){
             int cloaked;
             int flags=GetWindowLong(h,-20);
@@ -234,13 +304,13 @@ public partial class PowerTools : Control {
             if(DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)return true;
             var title=new StringBuilder(512);
             if(GetWindowText(h,title,512)>0&&title.ToString()!="Program Manager"){
-                windows.Add(h);names.Add(title.ToString());
+                AddSwitchEntry(windows,names,ref ordinary,h,title.ToString(),flags);
             }
             return true;
         },IntPtr.Zero);
         if(windows.Count==0)return;
         var area=screen.WorkingArea;
-        int initial=reverse?names.Count-1:windows[0]==GetForegroundWindow()?1%names.Count:0;
+        int initial=SwitchStart(windows,GetForegroundWindow(),reverse);
         list=new WindowGrid(area,windows,names,initial,Choose);
         overlay=list;
         overlay.FormClosed+=delegate{overlay=null;list=null;};

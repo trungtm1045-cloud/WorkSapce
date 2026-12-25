@@ -57,7 +57,7 @@ async function languageScenario(){
     find('[data-page="studio"]').click();
     await wait();
     const desk=find("#ai-desk").shadowRoot;
-    ok(desk?.querySelector("#prompt")?.disabled&&desk.querySelector("#send")?.disabled,"offline studio");
+    ok(desk?.querySelector("#previewCases")&&!desk.querySelector("#prompt").disabled&&desk.querySelector("#send")?.disabled,"offline studio preview");
     find('[data-page="settings"]').click();
     const menu=find("#nav-style");
     for(const mode of ["rail","top","classic"]){

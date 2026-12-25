@@ -93,17 +93,22 @@ mod native {
                 )
             })
     }
-    // Bot pages may navigate through normal HTTPS identity-provider redirects, but
-    // never expose internal/localhost endpoints or custom schemes to their webview.
-    fn allowed_bot(raw:&str)->bool {
-        if !allowed(raw){return false;}
-        let Ok(u)=tauri::Url::parse(raw) else{return false;};
-        u.scheme()=="https" && u.host_str().is_some_and(|host|{
-            let host=host.trim_end_matches('.').to_ascii_lowercase();
-            host.contains('.') && !host.ends_with(".localhost") &&
-                !host.ends_with(".local") && !host.ends_with(".internal") &&
-                host.parse::<std::net::IpAddr>().is_err()
-        })
+    // Match complete DNS labels, never paths, URL parameters or substring matches.
+    fn bot_host(provider:BotProvider,raw:&str)->Option<String>{
+        if !allowed(raw){return None}
+        let u=tauri::Url::parse(raw).ok()?;
+        if u.scheme()!="https" || u.port().is_some(){return None}
+        let host=u.host_str()?;
+        let domains:&[&str]=match provider{
+            BotProvider::Gpt=>&["chatgpt.com","auth.openai.com","auth0.openai.com","platform.openai.com"],
+            BotProvider::Claude=>&["claude.ai","auth.anthropic.com","console.anthropic.com"],
+            BotProvider::Gemini=>&["gemini.google.com","consent.google.com"],
+            BotProvider::Grok=>&["grok.com","accounts.x.ai","x.com"],
+            BotProvider::DeepSeek=>&["chat.deepseek.com","accounts.deepseek.com"],
+            BotProvider::Muse=>&["muse.ai"],
+        };
+        let idp=matches!(host,"accounts.google.com"|"appleid.apple.com"|"account.apple.com"|"login.microsoftonline.com"|"login.live.com");
+        (idp||domains.iter().any(|d|host==*d||host.strip_suffix(d).is_some_and(|prefix|prefix.ends_with('.')))).then(||host.to_owned())
     }
     fn current(id: &str) -> bool {
         PANE.with(|state| state.borrow().as_ref().is_some_and(|p| p.id == id))
@@ -118,8 +123,9 @@ mod native {
         id: &str,
         app: tauri::AppHandle,
         url: &str,
-        persistent: bool,
+        provider: Option<BotProvider>,
     ) -> windows::core::Result<()> {
+        let persistent=provider.is_some();
         if !current(id) {
             return c.Close();
         }
@@ -166,13 +172,19 @@ mod native {
             })),
             &mut token,
         )?;
+        let nav_app=app.clone();let nav_id=id.to_owned();
         view.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(a) = args {
                     let mut ptr = PWSTR::null();
                     a.Uri(&mut ptr)?;
                     let source=take_pwstr(ptr);
-                    if !(if persistent {allowed_bot(&source)} else {allowed(&source)}) {
+                    if let Some(bot)=provider {
+                        if bot_host(bot,&source).is_none(){
+                            a.SetCancel(true)?;
+                            if current(&nav_id){let _=nav_app.emit_to("main","studio-bot-blocked",&nav_id);}
+                        }
+                    } else if !allowed(&source) {
                         a.SetCancel(true)?
                     }
                 }
@@ -180,14 +192,14 @@ mod native {
             })),
             &mut token,
         )?;
-        if persistent {
+        if let Some(bot)=provider {
             view.add_FrameNavigationStarting(
-                &NavigationStartingEventHandler::create(Box::new(|_,args| {
+                &NavigationStartingEventHandler::create(Box::new(move |_,args| {
                     if let Some(a)=args {
                         let mut ptr=PWSTR::null();
                         a.Uri(&mut ptr)?;
                         let uri=take_pwstr(ptr);
-                        if uri!="about:blank" && uri!="about:srcdoc" && !allowed_bot(&uri){
+                        if uri!="about:blank" && uri!="about:srcdoc" && bot_host(bot,&uri).is_none() && !matches!(tauri::Url::parse(&uri).ok().filter(|u|u.scheme()=="https"&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none()).and_then(|u|u.host_str().map(String::from)).as_deref(),Some("challenges.cloudflare.com"|"www.google.com"|"www.recaptcha.net")){
                             a.SetCancel(true)?;
                         }
                     }
@@ -197,7 +209,17 @@ mod native {
             )?;
         }
         let key = id.to_owned();
-        if persistent {
+        if let Some(bot)=provider {
+            let origin_app=app.clone();let origin_key=id.to_owned();
+            view.add_SourceChanged(&SourceChangedEventHandler::create(Box::new(move |view,_|{
+                if let Some(v)=view {
+                    let mut ptr=PWSTR::null();v.Source(&mut ptr)?;
+                    if let Some(host)=bot_host(bot,&take_pwstr(ptr)){
+                        let _=origin_app.emit_to("main","studio-bot-origin",(&origin_key,host));
+                    }
+                }
+                Ok(())
+            })),&mut token)?;
             let handle=app.clone();
             view.add_NavigationCompleted(
                 &NavigationCompletedEventHandler::create(Box::new(move |_,args|{
@@ -256,8 +278,9 @@ mod native {
         dir: PathBuf,
         id: String,
         url: String,
-        persistent: bool,
+        provider: Option<BotProvider>,
     ) -> windows::core::Result<()> {
+        let persistent=provider.is_some();
         let callback =
             CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |result, env| {
                 if !current(&id) {
@@ -276,7 +299,7 @@ mod native {
                         move |result, controller| {
                             if let Some(c) = controller {
                                 if result.is_err()
-                                    || configure(c.clone(), &key, handle.clone(), &url, persistent).is_err()
+                                    || configure(c.clone(), &key, handle.clone(), &url, provider).is_err()
                                 {
                                     let _ = c.Close();
                                     failure(&handle, &key)
@@ -336,7 +359,7 @@ mod native {
         }
         if op == "open" {
             let persistent=provider.is_some();
-            if persistent && !allowed_bot(&raw){return Err("url".into());}
+            if provider.is_some_and(|p|bot_host(p,&raw).is_none()){return Err("url".into());}
             PANE.with(|state| {
                 state.replace(Some(Pane {
                     id: id.clone(),
@@ -345,7 +368,7 @@ mod native {
                     persistent,
                 }))
             });
-            return unsafe { create(app, HWND(parent as _), dir, id, raw, persistent) }
+            return unsafe { create(app, HWND(parent as _), dir, id, raw, provider) }
                 .map_err(|_| "webview".into());
         }
         if !current(&id) {
@@ -400,6 +423,9 @@ mod native {
             assert!(!allowed(url))
         }
         assert!(allowed("http://localhost:7019/swagger"));
+        let allowed_bot=|url:&str|bot_host(BotProvider::Gpt,url).is_some();
+        for bad in ["https://chatgpt.com.example.org","https://claude.ai","https://evilchatgpt.com","https://chatgpt.com:8443","https://user@chatgpt.com"]{assert!(!allowed_bot(bad))}
+        assert_eq!(bot_host(BotProvider::Gemini,"https://accounts.google.com/?code=test").as_deref(),Some("accounts.google.com"));
         assert!(!allowed_bot("http://chatgpt.com/"));
         assert!(!allowed_bot("https://127.0.0.1/"));
         assert!(!allowed_bot("https://foo.localhost/"));
@@ -417,7 +443,7 @@ mod native {
         let mut dirs=std::collections::HashSet::new();
         for provider in providers{
             assert_eq!(BotProvider::parse(provider.key()).unwrap(),provider);
-            assert!(allowed_bot(provider.url()));
+            assert!(bot_host(provider,provider.url()).is_some());
             let dir=super::bot_directory(root,provider).unwrap();
             assert_eq!(super::bot_directory(root,provider).unwrap(),dir);
             assert!(dirs.insert(dir));

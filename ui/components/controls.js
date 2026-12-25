@@ -1,4 +1,33 @@
 Object.assign(UI,{
+ sidebar(button,panel,beforeOpen){
+  const slot=button.parentElement;
+  const edge=document.createElement("span");
+  edge.className="ws-edge-arrow";edge.setAttribute("aria-hidden","true");
+  button.append(edge);
+  button.classList.add("ws-sidebar");
+  button.setAttribute("aria-controls",panel.id);
+  function sync(){
+   const label=wsT(panel.hidden?"Mở rộng":"Thu gọn");
+   if(panel.hidden)button.removeAttribute("title");else button.title=label;
+   button.setAttribute("aria-label",label);
+   button.setAttribute("aria-expanded",String(!panel.hidden));
+  }
+  function set(open){
+   if(panel.hidden===open){
+    panel.hidden=!open;
+    if(open)slot.append(button);else panel.before(button);
+   }
+   sync()
+  }
+  button.onclick=e=>{
+   const open=panel.hidden;
+   if(open)beforeOpen?.();
+   set(open);
+   if(e.detail===0)button.focus({preventScroll:true})
+  };
+  window.addEventListener("workspace-language",sync);
+  sync();return set
+ },
  select(el,values,selected){
   el.replaceChildren(...values.map(([key,label])=>new Option(label,key)));el.value=selected;return el
  },

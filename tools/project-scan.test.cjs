@@ -149,9 +149,33 @@ async function run(){
     find("#api-bookmark").click();await wait();
     find("#dialog-body input").value="Group / demo";
     await respond("ok");await respond("yes");
+    find('[data-library="collection"]').click();await wait();
+    ok(find("#api-saved button")?.textContent.includes("Group / demo"),"inline saved requests");
+    const divider=find("#api-split");
+    divider.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown"}));
+    ok(divider.getAttribute("aria-valuenow")==="61","API split");
+    const toggleApi=find("#api-toggle");
+    ok(find("#api-library").contains(toggleApi),"toggle in library");
+    toggleApi.click();ok(find("#api-library").hidden&&toggleApi.offsetWidth===6&&toggleApi.offsetHeight===find(".api-grid").clientHeight,"library edge");
+    toggleApi.click();ok(find("#api-library").contains(toggleApi),"restore library");
     find("#api-collection").click();await wait();
     ok(find(".book-row")?.textContent.includes("Group / demo"),"collection saved");
     await respond("close");
+    const [name,value,enabled]=document.querySelectorAll("#api-params input");
+    name.value="q";value.value="example";enabled.click();
+    find("#api-export").click();await wait();
+    ok(!find("#dialog textarea").value.includes("q=example"),"disabled query");await respond("cancel");
+    enabled.click();find("#api-export").click();await wait();
+    ok(find("#dialog textarea").value.includes("q=example"),"enabled query");await respond("cancel");
+    find("#api-env").value="Test";find("#api-env").dispatchEvent(new Event("change"));await wait();
+    ok(!find("#api-saved button"),"collection scope");
+    find('[data-library="spec"]').click();find("#api-sample").click();await wait();await respond("yes");await wait();await wait();
+    ok(find("#api-result .json-key")&&find("#api-status").textContent.includes("200"),"demo response "+find("#api-info").textContent);
+    ok(find("#api-ops details")&&find("#api-ops [data-op]"),"endpoint groups");
+    find("#api-output-headers").click();ok(find("#api-result").textContent.includes("X-Source"),"response headers");
+    find("#api-output-raw").click();ok(JSON.parse(find("#api-result").textContent).length===2,"raw response");
+    find('[data-library="history"]').click();await wait();
+    ok(find("#api-saved button")?.textContent.includes("/orders")&&!find("#api-saved").textContent.includes("limit="),"history redaction");
     find('[data-page="projects"]').click();await wait();
     await open();
     const [all,existing]=document.querySelectorAll(".scan-controls input");
@@ -186,7 +210,7 @@ async function run(){
   }catch(e){document.body.textContent="FAIL "+e.message}
 }
 const ui=path.resolve(__dirname,"../ui");
-async function check(width,height,scenario=run,language){
+async function check(width,height,scenario=run,language,hash=""){
   const tmp=require("node:os").tmpdir();
   const dir=fs.mkdtempSync(path.join(tmp,"workspace-scan-"));
   const child=spawn(process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -219,7 +243,7 @@ async function check(width,height,scenario=run,language){
       await send("Page.enable",{},sessionId);
       await send("Page.addScriptToEvaluateOnNewDocument",{source:"localStorage.setItem('workspace.language',"+JSON.stringify(language)+")"},sessionId);
     }
-    await send("Page.navigate",{url:pathToFileURL(path.join(ui,"index.html")).href},sessionId);
+    await send("Page.navigate",{url:pathToFileURL(path.join(ui,"index.html")).href+hash},sessionId);
     const {result,exceptionDetails}=await send("Runtime.evaluate",{
       expression:"(async()=>{if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));await ("+scenario.toString()+")();return document.body.textContent})()",
       awaitPromise:true,returnByValue:true

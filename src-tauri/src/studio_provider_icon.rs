@@ -37,10 +37,6 @@ mod native {
                 ("codex",_) => &[r"OpenAI\Codex\Codex.exe"],
                 ("claude","LOCALAPPDATA") => &[r"AnthropicClaude\claude.exe",r"Programs\Claude\Claude.exe"],
                 ("claude",_) => &[r"AnthropicClaude\claude.exe",r"Claude\Claude.exe"],
-                ("deepseek","LOCALAPPDATA") => &[r"Programs\DeepSeek Harness\DeepSeek Harness.exe",r"DeepSeek Harness\DeepSeek Harness.exe"],
-                ("deepseek",_) => &[r"DeepSeek Harness\DeepSeek Harness.exe"],
-                ("grok","LOCALAPPDATA") => &[r"Programs\Grok Build\Grok Build.exe"],
-                ("grok",_) => &[r"Grok Build\Grok Build.exe"],
                 _ => &[]
             };
             out.extend(names.iter().map(|name|root.join(name)));

@@ -24,9 +24,26 @@
   for(let i=0;i<24;i++)labels[112+i]="F"+(i+1);
   for(let i=0;i<10;i++)labels[96+i]="Num "+i;
   const mods=[["Win",8],["Ctrl",2],["Alt",1],["Shift",4]];
-  const caption=(k,m)=>mods.filter(([,bit])=>m&bit).map(([n])=>n).concat(labels[k]||"Chọn phím").join(" + ");
+  const media=["BrowserBack","BrowserForward","BrowserRefresh","BrowserStop","BrowserSearch","BrowserFavorites","BrowserHome","AudioVolumeMute","AudioVolumeDown","AudioVolumeUp","MediaTrackNext","MediaTrackPrevious","MediaStop","MediaPlayPause","LaunchMail","LaunchMediaPlayer","LaunchApplication1","LaunchApplication2"];
+  media.forEach((name,i)=>labels[166+i]=name.replace(/([a-z])([A-Z])/g,"$1 $2"));
+  Object.assign(labels,{12:"Clear",42:"Print",44:"Print Screen",95:"Sleep",108:"Separator",226:"OEM 102"});
+  const eventKey=e=>{
+    const index=media.indexOf(e.code);
+    if(index>=0)return 166+index;
+    const f=/^F([1-9]|1[0-9]|2[0-4])$/.exec(e.code);
+    return f?111+Number(f[1]):e.keyCode;
+  };
+  const keyName=k=>labels[k]||(k?"VK "+k:translate("Chọn phím"));
+  const caption=(k,m,extra=[])=>mods.filter(([,bit])=>m&bit).map(([n])=>n).concat([k,...extra].map(keyName)).join(" + ");
+  const shortcut=t=>caption(t.key,t.mods,t.extraKeys);
   const accent=()=>getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()||"#72c4fa";
-  const invoke=config=>window.__TAURI__.core.invoke("powertoy_config",{config});
+  let applied=null;
+  const sendConfig=config=>window.__TAURI__.core.invoke("powertoy_config",{config});
+  async function invoke(config){
+    const result=await sendConfig(config);
+    applied=structuredClone({...config,launch:-1});
+    return result;
+  }
   const status=document.createElement("small");
   status.role="status";
   let busy=false,lastColor="",editing=false;
@@ -50,18 +67,20 @@
     b.setAttribute("role","switch");b.setAttribute("aria-checked",on);b.setAttribute("aria-label",names.includes(label)?label:translate(label));
   }
   function conflict(){
-    const seen=new Set();
-    for(const t of cfg.tools){
-      if(!t)continue;
-      const id=caption(t.key,t.mods);
-      if(t.on&&seen.has(id))return translate("Trùng phím tắt ")+id;
-      if(t.on)seen.add(id);
+    const seen=[];
+    for(const [index,t] of cfg.tools.entries()){
+      if(!t?.on)continue;
+      const seq=[t.key,...(t.extraKeys||[])];
+      const masks=index===0?[t.mods,t.mods|4]:[t.mods];
+      for(const prior of seen)if(prior.masks.some(m=>masks.includes(m))&&seq.slice(0,Math.min(seq.length,prior.seq.length)).every((k,i)=>k===prior.seq[i]))
+        return translate("Trùng phím tắt ")+names[prior.index]+" ("+shortcut(prior.t)+") ↔ "+names[index]+" ("+shortcut(t)+")";
+      seen.push({t,seq,masks,index});
     }
     const keys=new Set();
     for(const r of cfg.rows){
-      if(keys.has(r.key))return translate("Phím ")+labels[r.key]+translate(" đã được gán.");
-      if(r.key===r.action&&!r.mods)return translate("Chọn phím thay thế khác phím nguồn.");
-      if(cfg.keyboard&&r.on&&cfg.tools.some(t=>t?.on&&t.key===r.key))return translate("Phím ")+labels[r.key]+translate(" đang dùng trong PowerToy.");
+      if(keys.has(r.key))return translate("Phím ")+keyName(r.key)+translate(" đã được gán.");
+      if(r.key===r.action&&!r.mods&&!r.extraKeys?.length)return translate("Chọn phím thay thế khác phím nguồn.");
+      if(cfg.keyboard&&r.on&&cfg.tools.some(t=>t?.on&&(t.key===r.key||t.extraKeys?.includes(r.key))))return translate("Phím ")+keyName(r.key)+translate(" đang dùng trong PowerToy.");
       keys.add(r.key);
     }
   }
@@ -78,6 +97,11 @@
     if(busy)return;
     const problem=conflict();
     if(problem){status.textContent=problem;return;}
+    if(location.protocol==="file:"&&!window.__TAURI__&&!window.__TAURI_INTERNALS__&&launch<0){
+      status.textContent=translate("Chỉ xem trước. Phím tắt chưa áp dụng lên Windows.");
+      if(rebuild)render();
+      return true;
+    }
     busy=true;root.inert=true;
     lastColor=accent();
     const tools=cfg.tools.map(t=>t||{on:false}).concat(cfg.keyboard?cfg.rows:[]);
@@ -95,50 +119,100 @@
   function edit(index,row){
     editing=true;
     const dialog=node(document.body,"dialog",null,"pt-modal");
-    const binding={...(row||cfg.tools[index]||{on:true,key:0,action:0,mods:0})};
-    const remap=index===6;
+    const binding=structuredClone(row||cfg.tools[index]||{on:true,key:0,action:0,mods:0});
+    const remap=index===6,main=remap?"action":"key";
+    let field=remap&&!row?"key":main,replace=true;
+    const down=new Set();
     node(dialog,"h3",names[index]);
-    const source=remap?button(dialog,"",()=>{field="key";refresh();}):null;
-    let field=remap&&!row?"key":remap?"action":"key";
-    const target=button(dialog,"",()=>{field=remap?"action":"key";refresh();});
-    const modBar=node(dialog,"div",null,"actions");
-    const modButtons=mods.map(([n,bit])=>button(modBar,n,()=>{binding.mods^=bit;refresh();}));
-    node(dialog,"small","Nhấn phím hoặc chọn trên bàn phím. Có thể chọn Win và Alt ở đây.");
-    const keyboard=node(dialog,"div",null,"pt-keys");
-    const warning=node(dialog,"small");
-    function choose(k,m){
-      if(!labels[k])return;
-      binding[field]=k;
-      if(field==="action"||!remap){
-        if(m)binding.mods=m;
-      }else field="action";
+    const slots=node(dialog,"div",null,"pt-slots");
+    const source=remap?button(slots,"",()=>focusSlot("key")):null;
+    const target=button(slots,"",()=>focusSlot(main));
+    const line=node(dialog,"div",null,"actions");
+    const modButtons=mods.map(([n,bit])=>button(line,n,()=>{
+      if(field!==main)setKeys([{8:91,2:17,1:18,4:16}[bit]]);
+      else binding.mods^=bit;
       refresh();
+    }));
+    button(line,"Xóa phím cuối",()=>{setKeys(keys().slice(0,-1));replace=false;refresh()});
+    button(line,"Xóa hết",()=>{setKeys([]);if(field===main)binding.mods=0;replace=true;refresh()});
+    node(dialog,"small","Giữ các phím cùng lúc hoặc bấm lần lượt trên hình. Ví dụ Alt + A + B. Tối đa 3 phím chính.");
+    const keyboard=node(dialog,"div",null,"pt-keys");
+    const warning=node(dialog,"small",null,"danger-text");warning.role="status";
+    const keys=()=>binding[field]?[binding[field],...(field===main?binding.extraKeys||[]:[])]:[];
+    function setKeys(values){
+      binding[field]=values[0]||0;
+      if(field===main)binding.extraKeys=values.slice(1);
+    }
+    function focusSlot(id){field=id;replace=true;down.clear();refresh()}
+    function choose(k,physical=false,mask=0){
+      warning.textContent="";
+      if(!Number.isInteger(k)||k<8||k>254||[229,231].includes(k)){
+        warning.textContent=translate("Không nhận được phím. Hãy chọn hoặc nhập mã VK.");return;
+      }
+      if(field!==main){setKeys([k]);focusSlot(main);return}
+      const mod=({16:4,17:2,18:1,91:8,92:8})[k];
+      if(mod&&!physical&&(!remap||keys().length)){binding.mods^=mod;refresh();return}
+      const values=replace?[]:keys();
+      if(physical)binding.mods=mask;
+      if(!physical&&values.includes(k))values.splice(values.indexOf(k),1);
+      else if(!values.includes(k)){
+        if(values.length>=3){warning.textContent=translate("Tối đa 3 phím chính.");return}
+        values.push(k)
+      }
+      replace=false;setKeys(values);refresh()
     }
     const layout=[[27,...Array.from({length:12},(_,i)=>112+i)],[192,49,50,51,52,53,54,55,56,57,48,189,187,8],[9,81,87,69,82,84,89,85,73,79,80,219,221,220],[20,65,83,68,70,71,72,74,75,76,186,222,13],[16,90,88,67,86,66,78,77,188,190,191,38],[17,91,18,32,37,40,39,36,35,33,34,45,46]];
     for(const line of layout){
       const lineBox=node(keyboard,"div");
-      for(const k of line)button(lineBox,labels[k],()=>choose(k));
+      for(const k of line)button(lineBox,labels[k],()=>choose(k)).dataset.vk=k;
     }
-    dialog.onkeydown=e=>{
-      if(e.key==="Escape")return;
-      e.stopPropagation();e.preventDefault();
-      if([16,17,18,91,92].includes(e.keyCode)||e.repeat)return;
-      choose(e.keyCode,+e.altKey+2*e.ctrlKey+4*e.shiftKey+8*e.metaKey);
+    const custom=node(dialog,"div",null,"actions pt-custom");
+    const picker=node(custom,"select");picker.setAttribute("aria-label",translate("Phím khác"));
+    UI.select(picker,[["",translate("Phím khác")],...Object.entries(labels).map(([k,v])=>[k,v+" · VK "+k])],"");
+    picker.onchange=()=>{if(picker.value)choose(+picker.value);picker.value="";target.focus()};
+    const code=node(custom,"input");code.placeholder="VK · 179 / 0xB3";code.maxLength=5;code.setAttribute("aria-label","Windows VK");
+    const addCode=()=>{
+      const raw=code.value.trim(),vk=/^(?:0x[0-9a-f]{1,2}|[0-9]{1,3})$/i.test(raw)?Number(raw):NaN;
+      choose(vk>=160&&vk<=165?16+Math.floor((vk-160)/2):vk);
+      if(!warning.textContent){code.value="";target.focus()}
     };
+    button(custom,"Thêm phím",addCode);
+    node(dialog,"small","Phím Fn hoặc phím riêng của hãng chỉ dùng được nếu Windows nhận mã VK.");
+    dialog.onkeydown=e=>{
+      if(e.key==="Escape"||e.target===picker||e.isComposing)return;
+      if(e.target===code){
+        if(e.key==="Enter"){e.preventDefault();addCode()}
+        return;
+      }
+      e.stopPropagation();e.preventDefault();
+      if(e.repeat)return;
+      const k=eventKey(e);
+      const mask=+e.altKey+2*e.ctrlKey+4*e.shiftKey+8*e.metaKey;
+      if([16,17,18,91,92].includes(k)){
+        if(field===main){binding.mods=mask;refresh()}
+        return;
+      }
+      if(!down.size)replace=true;
+      down.add(k);choose(k,true,mask);
+    };
+    dialog.onkeyup=e=>down.delete(eventKey(e));
+    const release=()=>down.clear();
+    window.addEventListener("blur",release);
     function refresh(){
-      const isSource=remap&&field==="key";
-      modBar.hidden=isSource;
-      if(source){source.textContent=translate("Từ · ")+caption(binding.key,0);source.classList.toggle("primary",isSource);}
-      target.textContent=(remap?"Sang · ":"")+caption(remap?binding.action:binding.key,binding.mods);
+      const isSource=field!==main;
+      if(source){source.textContent=translate("Từ · ")+caption(binding.key,0);source.classList.toggle("primary",isSource)}
+      target.textContent=(remap?translate("Sang · "):"")+caption(binding[main],binding.mods,binding.extraKeys);
       target.classList.toggle("primary",!isSource);
-      modButtons.forEach((b,i)=>b.setAttribute("aria-pressed",!!(binding.mods&mods[i][1])));
+      modButtons.forEach((b,i)=>b.setAttribute("aria-pressed",!isSource&&!!(binding.mods&mods[i][1])));
+      for(const b of keyboard.querySelectorAll("button"))b.setAttribute("aria-pressed",keys().includes(+b.dataset.vk));
     }
     const actions=node(dialog,"div",null,"actions");
+    let directSave=false;
     button(actions,"Hủy",()=>dialog.close());
-    if(!remap)button(actions,"Mặc định",()=>{[binding.key,binding.mods]=defaults[index];refresh();});
+    if(!remap)button(actions,"Mặc định",()=>{[binding.key,binding.mods]=defaults[index];binding.extraKeys=[];focusSlot(main);});
     button(actions,"Lưu",()=>{
       if(!binding.key||remap&&!binding.action||!remap&&!binding.mods){warning.textContent=translate("Chọn đủ phím. Phím tắt cần có phím bổ trợ.");return;}
-      if(!remap&&[16,17,18,91,92].includes(binding.key)){
+      if((!remap||binding.extraKeys?.length)&&[16,17,18,91,92].includes(binding[main])){
         warning.textContent=translate("Chọn phím chính ngoài Ctrl, Alt, Shift và Win.");return;
       }
       const before=structuredClone(cfg);
@@ -152,9 +226,20 @@
         else cfg.tools[index]=before.tools[index];
         warning.textContent=err;return;
       }
-      dialog.close();apply();
+      directSave=active<0;
+      dialog.close();if(!directSave)apply();
     },"primary");
-    dialog.onclose=()=>{editing=false;dialog.remove();};
+    const live=runtime&&applied;
+    const suspend=live?sendConfig({...live,editingShortcut:true}).catch(e=>{warning.textContent=String(e)}):null;
+    dialog.onclose=async()=>{
+      window.removeEventListener("blur",release);dialog.remove();
+      if(suspend){
+        await suspend;
+        if(!directSave&&applied===live)try{await sendConfig(live)}catch(e){status.textContent=String(e)}
+      }
+      if(directSave&&!await commit()&&live)try{await sendConfig(live)}catch(e){status.textContent=String(e)}
+      editing=false;
+    };
     refresh();dialog.showModal();
   }
   function visualControls(card,i){
@@ -299,7 +384,7 @@
     for(const [i,t] of cfg.tools.entries()){
       if(!t||!names[i])continue;
       const line=node(list,"div",null,"setting");
-      node(line,"span",names[i]);node(line,"kbd",caption(t.key,t.mods));
+      node(line,"span",names[i]);button(line,shortcut(t),()=>edit(i),"pt-shortcut-edit");
       node(line,"small",runtime&&t.on?"Đang hoạt động":t.on?"Tạm dừng":"Tắt")
     }
     node(summary,"small",!runtime||!cfg.tools[9]?.on?"OCR · Tắt":ocrState==="ocr-windows"?"OCR tiếng Việt không khả dụng. Đang dùng OCR Windows.":ocrState==="ocr-local"?"OCR · vie + eng ✓":"OCR · vie + eng · Nạp khi quét");
@@ -322,7 +407,7 @@
       const t=cfg.tools[i];
       node(open,"small",i===0?"Chuyển cửa sổ trên màn hình có chuột.":i===3?"Đo vùng, đường kính và khoảng cách.":descriptions[i]);
       const bottom=node(open,"span","","pt-bottom");
-      if(t)caption(t.key,t.mods).split(" + ").forEach(k=>node(bottom,"kbd",k));
+      if(t)shortcut(t).split(" + ").forEach(k=>node(bottom,"kbd",k));
       else node(bottom,"kbd",cfg.rows.length+" "+translate("phím đã gán"));
       node(bottom,"span","›");
       toggle(tile,t?t.on:cfg.keyboard,on=>{if(t)t.on=on;else cfg.keyboard=on;},name);
@@ -397,7 +482,7 @@
     node(card,"small",descriptions[i]);
     const line=node(card,"div","","actions");
     if(t)node(line,"span","Phím tắt");
-      if(t)button(line,caption(t.key,t.mods),()=>edit(i), "pt-key");
+      if(t)button(line,shortcut(t),()=>edit(i), "pt-key");
       if(i===2){
         const label=node(card,"label","Định dạng màu","pt-field");
         const select=node(label,"select");
@@ -426,8 +511,8 @@
         button(line,"＋ Gán phím",()=>edit(i));
         for(const row of cfg.rows){
           const entry=node(card,"div",null,"actions");
-          button(entry,labels[row.key]+" → "+caption(row.action,row.mods),()=>edit(i,row),"pt-key");
-          toggle(entry,row.on,on=>row.on=on,labels[row.key]);
+          button(entry,keyName(row.key)+" → "+caption(row.action,row.mods,row.extraKeys),()=>edit(i,row),"pt-key");
+          toggle(entry,row.on,on=>row.on=on,keyName(row.key));
           button(entry,"Xóa",()=>{cfg.rows.splice(cfg.rows.indexOf(row),1);apply();});
         }
       }

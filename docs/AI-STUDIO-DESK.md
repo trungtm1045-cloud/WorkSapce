@@ -1,6 +1,23 @@
-# AI Studio trong WorkSpace 1.1.1
+# AI Studio trong WorkSpace
+
+## Thử giao diện trước khi build
+
+Mở [AI-Studio-preview.html](../AI-Studio-preview.html) bằng Edge hoặc Chrome trong thư mục source. Cũng có thể mở `ui/index.html` rồi chọn AI Studio. Nút **Mô phỏng** ở trên New chat chỉ xuất hiện trong bản HTML cục bộ. Dùng dữ liệu mẫu, tránh nhập thông tin thật.
+
+| Muốn thử | Thao tác và kết quả mong đợi |
+|---|---|
+| Lần đầu mở | Chọn Trống rồi Áp dụng. Thêm tài khoản và tạo phiên đầu tiên. Đổi dữ liệu ban đầu sẽ tải lại trang và xóa mọi thay đổi thử. |
+| Đăng nhập | Chọn 5 s, thêm tài khoản từ menu Agent. Trong lúc chờ, nút tài khoản bị khóa. Thử lại với lỗi CLI, danh tính, quyền hoặc hết thời gian. |
+| Đăng xuất | Chuột phải tài khoản, đăng xuất, kiểm tra xác nhận và thông báo. Lịch sử chat vẫn còn. Mở Trợ lý để đối chiếu với hồ sơ Agent. |
+| Chat | Đổi model, gửi tin, hủy khi đang trả lời, đổi tài khoản trong cùng phiên, kiểm tra memo. Trong Mô phỏng chọn hạn mức, tạm dừng, hàng đợi hoặc cần xác minh rồi gửi tin mới. Lượt xếp hàng chờ người thử hủy. |
+| Project | Tạo chat theo thư mục mẫu, đổi tên, ghim, xóa, mở file và thử tab web bên phải. Đường dẫn và nội dung web đều giả lập. |
+| Bot Chat | Chọn từng nền tảng, bấm Đăng nhập mô phỏng, gửi tin rồi chuyển qua lại. Thử quay lại, tiến, tải lại, chuyển hướng bị chặn và lỗi mở trang. Thử lại đưa Bot Chat về chế độ thành công. |
+
+Các lựa chọn lỗi giữ nguyên đến khi đổi lại. **Đặt lại** trở về bộ mẫu đầy đủ. Dữ liệu Studio trong bản thử chỉ nằm trong RAM. Nội dung phản hồi, hạn mức, token và USD là số liệu minh họa. HTML không kiểm chứng đăng nhập CLI, cookie WebView2 sau khi đóng app, giá thật hay quyền truy cập tệp trên Windows.
 
 ## Giao diện hiện hành
+
+Tên AI Studio luôn nằm bên trái thanh tiêu đề. Nút cạnh New chat thu gọn danh sách dự án và hội thoại. Rê chuột vào mép trái vùng nội dung rồi bấm mũi tên để mở lại, kể cả khi xem Bot Chat. Ctrl + K mở lại danh sách và đặt con trỏ vào ô tìm kiếm. Nút ngoài cùng bên phải tiêu đề điều khiển vùng xem file và web trong chế độ chat.
 
 AI Studio dùng toàn bộ vùng nội dung và lấy bảng màu từ WorkSpace. Nút bốn góc cạnh nút mở bảng bên phải mở AI Studio toàn cửa sổ. Nhấn Esc để thoát. Nút phóng to ở thanh tab chỉ phóng to file hoặc trang Web. Trang bên ngoài tự quyết định màu nội dung.
 
@@ -50,24 +67,21 @@ Chọn model rồi kéo thanh mức suy luận nếu nhà cung cấp trả nhi�
 Chat chỉ gửi văn bản. Auto approve và Full action chưa cấp quyền thực thi. Enter gửi, Shift+Enter xuống dòng. Có thể đổi sang Ctrl+Enter trong menu tiêu đề.
 
 
-## Grok Build và DeepSeek Harness (native)
+## Trợ lý và tài khoản Agent
 
-AI Studio nhận diện ứng dụng/CLI được cài cục bộ, không hiện trạng thái đăng nhập hoặc hạn mức giả. Khi chọn mở, ứng dụng chạy client chính hãng trong thư mục dữ liệu riêng, không tự gửi prompt, không cài đặt hay đọc credential. Chưa hỗ trợ chat thống nhất, model picker, quota hoặc bàn giao context cho hai hãng này.
+Trợ lý lấy danh sách và bí danh từ Tài khoản AI. Dot dùng Codex, Spark dùng Antigravity. Đây là lối tắt chọn Agent cho hội thoại hiện tại. Tên gợi nhớ không xác nhận đang gọi dịch vụ trợ lý độc quyền của hãng. Duet hiển thị trạng thái Claude, chưa thể gửi chat bằng Claude CLI trong Studio. Không tạo tài khoản trình duyệt cho Trợ lý. Hồ sơ cũ còn trên đĩa để tránh xóa nhầm dữ liệu.
 
-- Grok Build: [hướng dẫn cài đặt](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/01-getting-started.md). Mở CLI, đăng nhập OAuth trình duyệt nếu client yêu cầu. WorkSpace dùng GROK_HOME riêng để tránh đổi session Grok đang có.
-- DeepSeek Harness: [bản cài chính hãng](https://github.com/deepseek-ai/deepseek-harness/releases). Ưu tiên app desktop; nếu chỉ có CLI, mở Harness bằng profile web cục bộ. Điền API key trong client chính hãng nếu được yêu cầu; các lượt gọi model có thể tính phí.
-
-Cả hai hỗ trợ ACP (`grok agent stdio`, `dsh --profile acp`), nhưng cần adapter có xác minh danh tính, từ chối quyền mặc định, cấu hình giới hạn tool và kiểm thử trên tài khoản được cho phép trước khi gắn với luồng chat Studio.
+Khi đăng nhập, chờ CLI xác thực và kiểm tra trạng thái. Thanh tiến trình tồn tại đến khi có kết quả. Đăng xuất thành công có thông báo kèm tên tài khoản. WorkSpace giữ nguyên hội thoại và memo. Khi chờ CLI, chỉ giữ quyền thao tác xác thực theo tài khoản. Các hồ sơ Antigravity dùng cùng phạm vi khóa do có thể dùng chung kho xác thực.
 
 ## Nhận diện nhà cung cấp
 
 WorkSpace là ứng dụng độc lập, không thuộc các nhà cung cấp AI và không tuyên bố được tài trợ hoặc bảo trợ. Tên sản phẩm chỉ nhận diện client tương ứng. Biểu tượng ứng dụng được lấy từ client đã cài trên chính máy Windows người sử dụng; không nhúng hình nhái, không tải URL logo khi chạy. Nếu chưa cài hoặc không lấy được icon, giao diện hiện nhãn chữ trung tính. Quyền đối với nhãn hiệu và icon thuộc các chủ sở hữu tương ứng. Khi phát hành công khai, kiểm tra quy định và xin phép nếu cần: [OpenAI](https://openai.com/brand/), [Google](https://about.google/brand-resource-center/guidance/), [DeepSeek](https://github.com/deepseek-ai/awesome-deepseek-integration/blob/main/docs/_logo%20svg/guidelines.md), [Anthropic](https://www.anthropic.com/legal), [xAI](https://x.ai/).
 
-## Bot Chat (hồ sơ trình duyệt)
+## Bot Chat trong ứng dụng
 
-Đặt tên và thêm nhiều hồ sơ Bot Chat riêng. Dot, Claude Duet, Gemini Spark và Meta Muse được mở bằng cửa sổ Chrome hoặc Edge thông thường, tại địa chỉ chính hãng. Spark cần chọn Agent trong Gemini. Mỗi ID hồ sơ và hãng có thư mục dữ liệu trình duyệt riêng dưới dữ liệu ứng dụng cục bộ. Hai hồ sơ khác nhau không tự dùng chung phiên đăng nhập; đăng nhập ở trình duyệt do người dùng thực hiện. WorkSpace không đọc cookie, token, mật khẩu, lịch sử hay nội dung chat. Xóa tên hồ sơ trong giao diện chỉ bỏ liên kết, **không xóa dữ liệu trình duyệt**. Cần quản lý dữ liệu này trên máy nếu không dùng nữa.
+Chọn GPT, Gemini, Claude, Grok, DeepSeek hoặc Muse (muse.ai) trên thanh nền tảng. Mỗi hãng dùng một thư mục WebView2 riêng trên máy. Khi đổi nền tảng, WorkSpace đóng khung trước và nhớ lựa chọn gần nhất. Website quyết định thời hạn đăng nhập, tài khoản và lịch sử. Đăng xuất trong trang nếu cần đổi tài khoản. Đăng nhập Agent không cấp phiên web và ngược lại. Không chuyển cookie, token hoặc mật khẩu giữa hai chế độ.
 
-Grok Bot là ứng dụng khác Grok chat. Nếu có Bot ID phù hợp và giao thức chính hãng đã đăng ký, WorkSpace mở URL deep link tạo bản nháp trống, không tự gửi. Nếu không, mở [trang thiết lập Grok Bot](https://grok.com/product/bot). Native app quản lý tài khoản riêng: phải chọn đúng tài khoản thủ công, không đảm bảo tách nhiều tài khoản. Bot Chat không đưa nội dung vào luồng chat SQLite/CLI của Studio, không báo quota hoặc tự gửi prompt.
+Thanh địa chỉ chỉ hiển thị tên miền. Điều hướng HTTPS được giới hạn theo hãng và một số dịch vụ xác thực. Chuyển hướng ra ngoài danh sách sẽ bị chặn. Nếu nhà cung cấp yêu cầu cửa sổ đăng nhập riêng hoặc từ chối trình duyệt nhúng, nút mở ngoài sẽ mở trang chính trong trình duyệt mặc định. Phiên ngoài có thể khác. Không hỗ trợ gửi tự động hay chia sẻ memo Agent cho trang web.
 
 ## Logo hãng AI
 

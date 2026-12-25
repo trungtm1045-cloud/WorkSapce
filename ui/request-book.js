@@ -64,7 +64,7 @@ window.RequestBook=(()=>{
     };
     return (type==="Bash"?"curl":"curl.exe")+" "+args.map(quote).join(" ");
   }
-  function init({el,invoke,session,ask,act,CM,toast,read,apply,esc}){
+  function init({el,invoke,session,ask,act,CM,toast,read,apply,esc,onChange}){
     let queue=Promise.resolve();
     const scope=()=>"request-book:"+session();
     const load=async key=>await invoke("load",{key})||{collection:[],history:[]};
@@ -72,6 +72,7 @@ window.RequestBook=(()=>{
       const work=queue.then(async()=>{
         const book=await load(key);fn(book);
         await invoke("save",{key,body:JSON.stringify(book)});
+        if(key===scope())onChange?.();
       });
       queue=work.catch(()=>{});return work;
     }
@@ -168,7 +169,16 @@ window.RequestBook=(()=>{
       else if(action==="remove"){if(await confirmTransfer(wsT("Xóa request?"),selection.name||selection.url))await change(key,b=>b[kind]=b[kind].filter(r=>!matches(r)))}
       else if(await preview(selection,wsT("Mở lại để chỉnh sửa?")))apply(selection);
     });
-    return {record,scope};
+    async function list(kind){
+      const key=scope();await queue;
+      const data=await load(key);
+      return key===scope()?data[kind]:[];
+    }
+    async function reopen(item){
+      const key=scope();
+      if(await preview(item,wsT("Mở lại để chỉnh sửa?"))&&scope()===key)apply(item);
+    }
+    return {record,scope,list,reopen};
   }
   return {parse,format,clean,init};
 })();

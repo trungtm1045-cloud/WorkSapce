@@ -20,6 +20,25 @@ public partial class PowerTools {
     static ListBox Items(Form form){return form.Controls.OfType<SlimViewport>().Single().Controls.OfType<Panel>().Single().Controls.OfType<ListBox>().Single();}
     public static void Test(string path,bool windows,bool ocr,string folder,bool pickerOnly){
         LocalOcr.Folder=folder;
+        var chord=new Chord();
+        var shortcuts=new[]{new Binding{on=true,key=9,mods=1},new Binding{on=true,key=65,mods=1,extraKeys=new[]{66}},
+            new Binding{on=true,key=65,mods=1,extraKeys=new[]{67,68}},new Binding{on=true,key=179,mods=2}};
+        Check(chord.Match(shortcuts,65,1,false)==-2&&chord.Match(shortcuts,65,0,false)==-1,"Alt+A prefix and modifier guard");
+        chord.prefix.Add(65);
+        Check(chord.Match(shortcuts,66,1,false)==1&&chord.Match(shortcuts,67,1,false)==-2&&chord.Match(shortcuts,90,1,false)==-1,"Alt+A+B and mismatched chord");
+        chord.prefix.Add(67);
+        Check(chord.Match(shortcuts,68,1,false)==2,"Alt+A+C+D");
+        chord.prefix.Clear();
+        Check(chord.Match(shortcuts,179,2,false)==3&&chord.Match(shortcuts,9,5,false)==0,"media key and reverse switch");
+        var handles=new List<IntPtr>();
+        var titles=new List<string>();
+        int ordinary=0;
+        foreach(int id in new[]{1,2,3,4})
+            AddSwitchEntry(handles,titles,ref ordinary,(IntPtr)id,id.ToString(),id%2==1?0x40008:0x40000);
+        Check(string.Join("",titles)=="2413"&&handles.Select(h=>h.ToString()).SequenceEqual(titles),"Alt+Tab pinned last and paired handles");
+        Check(SwitchStart(handles,(IntPtr)1,false)==0&&SwitchStart(handles,(IntPtr)2,false)==1,"Alt+Tab normal first");
+        Check(SwitchStart(handles,(IntPtr)3,true)==2&&SwitchStart(handles,(IntPtr)2,true)==3,"reverse cycle skips foreground");
+        Check(SwitchStart(new List<IntPtr>{(IntPtr)1},(IntPtr)1,false)==0,"single pinned window");
         var raw="{\"name\":\"x,y\",\"n\":123.450,\"arr\":[1,2]}";
         var formatted=PrettyJson(raw);
         Check(formatted.Contains(Environment.NewLine)&&formatted.Contains("123.450")&&formatted.Contains("x,y"),"JSON");

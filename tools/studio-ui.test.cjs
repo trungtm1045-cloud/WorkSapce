@@ -6,19 +6,17 @@ async function scenario(){
  await wait();document.querySelector('[data-page="studio"]').click();await wait();
  const host=document.getElementById("ai-desk").cloneNode(false);
  document.getElementById("ai-desk").replaceWith(host);
+ let releaseLogin;
  const sessions=[],turns=[],ops=[],signedOut=new Set(),initialized=new Set(),webOps=[],nativeWebIds=new Set();
  async function call(cmd,args){
    if(cmd==="studio_check")return {details:{profiles:[{label:"A",windows:[{minutes:300,used:10}]}]}};
    if(cmd==="studio_web"){if(args.provider)nativeWebIds.add(args.id);if(nativeWebIds.has(args.id)){webOps.push({...args});return}ops.push(args.op);return}
 
    const p=args.payload;
-   if(p.op==="openBotProfile"){ops.push("bot:"+p.provider+":"+p.id+(p.botId?":"+p.botId:""));return {opened:true,mode:"browserProfile"}}
    if(p.op==="providerIcon")return p.vendor==="codex"?{dataUrl:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY44AAAAASUVORK5CYII="}:null;
-   if(p.op==="externalCliInfo"){ops.push("info:"+p.vendor);return {status:"installed"}}
-   if(p.op==="launchExternalCli"){ops.push("launch:"+p.vendor);return true}
-   if(p.op==="logoutProfile"){if(p.profile==="G")ok(p.confirmShared===true,"shared Anti confirmation");ops.push("logout:"+p.profile);signedOut.add(p.profile);return true}
+   if(p.op==="logoutProfile"){ok(!d("authWait").hidden&&d("account").disabled,"logout progress");if(p.profile==="G")ok(p.confirmShared===true,"shared Anti confirmation");ops.push("logout:"+p.profile);signedOut.add(p.profile);return true}
    if(p.op==="profileInfo")return {status:!initialized.has(p.profile)?"uninitialized":signedOut.has(p.profile)?"signedOut":"local",windows:[{minutes:300,used:10,reset:Date.now()/1000+86400}]};
-   if(p.op==="loginEmpty"){ops.push("login:"+p.profile);initialized.add(p.profile);signedOut.delete(p.profile);return true}
+   if(p.op==="loginEmpty"){ok(!d("authWait").hidden&&d("account").disabled,"login progress");ops.push("login:"+p.profile);if(p.profile==="A"&&!releaseLogin)await new Promise(resolve=>releaseLogin=resolve);initialized.add(p.profile);signedOut.delete(p.profile);return true}
    if(p.op==="refreshPrices")return false;
    if(p.op==="models"){ops.push("models:"+p.profile);if(p.profile==="G")return ["High","XHigh","Medium","Low"].map(x=>({id:"gemini-"+x,name:"Gemini Helium ("+x+")"}));return [{id:"m",name:"Model A",efforts:["low","medium","high","xhigh"].map(reasoningEffort=>({reasoningEffort}))}]}
    const c=sessions.find(x=>x.id===p.session);
@@ -53,6 +51,10 @@ async function scenario(){
  d("account").click();ok(d("menu").querySelector(".vendorCount").textContent==="0","fresh or migrated GPT count zero");d("menu").querySelector(".vendorRow").click();
  ok(!d("menu").querySelector("[data-profile=A]")&&!d("menu").querySelector("[data-profile=B]"),"no seed account rows");
  d("menu").querySelector(".vendorAdd").click();d("modal").querySelector("form").requestSubmit();await wait();
+ ok(typeof releaseLogin==="function"&&!d("authWait").hidden&&d("account").disabled,"persistent login progress");
+ d("modal").querySelector("form").requestSubmit();await wait();
+ ok(ops.filter(x=>x==="login:A").length===1,"no duplicate login");releaseLogin();await wait();
+ ok(d("authWait").hidden&&!d("account").disabled,"login finished");
  ok(ops.includes("login:A")&&JSON.parse(localStorage.getItem("studio.desk.v3")).accounts.includes("A"),"first actual login registers A");
  d("account").click();d("menu").querySelector(".vendorRow").click();d("menu").querySelector(".vendorAdd").click();d("modal").querySelector("form").requestSubmit();await wait();
  d("account").click();d("menu").querySelectorAll(".vendorRow")[2].click();d("menu").querySelector(".vendorAdd").click();d("modal").querySelector("form").requestSubmit();await wait();
@@ -77,37 +79,16 @@ async function scenario(){
  d("assistants").click();await wait();ok(d("botPanel").open&&d("webChatArea").hidden&&webOps.some(o=>o.op==="close"&&o.id===w3.id),"assistants close embedded view");
  d("botPanel").close();d("prompt").value="";d("prompt").oninput();
 
- // Bot profiles are separate from Studio chats and opened only via explicit launch.
- localStorage.removeItem("studio.botProfiles.v1");
- d("assistants").click();ok(d("botPanel").open&&d("botPanel").querySelectorAll(".botIntro>div").length===5,"five bot providers");
- const addBot=(provider,alias,account)=>{d("botPanel").querySelector(".botHeader .primary").click();const f=d("botForm");f.elements.provider.value=provider;f.elements.provider.onchange();f.elements.alias.value=alias;f.elements.account.value=account;f.requestSubmit()};
- addBot("dot","Dot cá nhân","Personal");
- addBot("dot","Dot công việc","Work");
- const saved=JSON.parse(localStorage.getItem("studio.botProfiles.v1"));
- ok(saved.length===2&&saved[0].id!==saved[1].id&&saved.every(p=>p.provider==="dot"),"two distinct same-provider profiles");
- ok(d("botCount").textContent==="2"&&sessions.length===1,"separate bot count");
- const cards=()=>[...d("botPanel").querySelectorAll(".botCard")];
- cards()[1].querySelector(".botEdit").click();ok(d("botForm").elements.provider.disabled,"provider fixed to stable profile");
-  d("botForm").elements.alias.value="Dot renamed";
- const avatarCanvas=document.createElement("canvas");avatarCanvas.width=avatarCanvas.height=12;
- const context=avatarCanvas.getContext("2d");context.fillStyle="#f5624a";context.fillRect(0,0,12,12);
- const blob=await new Promise(resolve=>avatarCanvas.toBlob(resolve,"image/png"));const dt=new DataTransfer();dt.items.add(new File([blob],"avatar.png",{type:"image/png"}));
- const avatar=d("botForm").elements.avatar;avatar.files=dt.files;await avatar.onchange();d("botForm").requestSubmit();
- const renamed=JSON.parse(localStorage.getItem("studio.botProfiles.v1"));ok(renamed[1].alias==="Dot renamed"&&renamed[1].id===saved[1].id&&renamed[1].avatar.startsWith("data:image/png;base64,"),"rename retains UUID");
- d("botPanel").close();d("assistants").click();ok(cards()[1].querySelector(".botAvatar img")&&cards()[1].textContent.includes("Dot renamed"),"reopen preserves avatar and alias");cards()[1].querySelector(".botOpen").click();await wait();ok(ops.includes("bot:dot:"+saved[1].id),"open selected profile only");
-  ok(ops.filter(x=>x.startsWith("bot:")).length===1,"explicit launch only");
- cards()[1].querySelector(".botLogout").click();ok(ops.filter(x=>x.startsWith("bot:")).length===1,"bot logout opens only after manual confirmation");
- d("botPanel").querySelector(".botFormActions .primary").click();await wait();ok(ops.filter(x=>x==="bot:dot:"+saved[1].id).length===2,"manual bot logout opens exact profile");
- cards()[0].querySelector(".botDelete").click();ok(JSON.parse(localStorage.getItem("studio.botProfiles.v1")).length===2,"delete confirmation");
- d("botPanel").querySelector(".botDanger").click();ok(JSON.parse(localStorage.getItem("studio.botProfiles.v1")).length===1&&d("botCount").textContent==="1","delete alias only");
-  d("botPanel").querySelector(".botHeader .primary").click();const gf=d("botForm");gf.elements.provider.value="grokbot";gf.elements.provider.onchange();gf.elements.alias.value="Grok Bot";
- gf.elements.botId.value="not-a-uuid";gf.requestSubmit();ok(JSON.parse(localStorage.getItem("studio.botProfiles.v1")).length===1,"invalid bot UUID rejected");
- const botUuid=crypto.randomUUID();gf.elements.botId.value=botUuid;gf.requestSubmit();
- const grok=JSON.parse(localStorage.getItem("studio.botProfiles.v1")).at(-1);cards().at(-1).querySelector(".botOpen").click();await wait();ok(ops.includes("bot:grokbot:"+grok.id+":"+botUuid),"Grok UUID forwarded");
- d("botPanel").close();
- // Bot panel is modal; the original Studio session and unsent draft survive.
- ok(sessions.length===1&&!d("botPanel").open,"return to original Studio chat");
-
+ d("botChat").click();await wait();
+ for(const key of ["grok","deepseek","claude","muse"]){
+   chooseWeb(key);await wait();ok(webOps.filter(x=>x.op==="open").at(-1).provider===key,"web-only "+key)
+ }
+ d("webBotExit").click();
+ const loginCount=ops.filter(x=>x.startsWith("login:")).length;
+ d("assistants").click();
+ ok(d("botPanel").querySelectorAll(".agentChoice").length===3&&!d("botForm"),"agent accounts reused");
+ d("botPanel").querySelector('[data-profile="A"]').click();await wait();
+ ok(!d("botPanel").open&&sessions.length===1&&ops.filter(x=>x.startsWith("login:")).length===loginCount,"no second sign in");
  d("full").click();await wait();
  ok(host.clientWidth===innerWidth&&host.clientHeight===innerHeight,"full window");
  d("full").click();await wait();
@@ -139,12 +120,11 @@ async function scenario(){
  const accountPick=(i,p)=>{accountGroup(i);d("menu").querySelector('[data-profile="'+p+'"]').click()};
  const accountAdd=i=>{accountGroup(i);d("menu").querySelector(".vendorAdd").click()};
  d("account").click();await wait();
- ok(d("menu").querySelectorAll(".vendorRow").length===5&&d("menu").querySelectorAll(".vendorMark").length===5,"vendor logos");
+ ok(d("menu").querySelectorAll(".vendorRow").length===3&&d("menu").querySelectorAll(".vendorMark").length===3,"vendor logos");
  ok(d("menu").querySelector(".vendorCount").textContent==="2","profile count");
- ok(d("menu").querySelectorAll(".vendorMark img").length===1&&d("menu").querySelector("[data-vendor-icon=DeepSeek]").textContent==="DS","native icon and fallback");
+ ok(d("menu").querySelectorAll(".vendorMark img").length===1&&!d("menu").querySelector("[data-vendor-icon=DeepSeek]"),"native icon and fallback");
  ok(!root.querySelector(".brand .logo")&&root.querySelector(".brand").textContent.includes("AI Studio"),"header logo removed");
- d("menu").querySelectorAll(".vendorRow")[3].click();await wait();d("modal").querySelector("form").requestSubmit();await wait();ok(ops.includes("launch:deepseek"),"DeepSeek CLI");
- d("account").click();d("menu").querySelectorAll(".vendorRow")[4].click();await wait();d("modal").querySelector("form").requestSubmit();await wait();ok(ops.includes("launch:grok"),"Grok CLI");
+ d("account").click();
  accountPick(0,"B");await wait();
  ok(sessions.length===2&&sessions[0].id===original,"same chat on switch");
  ok(sessions[0].profile==="B"&&d("scope").textContent==="demo","switch");
@@ -241,7 +221,7 @@ async function scenario(){
  const beforeLogout=sessions.length,currentProfile=sessions[0].profile;
  right(d("account"));option(1);ok(!ops.some(x=>x.startsWith("logout:")),"no logout before confirmation");d("modal").close();
  right(d("account"));option(1);d("modal").querySelector("form").requestSubmit();await wait();
- ok(ops.includes("logout:"+currentProfile)&&sessions.length===beforeLogout,"logout exact profile retains history");
+ ok(d("authWait").hidden&&!d("toast").hidden&&d("toast").textContent.startsWith(window.wsT("Đã đăng xuất")+" · "),"logout feedback");ok(ops.includes("logout:"+currentProfile)&&sessions.length===beforeLogout,"logout exact profile retains history");
  accountGroup(2);right(d("menu").querySelector('[data-profile="G"]'));option(1);ok(d("modal").textContent.includes("CLI")&&!ops.includes("logout:G"),"warn shared Anti before logout");
  d("modal").querySelector("form").requestSubmit();await wait();ok(ops.includes("logout:G")&&sessions.length===beforeLogout,"confirmed shared logout fixture");
  document.body.textContent="PASS Studio desk + 9 themes x 3 layouts "+innerWidth+" "+document.documentElement.lang;

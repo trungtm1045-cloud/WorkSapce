@@ -27,6 +27,37 @@ function fixture(){
  return {ctx,project,events,dialogs}
 }
 (async()=>{
+ for(const type of ["external","managed","off"]){
+  for(const success of [false,true]){
+   const {ctx,project,events}=fixture(),p=project("iis",type);
+   Object.assign(ctx,{buildCommand:()=>"msbuild /t:Rebuild",openInspectorTab(){},executeBuild:async(_,index)=>{events.push(["build",index]);return success}});
+   await ctx.restartGroup([p],false,"msbuild /t:Rebuild");
+   assert.deepEqual(events.map(x=>x[0]),[...(type==="off"?[]:[type==="external"?"stop_external":"stop_project"]),"build",...(success?["start_project"]:[])]);
+   assert.equal(events.find(x=>x[0]==="build")[1],1)
+  }
+ }
+ {
+  const {ctx,project}=fixture(),p=project("iis","off"),alerts=[],logs=[];
+  let code=500;
+  Object.assign(ctx,{act:f=>f,toast:m=>alerts.push(m),putLog:e=>logs.push(e.line),elapsed:()=>10,call:async()=>[code,"DevExpress.Data.v14.2"]});
+  Object.assign(p,{st:"starting",iisErrors:0});
+  vm.runInContext(section("function isIis(","function schedulePoll("),ctx);
+  async function probe(){p.retryAt=0;ctx.checkIis(p);await new Promise(r=>setImmediate(r))}
+  await probe();await probe();assert.equal(alerts.length,0);
+  await probe();assert.ok(p.iisFailed);assert.match(logs[0],/DevExpress/);assert.equal(alerts.length,1);
+  code=200;await probe();assert.ok(p.httpReady);
+  p.iisFailed=false;ctx.elapsed=()=>61;code=404;
+  await probe();await probe();assert.equal(alerts.length,2)
+ }
+ for(const choice of ["build","cancel","skip"]){
+  const {ctx,project,events}=fixture(),p=project("iis","off");
+  Object.assign(p,{stack:"dotnet",runCommand:"iisexpress"});
+  const call=ctx.call;
+  Object.assign(ctx,{demo:false,isIis:()=>true,call:(op,args)=>op==="project_defaults"?{missingBin:true}:call(op,args),ask:async()=>choice,
+   buildCommand:()=>"build",openInspectorTab(){},executeBuild:async()=>{events.push(["build"]);return true}});
+  await ctx.start(p);
+  assert.deepEqual(events.map(e=>e[0]),choice==="cancel"?[]:choice==="skip"?["start_project"]:["build","start_project"])
+ }
  {
  const {ctx,project,events,dialogs}=fixture();
  const ext=project("outside"),inside=project("inside","managed"),off=project("off","off"),bad=project("bad"),missing=project("missing");
@@ -52,5 +83,16 @@ function fixture(){
  };
  await ctx.restart(p);assert.equal(events.length,0,cause)
  }
- console.log("PASS mixed group restart, external ownership, failed stops, cancellation and stale targets")
+ {
+  const {ctx,project}=fixture(),a=project("app","off"),b=project("skip","off"),c=project("other","off"),calls=[];
+  const packages=new Map([a,b,c].map(p=>[p.path,{path:p.path,install:p===a?"pnpm install":"npm install",missingPackages:["vue"]}]));
+  const inputs=[];
+  Object.assign(ctx,{openInspectorTab(){},document:{createElement(tag){const node={append(){}};if(tag==="input")inputs.push(node);return node}},
+    executeBuild:async(p,i,cmd)=>calls.push([p.id,i,cmd]),ask:async()=>{inputs[1].checked=false;return "install"}});
+  vm.runInContext(section("async function offerInstalls(","const buildNames="),ctx);
+  await ctx.offerInstalls([a,b,c],packages);
+  assert.deepEqual(calls,[["app",3,"pnpm install"],["other",3,"npm install"]]);
+  ctx.ask=async()=>"cancel";await ctx.offerInstalls([a],packages);assert.equal(calls.length,2)
+ }
+ console.log("PASS IIS readiness, preflight, rebuild, FE install selection, mixed restart and stale targets")
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -78,7 +78,7 @@
   const shells = ["PowerShell","CMD","Git Bash"];
   const pageSources = { projects:["Projects","grid"], git:["Git","git"],
     database:["Database","database"],
-    api:["API Client","api"],
+    api:["API","api"],
     phonelink:["PhoneLink","phone"],
     utilities:["Công cụ","toolbox"],support:["Hỗ trợ","support"],
     studio:["AI Studio","brainai"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
@@ -148,6 +148,7 @@
   const portOf = p => p?.ports?.includes(p.override) ? p.override :
     p?.ports?.find(port=>p.defaults?.tls.includes(port)) ?? p?.ports?.[0] ?? validPort(p?.override) ?? validPort(p?.port);
   function badge(p){
+    if(p.st==="starting"&&p.iisFailed)return '<span class="badge crashed"><i class="dot"></i>'+wsT("Lỗi khởi động")+(p.httpError>0?" · HTTP "+p.httpError:"")+'</span>';
     const timer=p.st==="starting"?` <span data-start="${p.startTime}">(${elapsed(p.startTime)}s)</span>`:"";
     return `<span class="badge ${p.st}"><i class="dot"></i>${wsT(labels[p.st])}${timer}</span>`;
   }
@@ -243,6 +244,8 @@
       case "api_client":
         if(a.input.op==="load")return demoApi.get(a.input.key);
         if(a.input.op==="save"){demoApi.set(a.input.key,JSON.parse(a.input.body));return}
+        if(a.input.url?.startsWith("https://demo.invalid/")&&["spec","send"].includes(a.input.op))
+          return window.apiSample(a.input);
         throw Error(wsT("Mở ứng dụng để gửi API."));
       case "git_status": {
         const v = demoRows.find(x => x.path === a.path);
@@ -573,7 +576,7 @@
   });
   const dev=window.devShare=window.PhoneDev.setup({call,ask,toast,portOf,defaultsFor});
   click("inspect-phone",()=>dev.project(getCurrent()));
-  let api;const setupapi=()=>api??=window.setupApi({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor});
+  let api;const setupapi=()=>api??=window.setupApi({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor,demo});
   let utilities;const setuputilities=()=>utilities??=window.setupUtilities({$,call,CM,confirmMenu,toast,esc,act,projects,clock,levelOf,getCurrent,
     active:()=>page==="utilities"&&!hiddenToTray,openPort,stopMany,
     assign:(p,port)=>{p.override=port;saveProjects();paintTable();paintInspector(false);},
@@ -666,6 +669,7 @@
       if(!demo&&!$("startup-setting").hidden)void syncStartup(null);
     }
   }
+  if(demo&&location.protocol==="file:"&&/^#studio-preview(?:\/|$)/.test(location.hash))setTimeout(()=>showPage("studio"),0);
   $("nav").onclick = e => { const b = e.target.closest("[data-page]"); if (b) showPage(b.dataset.page); };
   let dbRevision=0,dbCurrent={},dbSaved=[],dbLive=[],dbFound=[],dbWorking=false;
   const dbTypes={oracle:"Oracle",mysql:"MySQL",mongodb:"MongoDB",postgres:"PostgreSQL",sqlserver:"SQL Server",redis:"Redis"};
@@ -1156,7 +1160,7 @@
     return Array.from(projects.values()).filter(p =>
       visibleInGroup(p,group) &&
       (!q || `${p.groups.join(" ")} ${p.name} ${p.stackLabel} ${p.gitBranch||""} ${p.path}`.toLowerCase().includes(q)) &&
-      (f === "all" || p.st === f || (f === "attention" && (p.st === "crashed" || lacks(p))))).sort((a,b)=>Number(!!extra.get(b).pin)-Number(!!extra.get(a).pin)||priority(a)-priority(b));
+      (f === "all" || p.st === f || (f === "attention" && (p.st === "crashed" || (p.st==="starting"&&p.iisFailed) || lacks(p))))).sort((a,b)=>Number(!!extra.get(b).pin)-Number(!!extra.get(a).pin)||priority(a)-priority(b));
   }
   const rowButton = (k,label,ic,disabled) =>
     `<button data-do="${k}" class="icon-button" title="${esc(label)}" aria-label="${esc(label)}" ${disabled?"disabled":""}>${icon(ic)}</button>`;
@@ -1224,6 +1228,7 @@
     if(busy(p))item("stop",wsT("Dừng project"),()=>stopMany([p]),locked);
     else item("play",wsT("Chạy project"),()=>launchBatch([p]),locked);
     item("restart",wsT("Khởi động lại"),()=>restart(p),locked||batchBusy||activeBuild===p);
+    if(isIis(p))item("restart","Rebuild & Restart",()=>rebuildRestart(p),locked||batchBusy||!!activeBuild);
     item("settings",wsT("Lệnh chạy và port"),()=>inspect("process"));
     item("settings",wsT("Môi trường & phụ thuộc"),()=>extra.configure(p));
     item("star",extra.get(p).pin?wsT("Bỏ ghim"):wsT("Ghim lên đầu"),()=>extra.pin(p));
@@ -1237,7 +1242,7 @@
     item("git",wsT("Nhánh và lịch sử Git"),()=>showPage("git"));
     item("phone","PhoneLink · URL, file, build",()=>dev.project(p));
     item("link",wsT("Mở localhost"),()=>openPort(p),!portOf(p));
-    item("api",wsT("API Client và Swagger"),()=>showPage("api",p.id));
+    item("api",wsT("API và Swagger"),()=>showPage("api",p.id));
     const route=(p.routes??p.defaults?.routes)?.[0];
     if(route&&portOf(p))item("link",wsT("Mở ")+route,()=>openPort(p,portOf(p),route));
     separator();
@@ -1364,22 +1369,39 @@
       $("process-ram").innerHTML=graph(p.ramHist,"ram",p.name+" RAM (MB)");
     }
   }
+  function isIis(p){return p.runCommand.trim().toLowerCase()==="iisexpress"||!!p.iisPort||p.defaults?.command==="iisexpress"}
+  function iisAlert(p,message){
+    const gen=p.gen;
+    putLog({id:p.id,line:"[WorkSpace] "+message,stream:"err"});
+    toast(p.name+" · "+message,true,{label:"Rebuild & Restart",run:act(()=>p.gen===gen&&projects.get(p.id)===p&&rebuildRestart(p))});
+  }
   function checkIis(p){
+    if(!p.iisWarned&&!p.iisFailed&&elapsed(p.startTime)>=60){
+      p.iisWarned=true;iisAlert(p,wsT("IIS chưa sẵn sàng sau 60 giây. Kiểm tra Logs."));
+    }
     if(p.probing||Date.now()<p.retryAt)return;
     const gen=p.gen;
     p.probing=true;
-    call("iis_ready",{id:p.id,pid:p.met.pid}).then(code=>{
+    call("iis_ready",{id:p.id,pid:p.met.pid}).then(result=>{
       if(p.gen!==gen||p.st!=="starting")return;
+      const [code,detail]=Array.isArray(result)?result:[result,""];
       p.httpReady=(code>=200&&code<400)||code===401||code===403;
+      p.iisErrors=code>=500?p.iisErrors+1:0;
+      const reason="IIS / · HTTP "+code+(detail?" · "+detail:"");
+      if(p.iisErrors>=3&&!p.iisFailed){
+        p.httpError=code;p.iisFailed=true;iisAlert(p,wsT("Lỗi khởi động")+" · "+reason);stateChanged();
+      }
       if(!p.httpReady&&code!==p.httpError){
         p.httpError=code;
-        putLog({id:p.id,line:wsT("[WorkSpace] IIS / trả HTTP ")+code+wsT(" · Chưa sẵn sàng"),stream:"err"});
+        putLog({id:p.id,line:"[WorkSpace] "+reason+wsT(" · Chưa sẵn sàng"),stream:"err"});
       }
     }).catch(e=>{
-      if(p.gen===gen&&!p.httpError){p.httpError=-1;putLog({id:p.id,line:e.message,stream:"err"})}
+      if(p.gen!==gen)return;
+      p.iisErrors=0;
+      if(!p.httpError){p.httpError=-1;putLog({id:p.id,line:e.message,stream:"err"})}
     }).finally(()=>{
       if(p.gen!==gen)return;
-      p.probing=false;p.retryAt=Date.now()+3000;
+      p.probing=false;p.retryAt=Date.now()+(p.iisFailed?30000:p.iisWarned?10000:3000);
       if(p.httpReady)schedulePoll(0);
     });
   }
@@ -1415,7 +1437,7 @@
             if(starting&&p.iisPort&&!p.httpReady)checkIis(p);
             const ready=p.iisPort?p.httpReady:listening||(!p.waitForPort&&elapsed(p.startTime)>=2);
             if(p.st!=="running"&&(!starting||ready)){
-              p.st="running";p.code=null;structural=true;
+              p.st="running";p.iisFailed=false;p.code=null;structural=true;
               if(starting)dev.event(p,wsT("Đang chạy"));
               if(starting)toast(`${p.name}${wsT(": đã chạy sau")} ${elapsed(p.startTime)}s · PID ${m.pid}`);
             }
@@ -1448,7 +1470,9 @@
       const root=pick||!activeRoot?await call("pick_folder"):activeRoot;
       if(!root) return;
       scanPath=root;paintTable();
-      const rows=(await call("scan_root",{root})).map(normalize).filter(Boolean);
+      const scanned=await call("scan_root",{root});
+      const packages=new Map(scanned.filter(r=>r.missingPackages?.length&&r.install).map(r=>[r.path,r]));
+      const rows=scanned.map(normalize).filter(Boolean);
       const pathKey=path=>path.replaceAll("/","\\").replace(/\\+$/,"").toLowerCase();
       const known=new Map([...projects.values()].map(p=>[pathKey(p.path),p.id]));
       for(const row of rows)row.id=known.get(pathKey(row.path))??row.id;
@@ -1473,6 +1497,11 @@
           <b>${esc(p.name)}</b> · ${esc(p.stackLabel)} ${exists?`<b class="good">${wsT("ĐÃ CÓ")}</b>`:""}
           <small>${esc(p.path)}</small><small>${esc(p.runCommand)} · port ${p.port??"—"}</small>
           <small>${esc(p.gitBranch??wsT("Không có thông tin Git"))} · ${p.gitDirty===null?"—":p.gitDirty+wsT(" file thay đổi")}</small></span>`;
+        if(!exists&&packages.has(p.path)){
+          const hint=document.createElement("small");hint.className="amber";
+          hint.textContent=wsT("Thiếu thư viện")+" · "+packages.get(p.path).missingPackages.length;
+          label.lastElementChild.append(hint);
+        }
         const input=label.querySelector("input");
         input.onchange=sync;
         entries.push({p,exists,input,label});
@@ -1553,9 +1582,34 @@
       schedulePoll(0);
       toast(`${wsT("Đã")} ${[added.length&&wsT("thêm ")+added.length,updated&&wsT("cập nhật ")+updated].filter(Boolean).join(", ")} ${wsT("project. Chưa chạy lệnh nào.")}`);
       groupOptions();projectOptions();paintInspector(true);paintDoctor();void act(checkBranches)(true);
+      await offerInstalls(added.map(p=>projects.get(p.id)).filter(p=>p&&packages.has(p.path)),packages);
     }finally{scanning=false;scanPath="";paintTable();}
   }
   click("pick",()=>scan(true));click("rescan",()=>scan(false));
+
+  async function offerInstalls(list,packages){
+    if(!list.length)return;
+    const box=document.createElement("div"),checks=[];
+    box.textContent=wsT("Cài thư viện có thể thực thi script của project. ");
+    for(const p of list){
+      const row=packages.get(p.path),label=document.createElement("label"),input=document.createElement("input");
+      input.type="checkbox";input.checked=true;label.className="scan-item";
+      const desc=document.createElement("span");
+      desc.textContent=p.name+" · "+row.install;
+      for(const value of [p.path,row.missingPackages.slice(0,8).join(", ")+(row.missingPackages.length>8?" …":"")]){
+        const small=document.createElement("small");small.textContent=value;desc.append(small)
+      }
+      label.append(input,desc);box.append(label);checks.push({p,input,row})
+    }
+    if(await ask(wsT("Thiếu thư viện"),box,[["cancel",wsT("Bỏ qua")],["install","Install Packages",true]])!=="install")return;
+    for(const {p,input,row} of checks){
+      if(!input.checked||projects.get(p.id)!==p||p.path!==row.path)continue;
+      if(activeBuild||busy(p)||p.commandBusy||p.stopToken){toast(p.name+" · "+wsT("Bỏ qua project bận hoặc thiếu công cụ"),true);continue}
+      openInspectorTab(p.id,"build");
+      await executeBuild(p,3,row.install);
+      if(p.build?.stopping)break;
+    }
+  }
 
   const buildNames=()=>["Build","Rebuild","Clean","Install Packages"];
   let activeBuild=null;
@@ -1639,7 +1693,11 @@
     }
     if((index!==0||busy(p))&&!await confirmMenu(name+" · "+p.name,
       (index===3?wsT("Cài thư viện có thể thực thi script của project. "):index?wsT("Có thể xóa kết quả build trước đó. "):"")+(busy(p)?wsT("Project đang chạy. Tệp có thể bị khóa hoặc ứng dụng có thể tải lại."):"")+"\n\n"+command))return;
-    if(activeBuild||projects.get(p.id)!==p||p.stopToken||p.commandBusy||p.st==="starting")return;
+    return executeBuild(p,index,command);
+  });
+  async function executeBuild(p,index,command){
+    if(!command||activeBuild||projects.get(p.id)!==p||p.stopToken||p.commandBusy||p.st==="starting")return false;
+    const name=wsT(buildNames()[index]);
     const b=p.build={token:crypto.randomUUID(),name,start:Date.now(),lines:[],color:"amber"};
     activeBuild=p;stateChanged();
     let timer;
@@ -1663,6 +1721,7 @@
         output.onmessage=append;
         code=await call("build_project",{path:p.path,command,token:b.token,output});
       }
+      b.success=code===0&&!b.stopping;
       b.result=code===null?wsT("Đã hủy"):code===0?wsT("Thành công"):wsT("Lỗi");
       b.color=code===null?"amber":code===0?"good":"danger-text";
       append([code===null?wsT("Đã hủy tác vụ."):wsT("Mã thoát · ")+code]);
@@ -1674,7 +1733,8 @@
       activeBuild=null;extra.finish(p,index,b);stateChanged();
       toast(p.name+" · "+name+" · "+b.result+" · "+b.seconds+"s",b.color==="danger-text");
     }
-  });
+    return b.success===true;
+  }
 
   function inspectView(p){
     if(!logViews.has(p.id)) logViews.set(p.id,{level:"all",q:"",follow:true,top:0});
@@ -1824,6 +1884,7 @@
         try{
           await defaultsFor(p);
           if(getCurrent()===p){
+            $("inspect-rebuild-restart").hidden=!isIis(p);
             showLinks(p,document.activeElement!==$("routes"));
             if(tab==="build")paintBuild(p);
           }
@@ -1832,6 +1893,8 @@
     }
     text("inspect-name",p.name);$("inspect-status").innerHTML=badge(p);
     if(p.st==="starting")tickStartup();
+    $("inspect-rebuild-restart").hidden=!isIis(p);
+    $("inspect-rebuild-restart").disabled=batchBusy||!!activeBuild||p.commandBusy||!!p.stopToken;
     $("inspect-restart").disabled=batchBusy||activeBuild===p||p.commandBusy||!!p.stopToken;
     for(const b of all("[data-tab]")){
       b.classList.toggle("active",b.dataset.tab===tab);
@@ -2349,11 +2412,29 @@
   function stateChanged(){
     paintTable();paintInspector(false);
   }
-  async function start(p,fromRestart=false){
+  async function start(p,fromRestart=false,built=false){
     if(activeBuild===p)return toast(wsT("Đợi tác vụ build kết thúc trước khi chạy."),true);
     if(!p||projects.get(p.id)!==p||busy(p)||p.commandBusy||p.stopToken)return;
+    if(!built&&p.stack==="dotnet"&&!demo&&(isIis(p)||p.runCommand.startsWith("dotnet run --project "))){
+      const gen=p.gen,run=p.runCommand,path=p.path;
+      const valid=()=>projects.get(p.id)===p&&p.gen===gen&&p.path===path&&p.runCommand===run&&!busy(p)&&!p.commandBusy&&!p.stopToken&&activeBuild!==p;
+      const defaults=await call("project_defaults",{path,stack:p.stack});
+      if(!valid())return;
+      p.defaults=defaults;
+      if(defaults.missingBin){
+        const command=buildCommand(p,0);
+        const choice=await ask(p.name+" · IIS Express",wsT("Chưa có DLL trong bin. Build trước khi chạy?")+"\n"+command,
+          [["cancel",wsT("Hủy")],["skip",wsT("Vẫn chạy")],...(command?[["build","Build & Run",true]]:[])]);
+        if(choice==="cancel"||!valid())return;
+        if(choice==="build"){
+          if(activeBuild)return toast(wsT("Đợi tác vụ build kết thúc trước khi chạy."),true);
+          openInspectorTab(p.id,"build");
+          if(!await executeBuild(p,0,command)||!valid())return;
+        }
+      }
+    }
     p.health=null;p.nextHealth=0;p.startTime=Date.now();p.waitForPort=false;
-    Object.assign(p,{iisPort:null,probing:false,retryAt:0,httpReady:false,httpError:null});
+    Object.assign(p,{iisPort:null,iisErrors:0,iisWarned:false,iisFailed:false,probing:false,retryAt:0,httpReady:false,httpError:null});
     p.commandBusy=true;p.st="starting";p.code=null;p.met=blankMetric();
     const gen=++p.gen;stateChanged();
     try{
@@ -2451,7 +2532,14 @@
   function restart(p){
     if(p)return restartGroup([p],false);
   }
-  async function restartGroup(list,group=true){
+  async function rebuildRestart(p){
+    if(!p||activeBuild||batchBusy||!isIis(p))return;
+    await defaultsFor(p);
+    const command=buildCommand(p,1);
+    if(!command)return toast(wsT("Chưa có lệnh mặc định"),true);
+    return restartGroup([p],false,command);
+  }
+  async function restartGroup(list,group=true,rebuild=""){
     if(batchBusy)return toast(wsT("Đang chạy nhóm."));
     if(!list.length)return;
     batchBusy=true;stateChanged();
@@ -2469,14 +2557,15 @@
       const skippedText=skipped.length?wsT("Bỏ qua project bận hoặc thiếu công cụ")+": "+skipped.join(", "):"";
       if(!targets.length)return toast(skippedText,true);
       const outside=targets.some(t=>t.external);
-      if(group||outside){
+      if(group||outside||rebuild){
         const lines=targets.map(t=>t.p.name+(t.external?
           wsT(" · phiên ngoài · PID ")+t.pid+" · port "+t.p.ports.join(", "):
           " · "+wsT(t.running?"Khởi động lại":"Chạy project"))+"\n    "+t.command);
         if(skippedText)lines.push("\n"+skippedText);
         if(outside)lines.push(wsT("\n\nPhiên ngoài sẽ bị buộc dừng theo PID. Thao tác đang xử lý có thể bị mất.")+"\n"+wsT("WorkSpace sẽ chạy lại bằng lệnh đã lưu."));
-        if(await ask(wsT(group?"Khởi động lại nhóm":"Khởi động lại"),lines.join("\n"),
-          [["cancel",wsT("Hủy")],["yes",wsT("Khởi động lại"),true]])!=="yes")return;
+        if(rebuild)lines.unshift(wsT("Dừng nếu đang chạy, rebuild và chỉ chạy lại khi thành công.")+"\n"+rebuild);
+        if(await ask(rebuild?"Rebuild & Restart":wsT(group?"Khởi động lại nhóm":"Khởi động lại"),lines.join("\n"),
+          [["cancel",wsT("Hủy")],["yes",rebuild?"Rebuild & Restart":wsT("Khởi động lại"),true]])!=="yes")return;
       }
       await pool(targets,prefs.parallel,async t=>{
         const {p}=t;
@@ -2485,10 +2574,17 @@
         try{
           if(!valid()||p.gen!==t.gen||busy(p)!==t.running||p.external!==t.external)
             throw Error(wsT(": phiên đã thay đổi, vui lòng kiểm tra lại."));
+          if(rebuild&&(activeBuild||buildCommand(p,1)!==rebuild))throw Error(wsT("Đợi tác vụ build kết thúc trước khi chạy."));
           if(t.running&&!await stopTarget(t))return;
           if(!valid()||busy(p)||p.external||p.gen!==t.gen+(t.running?(t.external?2:1):0))
             throw Error(wsT(": phiên đã thay đổi, vui lòng kiểm tra lại."));
-          await start(p,t.running);
+          if(rebuild){
+            const gen=p.gen;
+            openInspectorTab(p.id,"build");
+            if(!await executeBuild(p,1,rebuild))return;
+            if(!valid()||busy(p)||p.gen!==gen)return;
+          }
+          await start(p,t.running,!!rebuild);
         }catch(e){toast(p.name+" · "+errorText(e),true)}
       });
     }finally{batchBusy=false;stateChanged()}
@@ -2553,6 +2649,7 @@
 
   click("restart-filter",()=>{if($("group-filter").value.startsWith("g:"))return restartGroup(groupProjects())});
   click("stop-group",()=>scoped(stopMany));
+  click("inspect-rebuild-restart",()=>rebuildRestart(getCurrent()));
   click("inspect-restart",()=>restart(getCurrent()));
 
   function projectOptions(){

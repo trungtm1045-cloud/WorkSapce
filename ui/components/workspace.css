@@ -1,0 +1,90 @@
+/* Shared desktop frame. Editors, grids, note windows and previews own their content. */
+:root {
+  --ws-bar-height:50px;
+  --ws-gutter:14px;
+  --ws-title:20px;
+  --ws-gap:10px;
+  --ws-field:32px;
+}
+@media(max-width:1100px),(max-height:720px) {
+  :root {--ws-gutter:9px;--ws-gap:7px;--ws-bar-height:46px;--ws-field:30px}
+}
+main>.page:not(.browsing,#page-studio),main>#page-utilities {
+  max-width:none;
+  padding:0 var(--ws-gutter) var(--ws-gap);
+  min-width:0;
+}
+main>.page:is(#page-projects,#page-git){gap:var(--ws-gap)}
+main>.page:not(#page-studio)>.page-head {
+  flex:none;
+  min-width:0;
+  min-height:var(--ws-bar-height);
+  align-items:center;
+  gap:6px 12px;
+  margin:0 calc(-1 * var(--ws-gutter)) var(--ws-gap);
+  padding:7px var(--ws-gutter);
+  background:var(--panel);
+  border-bottom:1px solid var(--line);
+}
+main>.page:not(#page-projects,#page-git,.browsing)>.page-head {
+  padding-block:7px;
+  background:var(--panel);
+  margin-bottom:var(--ws-gap);
+}
+main>.page:is(#page-projects,#page-git)>.page-head{margin-bottom:0}
+.page>.page-head :is(h1,h2),.api-bar h1 {
+  display:flex;align-items:center;gap:8px;
+  font-size:var(--ws-title);font-weight:650;line-height:1.35;
+  margin:0;letter-spacing:-.02em;color:var(--text);
+}
+.page>.page-head>.actions{margin-left:auto;justify-content:flex-end;min-width:0}
+.page>.page-head h1{flex:none}
+#page-api .api-bar{flex-wrap:nowrap;align-items:center}
+#page-api .api-controls{flex:1;flex-wrap:wrap;justify-content:flex-end;gap:5px 8px}
+#page-api .api-context{margin-left:0;flex:none}
+#page-api .api-transfer{order:0}
+.page>.page-head :is(p,.path){font-size:12px;line-height:1.4;margin:2px 0 0;color:var(--sub)}
+#page-projects .page-head h1,#page-api .api-bar h1{font-size:var(--ws-title)}
+#page-api .api-bar{padding-block:6px}
+:is(#page-settings,#page-doctor)>.page-head>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:3px 14px}
+main>#page-projects .page-head>div:first-child{display:flex;align-items:center;gap:12px}
+#page-projects .page-head h1{flex:none}
+#page-projects #active-root{margin:0 0 0 auto;min-width:0;text-align:right}
+.page>.page-head .actions,.page .panel-head .actions {gap:6px}
+.page>.page-head :is(button,select),.page>.panel>.panel-head :is(button,select),
+.page>.page-head input:not([type]),.page>.panel>.toolbar :is(button,select) {
+  min-height:var(--ws-field);font-size:13px;
+}
+.page>.panel>.panel-head{padding:8px 12px}
+.page .panel-head h2,.page>.panel>h2 {font-size:15px;font-weight:650;letter-spacing:-.015em}
+.page>.panel:not(:last-child){margin-bottom:var(--ws-gap)}
+#page-projects>.panel,#page-utilities>.panel{margin-bottom:0}
+#page-settings>.setting{padding:12px 15px;gap:8px 14px}
+#page-settings>h2,#helper-tools h3 {font-size:14px;font-weight:650;color:var(--sub);margin:18px 0 8px}
+#page-settings>.page-head+h2 {margin-top:0}
+#page-settings .setting small {display:block;margin-top:3px;line-height:1.5}
+#page-settings>.setting :is(select,button){min-height:var(--ws-field);font-size:13px}
+#page-support>.page-head,#page-utilities>.page-head {justify-content:space-between;column-gap:18px}
+.page:is(#page-support,#page-utilities)>.page-head .actions {gap:2px;min-width:0}
+.page:is(#page-support,#page-utilities)>.page-head button,.page .tabs button {
+  background:transparent;color:var(--sub);padding:5px 10px;
+  border:0;border-radius:0;font-size:13px;
+}
+.page:is(#page-support,#page-utilities)>.page-head button[aria-pressed=true],
+.page .tabs button.active {
+  color:var(--text);font-weight:650;box-shadow:inset 0 -2px var(--accent);
+}
+.page:is(#page-support,#page-utilities)>.page-head button:hover,
+.page .tabs button:hover{background:var(--sel)}
+.page .tabs button.active svg,.page-head button[aria-pressed=true] svg{color:var(--accent)}
+#page-database.browsing {padding:0}
+#page-database #explorer{gap:1px;background:var(--line)}
+#page-database #explorer>.panel{border:0;border-radius:0}
+#page-database #explorer .ex-bar{padding:6px 10px}
+#page-database #explorer .ex-bar :is(button,select){font-size:12px;min-height:28px}
+#page-phonelink .pl-head {gap:7px}
+#page-phonelink .pl-head :is(button,select){min-height:var(--ws-field);font-size:13px}
+@media(max-width:1000px) {
+  .page:is(#page-support,#page-utilities)>.page-head button{padding-inline:7px}
+  #page-git .page-head>.actions{gap:3px}
+}

@@ -1,6 +1,45 @@
 use super::stacks;
 use std::{fs, path::Path};
 
+// Check direct dependencies, including packages hoisted by a workspace.
+pub(super) fn missing_packages(dir: &Path) -> Vec<String> {
+    let Some(pkg) = super::read_json_file(&dir.join("package.json")) else { return vec![] };
+    let roots: Vec<_> = dir.ancestors().take(6).collect();
+    if roots.iter().any(|r| r.join(".pnp.cjs").is_file() || r.join(".pnp.js").is_file()) {
+        return vec![];
+    }
+    let modules: Vec<_> = roots.iter().map(|r| r.join("node_modules")).filter(|m|m.is_dir()).collect();
+    let mut missing = std::collections::BTreeSet::new();
+    for group in ["dependencies", "devDependencies"] {
+        let Some(entries) = pkg[group].as_object() else { continue };
+        for name in entries.keys() {
+            if name.is_empty() || name.len()>214 || name.split('/').count()!=if name.starts_with('@'){2}else{1}
+                || name.split('/').any(|part| part.is_empty() || part.starts_with('.') || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b"@-_.".contains(&b))) {
+                continue;
+            }
+            if !modules.iter().any(|r| r.join(name).join("package.json").is_file()) {
+                missing.insert(name.clone());
+            }
+        }
+    }
+    missing.into_iter().collect()
+}
+
+#[test]
+fn missing_packages_checks_hoisted_and_partial_installs() {
+    let temp=tempfile::tempdir().unwrap();
+    let root=temp.path();
+    let dir=root.join("client");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("package.json"),r#"{"dependencies":{"@test/ui":"1"},"devDependencies":{"test-build":"1","../x":"1"}}"#).unwrap();
+    assert_eq!(missing_packages(&dir),vec!["@test/ui","test-build"]);
+    fs::create_dir_all(root.join("node_modules/@test/ui")).unwrap();
+    fs::write(root.join("node_modules/@test/ui/package.json"),"{}").unwrap();
+    assert_eq!(missing_packages(&dir),vec!["test-build"]);
+    fs::write(root.join(".pnp.cjs"),"").unwrap();
+    assert!(missing_packages(&dir).is_empty());
+}
+
 pub fn install(dir: &Path, stack: &str) -> String {
     if dir.join("package.json").is_file()
         && !matches!(

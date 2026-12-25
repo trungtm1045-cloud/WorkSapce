@@ -364,10 +364,7 @@ pub fn profile_info(label:&str)->Probe<Value>{
     } else {vec![]};
     Ok(json!({"label":label,"status":if ok{"local"}else{"signedOut"},"windows":windows}))
 }
-// Serializes all authentication mutations, regardless of the originating view.
-static AUTH_MUTATION:std::sync::Mutex<()>=std::sync::Mutex::new(());
 pub fn login_empty(label:&str)->Probe<Value>{
-    let _guard=AUTH_MUTATION.try_lock().map_err(|_|"busy")?;
     let codex=codex_label(label);
     let claude=label.starts_with('H');
     let scoped=if codex{None}else{isolated(label)?};
@@ -441,7 +438,6 @@ fn claude_logout_status(path:&Path,dir:&Path,scope:&Path)->Probe<bool>{
     info["loggedIn"].as_bool().ok_or("protocol")
 }
 pub(super) fn logout_profile(label:&str,confirm_shared:bool)->Probe<Value>{
-    let _guard=AUTH_MUTATION.try_lock().map_err(|_|"busy")?;
     let (vendor,args)=logout_target(label,confirm_shared)?;
     let path=program(vendor)?;
     let root=base("LOCALAPPDATA")?.join("WorkSpace-Spike0").join("trial-01");

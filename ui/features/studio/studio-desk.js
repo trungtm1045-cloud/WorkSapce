@@ -1,4 +1,5 @@
-window.setupStudioDesk=({call,act,demo,projects,select,request,status,turnControls,usd,count,submit,draft,ai})=>{
+window.setupStudioDesk=({preview,call,act,demo,projects,select,request,status,turnControls,usd,count,submit,draft,ai})=>{
+const localStorage=preview?.storage??{getItem:k=>window.localStorage.getItem(k),setItem:(k,v)=>window.localStorage.setItem(k,v)};
 const host=ai("desk"),root=host.attachShadow({mode:"open"});
 root.innerHTML=`<style>
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
@@ -12,9 +13,9 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--blue)}
 input,textarea{outline:none}svg{width:17px;height:17px;flex:none;vertical-align:middle}button.i{width:32px;height:32px;flex:none;padding:0;color:var(--sub)}
 button.i:hover{color:var(--text)}button.i svg{width:16px;height:16px}
 [hidden]{display:none!important}.row,.bar{display:flex;align-items:center;gap:6px;min-width:0}.grow{flex:1;min-width:0}.cut{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.muted,small{color:var(--sub)}small{font-size:12px}
-#shell{display:flex;height:100%;width:100%}aside,main,#pane{display:flex;flex-direction:column;min-width:0;min-height:0}aside{width:var(--rail-width);background:var(--side);border-right:1px solid var(--line);padding:0 10px;flex:none}main{flex:1;position:relative}
-.bar{height:53px;padding:0 15px;border-bottom:1px solid var(--line);flex:none}
-aside>.bar{padding:0 5px;border:none;gap:4px}.brand{display:flex;gap:9px;align-items:center;font-weight:650;font-size:17px;letter-spacing:-.5px}
+#shell{position:relative;display:flex;height:calc(100% - var(--ws-bar-height,50px));width:100%}aside,main,#pane{display:flex;flex-direction:column;min-width:0;min-height:0}aside{width:var(--rail-width);background:var(--side);border-right:1px solid var(--line);padding:0 10px;flex:none}main{flex:1;position:relative}
+.bar{height:var(--ws-bar-height,53px);padding:0 var(--ws-gutter,15px);border-bottom:1px solid var(--line);flex:none}
+
 #new{justify-content:flex-start;width:100%;font-size:15px;padding:9px 10px;margin:9px 0 6px;background:var(--sel);border:1px solid var(--line)}
 #new:hover{background:var(--line)}
 
@@ -28,20 +29,15 @@ aside>.bar{padding:0 5px;border:none;gap:4px}.brand{display:flex;gap:9px;align-i
 .webBotHeading{display:grid;gap:1px;line-height:1.35}
 .webBotHeading b{font-size:17px;font-weight:650}
 .webBotHeading small{font-size:11px;color:var(--sub)}
-#webBotSelect{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:12px 16px 8px;flex:none}
-.webBotChip{display:flex;justify-content:flex-start;gap:8px;padding:9px;border:1px solid var(--line);border-radius:11px;background:var(--panel);min-width:0}
 .webBotChip .vendorMark{width:28px;height:28px;border-radius:8px}
-.webBotChip .vendorMark img{width:24px;height:24px}
+.webBotChip .vendorMark svg{width:20px;height:20px}
 .webBotChip b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.webBotChip.sel{border-color:var(--accent);background:var(--sel)}
-#webBotRecents{display:flex;align-items:center;gap:6px;min-height:30px;padding:0 16px 8px;flex:none;overflow:auto}
-#webBotRecents>span{font-size:11px;color:var(--sub);white-space:nowrap}
-#webBotRecents button{font-size:11px;border:1px solid var(--line);padding:3px 7px;color:var(--sub)}
+
 #webBotWorkspace{display:flex;flex:1;flex-direction:column;min-height:0;margin:0 16px 12px;border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--panel)}
 #webBotToolbar{display:flex;gap:5px;align-items:center;min-height:44px;padding:6px 10px;flex:none;border-bottom:1px solid var(--line)}
 #webBotToolbar .i{width:28px;height:28px}
 #webBotToolbar .vendorMark{width:24px;height:24px;border-radius:7px;font-size:9px}
-#webBotToolbar .vendorMark img{width:20px;height:20px}
+#webBotToolbar .vendorMark svg{width:17px;height:17px}
 #webBotCurrent{display:flex;align-items:center;gap:7px;flex:1;min-width:0;font-size:13px;font-weight:600}
 #webBotStatus{min-height:32px;display:flex;align-items:center;border-bottom:1px solid var(--line);font-size:11px;color:var(--sub);padding:5px 12px;background:var(--inset);flex:none}
 #webBotBox{min-height:0;flex:1;display:grid;place-items:center;position:relative}
@@ -49,48 +45,42 @@ aside>.bar{padding:0 5px;border:none;gap:4px}.brand{display:flex;gap:9px;align-i
 .webBotPlaceholder svg{width:32px;height:32px;color:var(--accent)}
 .webBotPlaceholder h3{font-size:18px;font-weight:600;color:var(--text);margin:12px 0 6px}
 .webBotPlaceholder p{font-size:12px;margin:0}
-@container(max-width:1120px){#webBotSelect{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@container(max-width:650px){#webBotSelect{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 10px;gap:5px}#webBotWorkspace{margin:0 10px 10px}#webChatArea .webBotHeader{padding:8px 10px}.webBotChip{padding:6px}.webBotHeading small{font-size:10px}#webBotRecents{padding:0 10px 6px}}
-
-#botPanel{width:min(650px,94vw);max-height:88vh;padding:22px}
-#botPanel .botHeader{gap:8px;align-items:center;justify-content:space-between}
-#botPanel .botHeader h2{font-size:20px}
-#botPanel .botNote{font-size:12px;line-height:1.6;margin:8px 0 16px}
-#botPanel .botIntro{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px;margin:12px 0 18px}
-#botPanel .botIntro>div{display:flex;align-items:center;gap:7px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--inset);font-size:12px;min-width:0}
-.botAvatar{display:grid;place-items:center;flex:none;width:40px;height:40px;background:var(--inset);border:1px solid var(--line);border-radius:14px;color:var(--sub);font-size:12px;font-weight:600;overflow:hidden}
-.botAvatar img{width:100%;height:100%;object-fit:cover}
-.botIntro .botAvatar{width:25px;height:25px;border-radius:8px;font-size:9px}
-#botProfiles{display:grid;gap:8px;max-height:48vh;overflow:auto;padding:2px}
-.botCard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
-.botCard strong{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:600}
-.botCard small{display:block;font-size:11px;white-space:normal;overflow-wrap:anywhere}
-.botCard .botActions{display:flex;gap:3px;align-items:center}
-.botCard .botOpen{background:var(--sel);font-size:12px;padding:7px 10px;white-space:normal}
-#botPanel .botEmpty{padding:18px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--sub)}
-#botPanel .botForm{display:grid;gap:8px}
-#botPanel .botForm label{display:block;font-size:12px;font-weight:550}
-#botPanel input,#botPanel select{margin:4px 0 7px}
-#botPanel .botAvatarField{display:flex;align-items:center;gap:12px;padding:8px 0}
-#botPanel .botAvatarField input{padding:7px;font-size:11px;flex:1}
-#botPanel .botFormActions{margin-top:10px;justify-content:flex-end}
-#botPanel .botDanger{color:var(--bad);border:1px solid var(--bad)}
-@container(max-width:650px){.botCard{grid-template-columns:auto minmax(0,1fr)}.botCard .botActions{grid-column:1/-1;justify-content:flex-end}}
-
+@container(max-width:650px){#webChatArea .webBotHeader{padding:8px 10px}.webBotHeading small{font-size:10px}}
+#botPanel{width:min(450px,94vw);max-height:80vh;padding:18px}
+#botPanel .botHeader{gap:12px;justify-content:space-between}
+#botPanel h2{font-size:18px;margin:0}
+#botPanel .botNote{font-size:13px;color:var(--sub);margin:10px 0}
+.agentChoice{display:flex;gap:12px;width:100%;padding:12px;margin:6px 0;text-align:left;border:1px solid var(--line);border-radius:12px}
+.agentChoice .grow{display:grid;gap:3px}
+.agentChoice small{color:var(--sub)}
+#authWait{position:absolute;z-index:9998;left:50%;top:12px;transform:translateX(-50%);max-width:92%;background:var(--panel);color:var(--text);border:1px solid var(--line);padding:10px 16px;border-radius:16px;box-shadow:0 6px 24px #0002;display:flex;align-items:center;gap:9px;pointer-events:none}
+#authWait:before{content:"";width:14px;height:14px;flex:none;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:authSpin .85s linear infinite}
+@keyframes authSpin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#authWait:before{animation:none}}
+#webBotSelect{display:flex;flex:none;overflow-x:auto;gap:6px;padding:10px 14px;scrollbar-width:thin}
+#webBotSelect .webBotChip{flex:1 0 auto;justify-content:center;min-width:90px;padding:7px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--sub)}
+#webBotSelect .webBotChip:is(:hover,.sel){color:var(--text);background:var(--sel)}
+#webBotSelect .webBotChip.sel{border-color:var(--line);box-shadow:inset 0 -2px var(--accent)}
+#webBotSelect .vendorMark{background:var(--side);color:var(--text);font-size:11px}
+#webBotWorkspace{margin:0 12px 12px;border-radius:14px}
+#webBotCurrent{font-family:Consolas,monospace;font-size:12px}
+#webBotStatus{height:auto;padding:5px 12px;line-height:1.4}
+#webBotToolbar{background:var(--side)}
+#webBotBox .webBotPlaceholder{padding:20px;max-width:450px}
 kbd{font:12px "Segoe UI";color:var(--sub)}
 #nav{overflow:auto;flex:1;padding:0 0 20px}.cap{color:var(--sub);font-weight:600;font-size:13px;margin:20px 0 5px;padding:0 5px 0 10px;min-height:28px}
 .project{display:flex;align-items:center;border-radius:8px}.project:hover{background:var(--panel)}.project>button:first-child,.chatLink{justify-content:flex-start;flex:1;min-width:0;gap:10px;padding:8px 9px;font-weight:500}
 .project>button:first-child:hover{background:none}.project .ico{color:var(--gold)}.project .i{opacity:.6}.project:hover .i{opacity:1}
 .chatLink{display:flex;width:100%;color:var(--sub);font-size:13.5px;font-weight:400}.chatLink.sub{padding-left:35px}
 .chatLink time{font-size:11px;color:var(--mut)}.chatLink.sel{background:var(--sel)}.chatLink.sel time{color:var(--sub)}
-#search{border:1px solid var(--line);display:block;width:100%;padding:7px;border-radius:8px;margin:5px 0}
+#search{border:1px solid var(--line);flex:1;padding:6px 9px;border-radius:8px}
 #user{border-top:1px solid var(--line);padding:11px 0 12px}
 #account{width:100%;gap:8px;padding:6px;white-space:normal}
 
 .vendorMark{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:var(--sub);background:var(--inset);border:1px solid var(--line);font-size:10px;font-weight:650;letter-spacing:.2px;flex:none}
-.vendorMark img{width:28px;height:28px;object-fit:contain;border-radius:4px}
+.vendorMark svg{width:24px;height:24px}
 #account .vendorMark{width:30px;height:30px}
-#account .vendorMark img{width:24px;height:24px}
+#account .vendorMark svg{width:21px;height:21px}
 #menu .vendorRow{min-height:58px;padding:8px 9px;gap:9px;border-radius:11px}
 .vendorText{display:block;overflow:hidden;line-height:1.30}
 .vendorText b{display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -100,7 +90,7 @@ kbd{font:12px "Segoe UI";color:var(--sub)}
 #menu .vendorRow>svg{width:14px;height:14px;color:var(--sub)}
 #menu .vendorBack,#menu .vendorAdd{min-height:38px;padding:8px 12px;color:var(--sub)}
 
-.avatar{flex:none;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;color:var(--ink);background:var(--accent);font-weight:600;font-size:13px}
+
 .ring{background:conic-gradient(var(--c) calc(1% * var(--n)),var(--line) 0);width:32px;height:32px;padding:3px;border-radius:50%;display:grid;place-items:center;flex:none}
 .ring b{background:var(--inset);border-radius:50%;display:grid;place-items:center;width:100%;height:100%;font:600 10px "Segoe UI"}
 .ringCol{display:grid;justify-items:center;font-size:10px;color:var(--muted);gap:2px}
@@ -146,7 +136,7 @@ dialog h2{font-size:18px;margin:0}dialog p{color:var(--muted)}dialog input,dialo
 .primary{background:var(--accent);color:var(--ink);font-weight:600;padding:8px 14px}.primary:hover{background:var(--sel);color:var(--text)}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);border-radius:15px;background:var(--text);color:var(--bg);padding:9px 16px;z-index:12}
 #full[aria-pressed=true]{color:var(--accent);background:var(--sel)}.center{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:25px;text-align:center}
-.center h1{font-size:26px;letter-spacing:-.6px;margin:15px 0 6px}.suggest{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}.suggest button{border:1px solid var(--line);color:var(--sub)}
+.modozu-icon{display:block;line-height:0}.modozu-icon svg{width:96px;height:96px}.center h1{font-size:26px;letter-spacing:-.6px;margin:15px 0 6px}.suggest{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}.suggest button{border:1px solid var(--line);color:var(--sub)}
 #shell.wide main,#shell.wide aside,#shell.wide #split{display:none}#shell.wide #pane{width:100%}
 
 @container(max-width:1150px){#shell{--rail-width:212px;--right:31vw}.inner{padding-inline:20px}.head{flex-wrap:wrap;height:auto;padding:9px 12px;gap:5px}#summary{order:3;width:100%;padding-left:6px}.bar{padding-inline:8px}#tools .grow{flex-basis:0}#who small{font-size:11px}.ring{width:28px;height:28px}.doc h1{font-size:21px}}
@@ -164,7 +154,6 @@ dialog h2{font-size:18px;margin:0}dialog p{color:var(--muted)}dialog input,dialo
 #address{display:flex;gap:3px;width:100%}
 #address input{flex:1;min-width:0}
 #address button{padding:4px}
-#sidebar .bar{padding-inline:0}
 #summary{cursor:pointer}
 
 #attach{flex-wrap:wrap}
@@ -223,34 +212,59 @@ dialog h2{font-size:18px;margin:0}dialog p{color:var(--muted)}dialog input,dialo
 #memo{color:var(--accent);padding:2px 7px;font-size:12px}
 #model span{overflow:hidden;text-overflow:ellipsis}
 #menu .applyModel{justify-content:center;background:var(--sel)}
-</style><div id="tip" hidden></div>
+#studioBar{background:var(--panel);gap:7px;padding-inline:var(--ws-gutter,14px)}
+#studioBar h1{flex:none;font-size:var(--ws-title,20px);letter-spacing:-.02em;line-height:1.35;font-weight:650;margin:0 auto 0 0}
+#studioBar .studioTopic{min-width:0;max-width:34%;overflow:hidden}
+#studioBar #summary{order:0;padding:0;width:auto;min-width:0;max-width:36%;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studioSideHead{margin:8px 0 6px;gap:4px}
+#new{margin-top:0}
+#shell:has(>#sidebar[hidden]) :is(#webBotBox,#nativeBox){margin-left:6px}
+#studioBar:has(+.webBotMode) :is(.studioTopic,#summary,#right){display:none}
+@container(max-width:700px){#studioBar{gap:3px}#studioBar #summary{display:none}}
+@container(max-width:430px){#studioBar .studioTopic{display:none}}
+</style><link rel="stylesheet" href="components/sidebar.css"><div id="tip" hidden></div>
+<header class="bar" id="studioBar"><h1>AI Studio</h1>
+<div class="studioTopic"><button id="topic"></button></div><div class="row" id="summary"></div>
+<button class="i" id="full" title="Toàn cửa sổ · Esc để thoát" aria-pressed="false" data-icon="wide"></button>
+<button class="i" id="right" title="Bật / tắt khung bên phải · Ctrl Alt B" data-icon="panel"></button>
+</header>
 <div id="shell">
 <aside id="sidebar">
-<div class="bar"><div class="brand grow">AI Studio</div><button class="i" id="find" title="Tìm hội thoại · Ctrl K" data-icon="search"></button><button class="i" id="hide" title="Thu gọn" data-icon="side"></button></div>
+<div class="row studioSideHead">
+<input id="search" type="search" placeholder="Tìm kiếm" aria-label="Tìm kiếm" aria-keyshortcuts="Control+K" title="Ctrl + K">
+<button class="i ws-sidebar" id="hide" aria-controls="sidebar" title="Thu gọn"></button></div>
 <button id="new"><span data-icon="edit"></span><span class="grow">New chat</span><kbd>Ctrl Alt N</kbd></button>
-<button id="assistants"><span data-icon="user"></span><span id="assistantLabel" class="grow">Trợ lý</span><span id="botCount" class="botCount">0</span></button><button id="botChat"><span data-icon="globe"></span><span class="grow">Bot Chat</span></button><input id="search" placeholder="Tìm dự án, hội thoại…" hidden>
+<button id="assistants"><span data-icon="user"></span><span id="assistantLabel" class="grow">Trợ lý</span><span class="botCount" id="botCount">0</span></button><button id="botChat"><span data-icon="globe"></span><span class="grow">Bot Chat</span></button>
 <div id="nav"></div><div id="user"><button id="account"></button><button id="quota"></button></div>
 </aside>
 <main>
-<div class="bar head"><button class="i" id="expand" title="Hiện danh sách" data-icon="side" hidden></button><div class="grow"><button id="topic"></button></div><div class="row" id="summary"></div><button class="i" id="full" title="Toàn cửa sổ · Esc để thoát" aria-pressed="false" data-icon="wide"></button><button class="i" id="right" title="Bật / tắt khung bên phải · Ctrl Alt B" data-icon="panel"></button></div>
 <div id="thread"></div>
 <div id="compose"><div class="box"><div id="attach" class="row"></div><textarea id="prompt" maxlength="8000" rows="2" placeholder="Nhập yêu cầu hoặc hỏi về dự án…"></textarea>
 <div class="row" id="tools"><button class="i" id="plus" data-icon="plus" title="Đính kèm"></button><button id="access"></button><div class="grow"></div><button id="model"></button><button class="i" id="send" title="Gửi · Enter" data-icon="up"></button></div></div>
 <div id="foot" class="row"><span data-icon="folder"></span><button id="scope" class="grow cut"></button><button id="memo" hidden></button><span class="dot"></span>Chat văn bản</div></div>
 </main>
 <section id="webChatArea" hidden aria-label="Bot Chat">
-<div class="row webBotHeader"><button class="i" id="webBotExpand" data-icon="side" title="Hiện danh sách" hidden></button><div class="webBotHeading grow"><b>Bot Chat</b><small id="webBotSubtitle"></small></div><button class="i" id="webBotExit" data-icon="logout" title="Quay về AI Studio"></button></div>
-<div id="webBotSelect"></div><div id="webBotRecents"></div>
+<div class="row webBotHeader"><div class="webBotHeading grow"><b>Bot Chat</b><small id="webBotSubtitle"></small></div><button class="i" id="webBotExit" data-icon="logout" title="Quay về AI Studio"></button></div>
+<div id="webBotSelect" role="group" aria-label="Bot Chat"></div>
 <div id="webBotWorkspace"><div id="webBotToolbar"><div id="webBotCurrent"></div><button class="i" data-bot-web="back" title="Quay lại">←</button><button class="i" data-bot-web="forward" title="Tiến">→</button><button class="i" data-bot-web="reload" title="Tải lại">↻</button><button class="i" id="webBotOutside" data-icon="external" title="Mở trang chính thức ngoài trình duyệt nhúng"></button></div><div id="webBotStatus"></div><div id="webBotBox"></div></div>
 </section>
 <div id="split"></div><section id="pane"><div class="bar"><div id="tabs" class="row grow"></div><button class="i" id="addTab" title="Mở tab mới" data-icon="plus"></button><button class="i" id="wide" title="Phóng to / thu nhỏ" data-icon="wide"></button><button class="i" id="close" title="Ẩn khung" data-icon="panel"></button></div><div class="row" id="pathbar"></div><div id="view"></div></section>
 </div>
-<div id="menu" hidden></div><dialog id="modal"></dialog><dialog id="botPanel" aria-label="Trợ lý"></dialog><div id="toast" hidden></div><input type="file" id="local" hidden accept=".txt,.md,.js,.ts,.css,.html,.json,.rs,.cs,.py,.sql,.log">
+<div id="menu" hidden></div><dialog id="modal"></dialog><dialog id="botPanel" aria-label="Trợ lý"></dialog><div id="authWait" role="status" aria-live="polite" hidden></div><div id="toast" role="status" hidden></div><input type="file" id="local" hidden accept=".txt,.md,.js,.ts,.css,.html,.json,.rs,.cs,.py,.sql,.log">
 `;
 const $=id=>root.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const icons={
 logout:"M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M13 8l4 4-4 4M8 12h13",logo:"M4 6l6 6-6 6m9 0h7M14 6h6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",side:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M9 3v18",panel:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M15 3v18",
-edit:"M13 5H6q-3 0-3 3v10q0 3 3 3h10q3 0 3-3v-6M10 11l8-8q1-1 3 1t0 3L13 15l-4 1z",plus:"M5 12h14M12 5v14",up:"M12 20V4m-7 7 7-7 7 7",down:"M6 9l6 6 6-6",arrow:"M9 6l6 6-6 6",folder:"M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18",open:"M2 17V6q0-2 2-2h5l3 3h7q2 0 2 2M2 19l3-8h17l-3 9H3z",file:"M6 2h8l5 5v15H5V2zM13 2v6h6",copy:"M8 8h12v13H8zM15 5V2H3v13h2",check:"M4 12l5 5L20 6",x:"M6 6l12 12M18 6 6 18",wide:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",globe:"M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",shield:"M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6",spark:"M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9M19 2v6m-3-3h6",code:"M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18",external:"M13 4h7v7m0-7L9 15m1-9H4v14h14v-6",rotate:"M20 9A8 8 0 1 0 20 16M20 3v6h-6",clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",user:"M12 12a5 5 0 1 0 0-10 5 5 0 1 0 0 10M3 22a9 7 0 0 1 18 0"};
+edit:"M13 5H6q-3 0-3 3v10q0 3 3 3h10q3 0 3-3v-6M10 11l8-8q1-1 3 1t0 3L13 15l-4 1z",plus:"M5 12h14M12 5v14",up:"M12 20V4m-7 7 7-7 7 7",down:"M6 9l6 6 6-6",arrow:"M9 6l6 6-6 6",folder:"M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18",open:"M2 17V6q0-2 2-2h5l3 3h7q2 0 2 2M2 19l3-8h17l-3 9H3z",file:"M6 2h8l5 5v15H5V2zM13 2v6h6",copy:"M8 8h12v13H8zM15 5V2H3v13h2",check:"M4 12l5 5L20 6",x:"M6 6l12 12M18 6 6 18",wide:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",globe:"M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20",shield:"M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6",spark:"m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z", modozuagent:"M2.24 18.79C2.89 17.67 3.36 13.41 3.99 9.69C4.34 7.68 4.71 6.2 5.36 5.45C5.76 5 6.56 5.39 7.08 6.39L7.76 7.91C7.28 9.83 6.62 13.06 6.05 15.63C5.47 18.2 4.58 19.44 3.19 19.58C2.34 19.67 2 19.33 2.24 18.79Z M10.09 13.76C10.86 12.18 12.58 8.49 13.49 6.6C14.17 5.17 15.09 4.4 16.29 4.4C16.91 4.4 17.38 4.66 17.61 5.12C16.95 5.78 17.18 6.31 15.93 9C14.9 11.23 13.76 13.9 12.87 15.01C12.07 14.55 11.14 15.15 10.08 13.75L10.09 13.76Z M4.68 6.89C5.03 5.26 5.94 4.37 7.28 4.37C8.74 4.37 9.62 5.3 10.27 7.3C11.02 9.55 11.29 10.45 12.43 12.91C12.82 13.77 13.44 13.89 13.96 13.15C13.84 13.9 13.16 15.04 12.64 15.26C11.61 15.66 10.5 15.12 9.71 13.87C8.96 12.63 7.93 10.26 7.31 8.4C6.73 6.77 6.05 5.8 5.36 6.03C5.02 6.15 4.82 6.48 4.68 6.88L4.68 6.89Z M13.54 6.63C14.15 5.49 15.32 4.33 16.4 4.33C17.61 4.33 18.47 5.02 18.97 6.64C19.72 9.01 20.4 12.93 20.92 15.79C21.24 17.54 21.6 18.57 21.83 19.02C22 19.37 21.6 19.65 20.95 19.54C19.61 19.31 18.57 17.76 17.91 15.36C17.18 12.65 16.26 9.56 15.85 7.33C15.62 6.04 15.35 5.88 14.67 6.17C14.38 6.29 13.68 6.51 13.54 6.63Z",code:"M7 6l-6 6 6 6m10-12 6 6-6 6M14 3l-4 18",external:"M13 4h7v7m0-7L9 15m1-9H4v14h14v-6",rotate:"M20 9A8 8 0 1 0 20 16M20 3v6h-6",clock:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",user:"M12 12a5 5 0 1 0 0-10 5 5 0 1 0 0 10M3 22a9 7 0 0 1 18 0"};
+const modozuAgentSvg=()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><defs>'
++'<linearGradient id="modozuGradLeftLeg" x1="15%" y1="90%" x2="32%" y2="35%"><stop offset="0" stop-color="#2f7bff"/><stop offset=".45" stop-color="#255bf2"/><stop offset=".85" stop-color="#3729ba"/><stop offset="1" stop-color="#2b1c8a"/></linearGradient>'
++'<linearGradient id="modozuGradMidRight" x1="48%" y1="70%" x2="66%" y2="33%"><stop offset="0" stop-color="#3b0a6e"/><stop offset=".28" stop-color="#8b1e9e"/><stop offset=".68" stop-color="#f02f9b"/><stop offset="1" stop-color="#ff5c8a"/></linearGradient>'
++'<linearGradient id="modozuGradMidLeft" x1="28%" y1="30%" x2="55%" y2="75%"><stop offset="0" stop-color="#9a7bff"/><stop offset=".35" stop-color="#8c4fff"/><stop offset=".8" stop-color="#6a3be8"/><stop offset="1" stop-color="#562bd1"/></linearGradient>'
++'<linearGradient id="modozuGradRightLeg" x1="65%" y1="32%" x2="84%" y2="88%"><stop offset="0" stop-color="#ff5c8a"/><stop offset=".38" stop-color="#ff867e"/><stop offset=".78" stop-color="#ffab6b"/><stop offset="1" stop-color="#ffbe66"/></linearGradient></defs>'
++'<path fill="url(#modozuGradLeftLeg)" d="M2.24 18.84C2.9 17.72 3.37 13.42 4.01 9.67c.35-2.02.72-3.52 1.38-4.27.4-.46 1.21-.06 1.73.95l.69 1.53c-.49 1.93-1.15 5.19-1.73 7.78-.58 2.59-1.48 3.84-2.88 3.98-.86.09-1.2-.25-.96-.8Z"/>'
++'<path fill="url(#modozuGradMidRight)" d="M10.15 13.77c.78-1.59 2.51-5.31 3.43-7.21.69-1.44 1.61-2.22 2.82-2.22.63 0 1.1.26 1.33.72-.89.72-1.56 2.16-2.19 3.89-.81 2.22-1.73 4.84-2.58 6.08-.81-.46-1.75.15-2.82-1.27Z"/>'
++'<path fill="url(#modozuGradMidLeft)" d="M4.7 6.85c.35-1.64 1.27-2.54 2.62-2.54 1.47 0 2.36.94 3.02 2.95.75 2.27 1.02 3.18 2.17 5.66.4.86.85 1.04 1.37.29-.12.76-.63 1.85-1.15 2.08-1.04.4-2.16-.15-2.96-1.41-.75-1.24-1.79-3.63-2.42-5.51-.58-1.64-1.27-2.62-1.96-2.39-.35.12-.55.46-.69.86Z"/>'
++'<path fill="url(#modozuGradRightLeg)" d="M13.9 5.94c.61-1.15 1.53-1.67 2.62-1.67 1.21 0 2.08.69 2.59 2.33.75 2.39 1.44 6.34 1.96 9.22.32 1.76.69 2.8.92 3.26.17.35-.23.63-.89.52-1.35-.23-2.39-1.76-2.91-4.21-.58-2.74-1.27-6.28-1.9-8.3-.4-1.27-1.04-1.79-1.73-1.5-.29.12-.52.23-.66.35Z"/></svg>';
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
 root.querySelectorAll("[data-icon]").forEach(b=>{b.innerHTML=icon(b.dataset.icon);if(b.title)b.setAttribute("aria-label",b.title)});
 function btn(parent,html,click,cls="",title=""){const b=document.createElement("button");b.className=cls;b.innerHTML=html;b.onclick=click;b.title=title;if(title)b.setAttribute("aria-label",title);parent.append(b);return b}
@@ -289,7 +303,10 @@ const profile=()=>s?.profile||state.profile;
 const pathOf=c=>state.links[c?.id]||"";
 const action=fn=>act(async(...args)=>{if(!demo)return fn(...args);notify("Mở WorkSpace.exe để dùng AI Studio")});
 const task=payload=>call("studio_task",{payload});
-function side(show){$("sidebar").hidden=!show;$("expand").hidden=show;if($("webBotExpand"))$("webBotExpand").hidden=show}
+$("hide").innerHTML=window.ContextMenu.icon("panel");
+const side=UI.sidebar($("hide"),$("sidebar"),()=>{
+ if($("shell").classList.contains("wide"))$("wide").click()
+});
 function create(path="",p=profile(),model="",effort=""){
  if(creating)return;leaveWebBot();
  const id=crypto.randomUUID();
@@ -410,119 +427,41 @@ function nav(){
  sessions.filter(c=>!state.folders.includes(pathOf(c))&&matches(c)).forEach(item)
 }
 $("new").onclick=action(()=>create());
-const BOT_STORAGE="studio.botProfiles.v1",BOT_LIMIT=40;
-const botVendors=[
- {key:"dot",name:"Dot",vendor:"OpenAI · ChatGPT",short:"D"},
- {key:"duet",name:"Duet",vendor:"Anthropic · Claude",short:"Du"},
- {key:"spark",name:"Spark",vendor:"Google · Gemini",short:"S"},
- {key:"muse",name:"Muse",vendor:"Meta AI",short:"M"},
- {key:"grokbot",name:"Grok Bot",vendor:"xAI",short:"GB"}
-];
-const botProvider=k=>botVendors.find(v=>v.key===k);
-const botUuid=s=>typeof s==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
-const botAvatarValid=s=>typeof s==="string"&&s.length<=80000&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(s);
-function sanitizeBot(p){
- if(!p||!botUuid(p.id)||!botProvider(p.provider)||typeof p.alias!=="string"||!p.alias.trim())return null;
- return {id:p.id,provider:p.provider,alias:p.alias.trim().slice(0,60),account:typeof p.account==="string"?p.account.trim().slice(0,100):"",botId:p.provider==="grokbot"&&botUuid(p.botId)?p.botId:"",avatar:botAvatarValid(p.avatar)?p.avatar:""}
-}
-let bots=[];
-try{const value=JSON.parse(localStorage.getItem(BOT_STORAGE)||"[]");if(Array.isArray(value)){const seen=new Set();bots=value.map(sanitizeBot).filter(p=>p&&!seen.has(p.id)&&seen.add(p.id)).slice(0,BOT_LIMIT)}}catch{}
 const botPanel=$("botPanel");
-function botCount(){ $("botCount").textContent=String(bots.length);$("assistants").setAttribute("aria-label",wsT("Trợ lý")+" · "+bots.length);$("assistantLabel").textContent=wsT("Trợ lý")}
-function saveBots(next){
- try{localStorage.setItem(BOT_STORAGE,JSON.stringify(next));bots=next;botCount();return true}
- catch{notify(wsT("Không lưu được hồ sơ Bot Chat"));return false}
-}
-function botAvatar(p){const v=botProvider(p.provider)||p;return '<span class="botAvatar" aria-hidden="true">'+(botAvatarValid(p.avatar)?'<img src="'+p.avatar+'" alt="">':esc(v.short))+'</span>'}
-function botHead(title){botPanel.replaceChildren();const header=line(botPanel,"row botHeader");const h=document.createElement("h2");h.className="grow";h.textContent=title;header.append(h);btn(header,icon("x"),()=>botPanel.close(),"i",wsT("Đóng"));return header}
-function botText(text,cls="botNote"){const p=document.createElement("p");p.className=cls;p.textContent=text;botPanel.append(p);return p}
-function botShow(){leaveWebBot();menu.hidden=true;botList();if(!botPanel.open)botPanel.showModal()}
-function botList(){
- const head=botHead(wsT("Trợ lý")),add=btn(head,icon("plus")+'<span>'+esc(wsT("Thêm trợ lý"))+'</span>',()=>botEdit(),"primary",wsT("Thêm trợ lý"));add.disabled=bots.length>=BOT_LIMIT;
- botText(wsT("Hồ sơ cục bộ mở trợ lý chính thức. Đăng nhập thủ công; không đồng bộ chat hay xác minh tài khoản."));
- const intro=line(botPanel,"botIntro");for(const v of botVendors){const e=line(intro);e.innerHTML=botAvatar(v)+'<span class="cut">'+esc(v.name)+'</span>';e.title=v.vendor}
- const cap=botText(wsT("Hồ sơ cục bộ")+" · "+bots.length,"cap");
- const list=line(botPanel);list.id="botProfiles";
- if(!bots.length){const empty=line(list,"botEmpty");empty.textContent=wsT("Chưa có trợ lý. Thêm hồ sơ để bắt đầu.")}
- for(const p of bots){
-  const v=botProvider(p.provider),card=line(list,"botCard");card.dataset.botId=p.id;
-  const av=line(card);av.innerHTML=botAvatar(p);
-  const body=line(card,"grow");body.style.display="block";const title=document.createElement("strong");title.textContent=p.alias;title.title=p.alias;body.append(title);
-  const detail=document.createElement("small");detail.textContent=v.name+" · "+v.vendor+(p.account?" · "+p.account:"");body.append(detail);
-  if(p.provider==="grokbot"){const note=document.createElement("small");note.textContent=wsT("Chọn tài khoản trong ứng dụng.");body.append(note)}
-  const actions=line(card,"botActions");const open=btn(actions,esc(wsT("Mở và đăng nhập")),()=>botOpen(p,open),"botOpen",wsT("Mở và đăng nhập"));open.disabled=demo;
-  btn(actions,icon("edit"),()=>botEdit(p),"i botEdit",wsT("Sửa hồ sơ"));
-  btn(actions,icon("logout"),()=>botLogout(p),"i botLogout",wsT("Đăng xuất trong trợ lý"));
-  btn(actions,icon("trash"),()=>botDelete(p),"i botDelete",wsT("Xóa hồ sơ"));
+const assistantSvg=key=>'<span class="vendorMark" aria-hidden="true">'+(key==="Codex"
+ ?'<svg viewBox="56.4835 51.0288 127.5574 127.5617"><path fill="#f4f4f2" d="M99.455 53.469C104.575 51.362 110.15 50.601 115.648 51.258c7.086.815 13.4 3.827 18.942 9.035.071.071.17.121.262.149.101.021.205.021.305 0 7.205-1.857 14.83-1.168 21.586 1.949l.333.156.822.404c7.069 3.586 12.584 9.632 15.505 16.999 1.482 3.615 2.219 7.379 2.233 11.305.106 2.919-.213 5.839-.95 8.666-.072.291.008.598.213.815 4.209 4.302 7.001 9.426 8.383 15.378 2.048 10.099-.05 19.205-6.286 27.312l-.963 1.176c-4.131 4.728-9.552 8.147-15.598 9.837-.268.074-.482.276-.574.538-1.354 3.905-2.714 7.25-5.244 10.587-6.378 8.412-15.747 13.082-26.298 13.026-8.412-.043-15.867-3.118-22.373-9.227-.201-.184-.483-.249-.744-.17-2.749.886-5.527 1.013-8.532.978-4.786-.038-9.5-1.167-13.784-3.303-4.485-2.225-8.391-5.464-11.409-9.46-1.077-1.432-2.147-2.778-2.934-4.373-1.074-2.187-1.952-4.466-2.622-6.81-1.418-5.331-1.452-10.936-.099-16.285.042-.128.057-.263.043-.397-.024-.131-.091-.251-.192-.34-3.273-3.313-5.775-7.308-7.327-11.7-1.032-2.705-1.633-5.555-1.779-8.447-.257-3.808.08-7.634.999-11.338 2.388-7.881 6.959-14.067 13.698-18.553 1.503-.999 2.927-1.779 4.26-2.339 1.495-.619 3.023-1.156 4.577-1.608.221-.071.393-.246.461-.468 1.163-4.174 3.161-8.067 5.875-11.445 3.422-4.343 7.905-7.73 13.018-9.836Z"/><ellipse cx="104" cy="110" rx="7.5" ry="12" fill="#17181a"/><ellipse cx="138" cy="110" rx="7.5" ry="12" fill="#17181a"/></svg>'
+ :key==="Claude"
+ ?'<svg viewBox="0 0 24 24"><g transform="translate(2.2 2.2) scale(.82)"><path fill="#d97757" d="M12.4 3.1C18.567 3.85 21.545 7.005 21.6 12c.057 5.157-4.561 9.992-9.4 9.8-4.643-.184-9.273-4.285-9.357-9.143C2.75 7.316 6.233 2.35 12.4 3.1Z"/><path d="M2.4 16.2c1.914.7 4.129.2 5.84-1.2-1.308-1-1.711-3.2-.806-4.7.806-1.4 2.762-1.649 3.827-.5 1.05 1.133.073 3.967-2.512 5.296 1.611 1.3 6.922.989 8.836-.111-1.95-.591-4.359-3.754-2.672-5.811 1.136-1.385 4.151-1.633 4.826.539.6 1.932-.287 3.667-2.065 5.255 1.813 1.1 5.066.332 6.677-1.168" fill="none" stroke="#17181a" stroke-width="1.7" stroke-linecap="round"/></g></svg>'
+ :'<svg viewBox="0 0 24 24"><defs><linearGradient id="sparkGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1ba0e2"/><stop offset=".55" stop-color="#8e75ff"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><path fill="url(#sparkGrad)" d="M12 2c.7 5.8 4.2 9.3 10 10-5.8.7-9.3 4.2-10 10-.7-5.8-4.2-9.3-10-10C7.8 11.3 11.3 7.8 12 2Z"/></svg>')+'</span>';
+$("assistants").onclick=()=>{
+ leaveWebBot();menu.hidden=true;botPanel.replaceChildren();
+ const head=line(botPanel,"row botHeader"),title=document.createElement("h2");
+ title.textContent=wsT("Trợ lý");head.append(title);
+ btn(head,icon("x"),()=>botPanel.close(),"i",wsT("Đóng"));
+ line(botPanel,"botNote").textContent=wsT("Trợ lý dùng tài khoản và hội thoại của Agent. Chọn tài khoản để tiếp tục.");
+ for(const p of state.accounts){
+   const v=vendors.find(x=>x.key===vendorOf(p));
+   const label={Codex:"Dot",Anti:"Spark",Claude:"Duet"}[v.key];
+   const b=btn(botPanel,assistantSvg(v.key)+'<span class="grow"><b>'+esc(label+" · "+provider(p))+'</b><small>'+esc(v.desc+" · "+profileLabel(p))+'</small></span>'+icon(profile()===p?"check":"arrow"),action(async()=>{
+     botPanel.close();
+     if(isClaude(p))return notify(wsT("Chỉ hỗ trợ kết nối"));
+     if((await refresh(p))?.status!=="local")return notify(wsT("Kiểm tra đăng nhập trong Tài khoản AI"));
+     await switchAccount(p,true);
+   }),"agentChoice");
+   b.dataset.profile=p;b.disabled=isClaude(p);
  }
-}
-function botField(form,label,type,name,value="",max=60){
- const wrap=document.createElement("label");wrap.textContent=wsT(label);const input=document.createElement("input");input.type=type;input.name=name;input.value=value;input.maxLength=max;wrap.append(input);form.append(wrap);return input
-}
-async function loadBotAvatar(file){
- if(!file||!["image/png","image/jpeg"].includes(file.type)||file.size>1000000)throw Error("avatar");
- const blob=await createImageBitmap(file);try{
-  if(blob.width>4096||blob.height>4096||blob.width<1||blob.height<1)throw Error("avatar");
-  const c=document.createElement("canvas");c.width=c.height=96;const ctx=c.getContext("2d");const n=Math.min(blob.width,blob.height);ctx.drawImage(blob,(blob.width-n)/2,(blob.height-n)/2,n,n,0,0,96,96);
-  const data=c.toDataURL("image/png");if(!botAvatarValid(data))throw Error("avatar");return data
- }finally{blob.close()}
-}
-function botEdit(existing){
- botHead(wsT(existing?"Sửa hồ sơ":"Thêm trợ lý"));
- botText(wsT("Đặt tên để phân biệt tài khoản. Không nhập mật khẩu, token hoặc khóa API."));
- const f=document.createElement("form");f.className="botForm";f.id="botForm";botPanel.append(f);
- const providerWrap=document.createElement("label");providerWrap.textContent=wsT("Nhà cung cấp");const providerSelect=document.createElement("select");providerSelect.name="provider";
- for(const v of botVendors){const opt=document.createElement("option");opt.value=v.key;opt.textContent=v.name+" · "+v.vendor;providerSelect.append(opt)}
- providerSelect.value=existing?.provider||"dot";providerSelect.disabled=!!existing;providerWrap.append(providerSelect);f.append(providerWrap);
- const alias=botField(f,"Tên trợ lý","text","alias",existing?.alias||botProvider(providerSelect.value).name,60);alias.required=true;
- const account=botField(f,"Nhãn tài khoản (tùy chọn)","text","account",existing?.account||"",100);
- const idField=botField(f,"Bot ID (UUID, tùy chọn)","text","botId",existing?.botId||"",36);
- const nativeHint=document.createElement("small");nativeHint.textContent=wsT("Grok Bot mở ứng dụng nếu có Bot ID hợp lệ; nếu không sẽ mở trang thiết lập. Chọn tài khoản thủ công.");f.append(nativeHint);
- let avatar=existing?.avatar||"",loading=false;
- const avatarRow=line(f,"botAvatarField"),avatarBox=line(avatarRow);avatarBox.innerHTML=botAvatar({provider:providerSelect.value,avatar});
- const file=document.createElement("input");file.type="file";file.accept="image/png,image/jpeg";file.name="avatar";file.setAttribute("aria-label",wsT("Chọn ảnh đại diện"));avatarRow.append(file);
- const reset=btn(avatarRow,icon("x"),()=>{avatar="";file.value="";drawAvatar()},"i",wsT("Bỏ ảnh đại diện"));reset.type="button";
- const drawAvatar=()=>{avatarBox.innerHTML=botAvatar({provider:providerSelect.value,avatar});reset.disabled=!avatar||loading};
- const updateProvider=()=>{const native=providerSelect.value==="grokbot";idField.parentElement.hidden=nativeHint.hidden=!native;drawAvatar()};
- providerSelect.onchange=()=>{if(!existing)alias.value=botProvider(providerSelect.value).name;updateProvider()};updateProvider();
- const avatarHint=document.createElement("small");avatarHint.textContent=wsT("Ảnh PNG/JPEG tối đa 1 MB, chỉ lưu cục bộ.");f.append(avatarHint);
- const actions=line(f,"row botFormActions");const cancel=btn(actions,esc(wsT("Hủy")),botList,"",wsT("Hủy"));cancel.type="button";
- const saveBtn=document.createElement("button");saveBtn.className="primary";saveBtn.type="submit";saveBtn.textContent=wsT("Lưu");actions.append(saveBtn);
- file.onchange=async()=>{if(!file.files?.[0])return;loading=true;saveBtn.disabled=true;try{avatar=await loadBotAvatar(file.files[0]);if(!botPanel.contains(f))return;drawAvatar()}catch{notify(wsT("Ảnh không hợp lệ hoặc quá lớn"));file.value=""}finally{loading=false;saveBtn.disabled=false;drawAvatar()}};
- f.onsubmit=e=>{e.preventDefault();if(loading)return;const provider=providerSelect.value;if(provider==="grokbot"&&idField.value.trim()&&!botUuid(idField.value.trim())){notify(wsT("Bot ID phải là UUID"));return}
- const p=sanitizeBot({id:existing?.id||crypto.randomUUID(),provider,alias:alias.value,account:account.value,botId:idField.value.trim(),avatar});if(!p){notify(wsT("Nhập tên trợ lý hợp lệ"));return}
- if(!existing&&bots.length>=BOT_LIMIT)return;
- const next=existing?bots.map(b=>b.id===p.id?p:b):[...bots,p];if(saveBots(next))botList()};
-}
-function botDelete(p){
- botHead(wsT("Xóa hồ sơ"));botText(p.alias);
- botText(wsT("Chỉ xóa bí danh cục bộ. Không xóa tài khoản, dữ liệu trình duyệt hoặc lịch sử của nhà cung cấp."));
- const actions=line(botPanel,"row botFormActions");btn(actions,esc(wsT("Hủy")),botList);btn(actions,esc(wsT("Xóa hồ sơ")),()=>{if(saveBots(bots.filter(b=>b.id!==p.id)))botList()},"botDanger","")
-}
+ if(!state.accounts.length)line(botPanel,"botNote").textContent=wsT("Chưa có tài khoản Agent");
+ btn(botPanel,icon("user")+" "+esc(wsT("Tài khoản AI")),()=>{botPanel.close();side(true);accountHome()},"primary");
+ botPanel.showModal()
+};
 
-function botLogout(p){
- botHead(wsT("Đăng xuất trong trợ lý"));botText(p.alias);
- botText(wsT("Mở đúng hồ sơ trợ lý rồi chọn đăng xuất trong client chính thức. WorkSpace không xóa cookie và không xác nhận đã đăng xuất."));
- if(p.provider==="grokbot")botText(wsT("Chọn tài khoản trong ứng dụng."));
- const actions=line(botPanel,"row botFormActions");btn(actions,esc(wsT("Hủy")),botList);
- const launch=btn(actions,esc(wsT("Mở trợ lý")),async()=>{if(launch.disabled)return;launch.disabled=true;
-  try{const result=await task({op:"openBotProfile",provider:p.provider,id:p.id,...(p.botId?{botId:p.botId}:{})});
-   if(result?.opened){botList();notify(wsT(result.mode==="setup"?"Đã mở hướng dẫn thiết lập":"Hãy đăng xuất trong trợ lý đã mở"))}
-  }catch(e){notify(wsT("Không mở được trợ lý")+": "+String(e?.message||e))}finally{launch.disabled=false}
- },"primary",wsT("Mở trợ lý"));launch.disabled=demo;
-}
 
-async function botOpen(p,button){
- if(demo||button.disabled)return;button.disabled=true;
- try{const result=await task({op:"openBotProfile",provider:p.provider,id:p.id,...(p.botId?{botId:p.botId}:{})});
- if(result?.opened)notify(wsT(result.mode==="setup"?"Đã mở hướng dẫn thiết lập":"Đã mở trợ lý; đăng nhập thủ công"));
- }catch(e){notify(wsT("Không mở được trợ lý")+": "+String(e?.message||e))}finally{button.disabled=false}
-}
-$("assistants").onclick=botShow;botCount();
-
-$("hide").onclick=()=>side(false);$("expand").onclick=()=>side(true);
 $("search").oninput=nav;
-$("find").onclick=()=>{side(true);const f=$("search");f.hidden=!f.hidden;f.value="";nav();f.focus()};
+$("search").placeholder=$("search").ariaLabel=wsT("Tìm kiếm");
+function focusSearch(){
+ if($("shell").classList.contains("wide"))$("wide").click();
+ side(true);$("search").focus();$("search").select()
+}
 
 
 const isClaude=p=>/^H[A-Z]$/.test(p),isAnti=p=>/^G[A-Z]?$/.test(p);
@@ -534,49 +473,47 @@ const vendors=[
  {key:"Codex",name:"GPT",desc:"OpenAI · Codex",label:"GPT"},
  {key:"Claude",name:"Claude",desc:"Anthropic · Claude Code",label:"C"},
  {key:"Anti",name:"Google",desc:"Google · Antigravity",label:"G"},
- {key:"DeepSeek",name:"DeepSeek",desc:"DeepSeek",external:true,label:"DS"},
- {key:"Grok",name:"Grok",desc:"xAI",external:true,label:"X"}
+
 ];
-// Display the genuine icon extracted by Windows from a locally installed provider.
-// Text fallback deliberately avoids imitating or bundling third-party trademarks.
-const vendorIcons=new Map(),iconRequests=new Set();
-const validVendorIcon=value=>typeof value==="string"&&value.length<=524288&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
-const brand=v=>'<span class="vendorMark" data-vendor-icon="'+v.key+'" aria-hidden="true">'+(validVendorIcon(vendorIcons.get(v.key))?'<img src="'+vendorIcons.get(v.key)+'" alt="">':esc(v.label))+'</span>';
-function refreshVendorIcons(){
- if(demo)return;
- for(const v of vendors){
-  if(iconRequests.has(v.key)||vendorIcons.has(v.key))continue;
-  iconRequests.add(v.key);
-  task({op:"providerIcon",vendor:v.key.toLowerCase()}).then(info=>{
-   const data=typeof info==="string"?info:(info?.dataUrl||info?.icon);if(!validVendorIcon(data))return;
-   vendorIcons.set(v.key,data);
-   for(const el of root.querySelectorAll('[data-vendor-icon="'+v.key+'"]')){
-    const img=document.createElement("img");img.src=data;img.alt="";el.replaceChildren(img)
-   }
-  }).catch(()=>{}).finally(()=>iconRequests.delete(v.key))
- }
-}
+const brandPaths={
+ Codex:'M11.217 19.384a3.501 3.501 0 0 0 6.783-1.217V13l-6-3.35 M5.214 15.014a3.501 3.501 0 0 0 4.446 5.266l4.34-2.534V10.8 M6 7.63c-1.391-.236-2.787.395-3.534 1.689a3.474 3.474 0 0 0 1.271 4.745l4.263 2.514 6-3.348 M12.783 4.616a3.501 3.501 0 0 0-6.783 1.217V10.9l6 3.45 M18.786 8.986a3.501 3.501 0 0 0-4.446-5.266l-4.34 2.534v6.946 M18 16.302c1.391.236 2.787-.395 3.534-1.689a3.474 3.474 0 0 0-1.271-4.745l-4.308-2.514-5.955 3.42',
+ Claude:'M12 12H3.16 M12 12L4.52 7.14 M12 12L8.05 3.91 M12 12l1.48-8.41 M12 12l5.85-6.72 M12 12l8.69-1.22 M12 12l8.68 2.33 M12 12l6.89 5.79 M12 12l4.12 7.76 M12 12l-.47 8.93 M12 12l-4.96 7.36 M12 12l-7 4.72',
+ Anti:'M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715Z',
+//  Anti:'M12 3a12 12 0 0 0 9 9 12 12 0 0 0-9 9 12 12 0 0 0-9-9 12 12 0 0 0 9-9',
+ Grok:'M3 21c2-1.8 3.69-4.2 2.94-5.5a7 7 0 0 1 7.87-10.26 M21 3c-2 1.8-3.69 4.2-2.94 5.5a7 7 0 0 1-7.87 10.26 M9.7 14.3L21 3',
+ DeepSeek:'M33.615 2.598c-.36-.176-.515.16-.726.33-.072.055-.132.127-.193.193-.526.562-1.14.93-1.943.887-1.174-.067-2.176.302-3.062 1.2-.188-1.107-.814-1.767-1.766-2.191-.498-.22-1.002-.441-1.35-.92-.244-.341-.31-.721-.433-1.096-.077-.226-.154-.457-.415-.496-.282-.044-.393.193-.504.391-.443.81-.614 1.702-.598 2.605.04 2.033.898 3.652 2.603 4.803.193.132.243.264.182.457-.116.397-.254.782-.376 1.179-.078.253-.194.308-.465.198-.936-.391-1.744-.97-2.458-1.669-1.213-1.173-2.31-2.467-3.676-3.48a16.254 16.254 0 0 0-.975-.668c-1.395-1.354.183-2.467.548-2.599.382-.138.133-.612-1.102-.606-1.234.005-2.364.42-3.803.97a4.34 4.34 0 0 1-.66.193 13.577 13.577 0 0 0-4.08-.143c-2.667.297-4.799 1.558-6.365 3.712C.116 8.436-.327 11.378.215 14.444c.57 3.233 2.22 5.91 4.755 8.002 2.63 2.17 5.658 3.233 9.113 3.03 2.098-.122 4.434-.403 7.07-2.633.664.33 1.362.463 2.518.562.892.083 1.75-.044 2.414-.182 1.04-.22.97-1.184.593-1.36-3.05-1.421-2.38-.843-2.99-1.311 1.55-1.834 3.918-5.093 4.648-9.531.072-.49.164-1.18.153-1.577-.006-.242.05-.336.326-.364a5.903 5.903 0 0 0 2.187-.672c1.977-1.08 2.774-2.853 2.962-4.978.028-.325-.006-.661-.35-.832ZM16.39 21.73c-2.956-2.324-4.39-3.089-4.982-3.056-.554.033-.454.667-.332 1.08.127.407.293.688.526 1.046.16.237.271.59-.161.854-.952.589-2.607-.198-2.685-.237-1.927-1.134-3.537-2.632-4.673-4.68-1.096-1.972-1.733-4.087-1.838-6.345-.028-.545.133-.738.676-.837A6.643 6.643 0 0 1 5.086 9.5c3.017.441 5.586 1.79 7.74 3.927 1.229 1.217 2.159 2.671 3.116 4.092 1.02 1.509 2.115 2.946 3.51 4.125.494.413.887.727 1.263.958-1.135.127-3.028.154-4.324-.87v-.002Zm1.417-9.114a.434.434 0 0 1 .587-.408c.06.022.117.055.16.105a.426.426 0 0 1 .122.303.434.434 0 0 1-.437.435.43.43 0 0 1-.432-.435Zm4.402 2.257c-.283.116-.565.215-.836.226-.421.022-.88-.149-1.13-.358-.387-.325-.664-.506-.78-1.073-.05-.242-.022-.617.022-.832.1-.463-.011-.76-.338-1.03-.265-.22-.603-.28-.974-.28a.8.8 0 0 1-.36-.11c-.155-.078-.283-.27-.161-.508.039-.077.227-.264.271-.297.504-.286 1.085-.193 1.623.022.498.204.875.578 1.417 1.107.553.639.653.815.968 1.295.25.374.476.76.632 1.2.094.275-.028.5-.354.638Z',
+ Muse:'M5.91 3.87C6.78 3.87 7.4 4.55 7.4 5.61 7.4 6.67 7.22 7.63 6.94 9.66 6.74 11.08 6.39 13.26 6.24 14.16 6.52 13.63 7.18 12.38 7.29 12.14 8.67 9.38 10.1 6.9 10.51 6.25 11.05 5.37 11.54 5.02 12.28 5.02 12.66 5.02 13.12 5.22 13.35 5.48 13.66 5.83 13.72 6.4 13.71 7.02 13.7 7.97 13.57 9.49 13.4 11.18 13.33 11.93 13.19 13.47 13.09 14.5 13.96 12.93 15.59 10.04 16.25 9.03 16.82 8.15 17.39 7.58 18.16 7.58 18.83 7.58 19.65 8.05 19.6 9.3 19.53 11.15 19.26 15.17 19.14 16.98 19.96 15.79 21.03 14.03 21.44 13.37 21.84 12.7 22.26 12.16 22.89 12.14 23.54 12.12 23.98 12.56 24 13.24 24.02 13.93 23.61 14.69 23.07 15.56 22.49 16.51 21.83 17.52 21.03 18.47 20.24 19.41 19.5 20.13 18.38 20.13 17.38 20.13 16.68 19.46 16.63 18.25 16.6 17.61 16.72 16.23 16.81 15.16 16.92 13.92 17.05 12.72 17.14 11.92 16.26 13.54 14.4 16.91 13.57 18.23 12.75 19.52 12.36 19.97 11.49 19.98 10.63 19.98 10.25 19.35 10.24 18.42 10.23 17.41 10.99 11.32 11.25 9.3 10.83 10.19 9.8 12.38 9.16 13.69 8.53 14.95 7.49 17.14 6.73 18.39 6.18 19.3 5.57 19.98 4.66 19.98 3.75 19.98 3.24 19.36 3.24 18.38 3.24 17.39 3.52 15.76 3.83 13.72 3.98 12.74 4.16 11.67 4.35 10.53 4.5 9.71 4.75 8.26 4.9 7.37 4.2 8.46 2.94 10.42 2.56 11.01 2.13 11.67 1.75 12.15 1.11 12.15 .42 12.15 0 11.61 0 10.97 0 10.34 .32 9.85 .85 8.99 1.52 7.88 2.73 6.38 3.39 5.59 4.17 4.65 4.95 3.87 5.91 3.87Z'
+};
+const brandColors={Codex:"currentColor",Claude:"#d97757",Grok:"currentColor",DeepSeek:"#4d6bfe",Muse:"url(#museGrad)"};
+const brandDefs=key=>key==="Muse"
+ ?'<defs><linearGradient id="museGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0082fb"/><stop offset=".55" stop-color="#7c5cff"/><stop offset="1" stop-color="#ff5c8a"/></linearGradient></defs>'
+ :"";
+const antigravitySvg=()=>'<svg viewBox="0 0 24 24" aria-hidden="true">'
++'<defs><mask id="agMask" maskUnits="userSpaceOnUse" x="0" y="1" width="24" height="23"><path fill="#fff" d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715Z"/></mask>'
++'<filter id="agBlur" x="-20" y="-20" width="64" height="64" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="3.5"/></filter></defs>'
++'<g mask="url(#agMask)"><g filter="url(#agBlur)">'
++'<path fill="#ffe432" d="M-1.018-3.992c-.408 3.591 2.686 6.89 6.91 7.37 4.225.48 7.98-2.043 8.387-5.633.408-3.59-2.686-6.89-6.91-7.37-4.225-.479-7.98 2.043-8.387 5.633Z"/>'
++'<path fill="#fc413d" d="M15.269 7.747c1.058 4.557 5.691 7.374 10.348 6.293 4.657-1.082 7.575-5.653 6.516-10.21-1.058-4.556-5.691-7.374-10.348-6.292-4.657 1.082-7.575 5.653-6.516 10.21Z"/>'
++'<path fill="#00b95c" d="M-12.443 10.804c1.338 4.703 7.36 7.11 13.453 5.378 6.092-1.733 9.947-6.95 8.61-11.652C8.282-.173 2.26-2.58-3.833-.848-9.925.884-13.78 6.1-12.443 10.804Z"/>'
++'<path fill="#3186ff" d="M9.932 27.617c1.04 4.482 5.384 7.303 9.7 6.3 4.316-1.002 6.971-5.448 5.93-9.93-1.04-4.483-5.384-7.304-9.7-6.301-4.316 1.002-6.971 5.448-5.93 9.93Z"/>'
++'<path fill="#fbbc04" d="M2.572-8.185C.392-3.329 2.778 2.472 7.9 4.771c5.122 2.3 11.042.227 13.222-4.63 2.18-4.855-.205-10.656-5.327-12.955-5.122-2.3-11.042-.227-13.222 4.63Z"/>'
++'<path fill="#3186ff" d="M-3.267 38.686c-5.277-2.072 3.742-19.117 5.984-24.83 2.243-5.712 8.34-8.664 13.616-6.592 5.278 2.071 11.533 13.482 9.29 19.195-2.242 5.713-23.613 14.298-28.89 12.227Z"/>'
++'<path fill="#749bff" d="M28.71 17.471c-1.413 1.649-5.1.808-8.236-1.878-3.135-2.687-4.531-6.201-3.118-7.85 1.412-1.649 5.1-.808 8.235 1.878s4.532 6.2 3.119 7.85Z"/>'
++'<path fill="#fc413d" d="M18.163 9.077c5.81 3.93 12.502 4.19 14.946.577 2.443-3.612-.287-9.727-6.098-13.658-5.81-3.931-12.502-4.19-14.946-.577-2.443 3.612.287 9.727 6.098 13.658Z"/>'
++'<path fill="#ffee48" d="M-.915 2.684c-1.44 3.473-.97 6.967 1.05 7.804 2.02.837 4.824-1.3 6.264-4.772 1.44-3.473.97-6.967-1.05-7.804-2.02-.837-4.824 1.3-6.264 4.772Z"/>'
++'</g></g></svg>';
+const brandSvg=key=>{if(key==="Anti")return antigravitySvg();const d=brandPaths[key];if(!d)return null;const c=brandColors[key]||"currentColor";
+ return key==="DeepSeek"
+  ?'<svg viewBox="0 0 35 26" fill="'+c+'" aria-hidden="true"><path d="'+d+'"/></svg>'
+  :key==="Muse"
+  ?'<svg viewBox="0 0 24 24" fill="'+c+'" aria-hidden="true">'+brandDefs(key)+'<path d="'+d+'"/></svg>'
+  :'<svg viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+brandDefs(key)+'<path d="'+d+'"/></svg>'};
+const brand=v=>'<span class="vendorMark" aria-hidden="true">'+(brandSvg(v.key)||esc(v.label))+'</span>';
 
 const vendorRow=(v,title,subtitle,badge,fn,chosen=false)=>btn(menu,brand(v)+'<span class="vendorText grow"><b>'+esc(title)+'</b><small>'+esc(subtitle)+'</small></span><span class="vendorCount">'+esc(badge)+'</span>'+(chosen?icon("check"):icon("arrow")),fn,"vendorRow"+(chosen?" chosen":""),title+" · "+subtitle);
 function accountPanel(title){
  menu.anchor=$("account");menu.scrollTop=0;menu.innerHTML='<div class="cap">'+esc(wsT(title))+'</div>';
  menu.style.width=Math.min(310,host.clientWidth-16)+"px";menu.hidden=false;
-}
-
-const externalInfos=new Map();
-async function externalVendor(v){
- menu.hidden=true;
- try{
-  const info=await task({op:"externalCliInfo",vendor:v.key.toLowerCase()});
-  externalInfos.set(v.key,info);
-  const hint=info.kind==="desktop"?wsT("Mở ứng dụng chính thức."):wsT("Mở công cụ CLI chính thức trong cửa sổ terminal. Đăng nhập trực tiếp tại đó.");
-  const keyNote=info.authentication==="apiKey"?" "+wsT("CLI cần API key và có thể tính phí theo mức sử dụng."):"";
-  if(info.status==="installed"){
-   form(v.name,hint+" "+wsT("Đăng xuất trực tiếp trong ứng dụng hoặc CLI chính thức.")+keyNote+(info.detail?" "+String(info.detail):""),"",wsT(info.kind==="desktop"?"Mở ứng dụng":"Mở CLI"),action(()=>task({op:"launchExternalCli",vendor:v.key.toLowerCase()})));
-  }else{
-   form(v.name,wsT("Chưa cài CLI. Cần cài công cụ chính thức trước khi sử dụng.")+keyNote+(info.detail?" "+String(info.detail):""),"",info.installUrl?wsT("Hướng dẫn cài đặt"):wsT("Đóng"),()=>info.installUrl&&action(()=>call("open_external",{target:info.installUrl}))());
-  }
- }catch(e){notify(wsT("Không kiểm tra được CLI") + ": " + String(e?.message||e))}
 }
 
 const loginErrors={missing:"Chưa cài CLI",launch:"Không khởi chạy được CLI",timeout:"Hết thời gian đăng nhập",uninitialized:"Chưa đăng nhập",signedOut:"Chưa đăng nhập",identity:"Không xác minh được danh tính",profile:"Hồ sơ không hợp lệ",authStore:"Hồ sơ dùng kho xác thực không tương thích",accountType:"Loại tài khoản không được hỗ trợ",busy:"Đang chờ đăng nhập",protocol:"CLI trả phản hồi không tương thích",permission:"Không đủ quyền",denied:"Không đủ quyền",sharedAuthScope:"Chưa xác minh phạm vi xác thực dùng chung",blocked:"Hồ sơ bị chặn",unknown:"Không kiểm tra được hồ sơ"};
@@ -602,10 +539,10 @@ function profileLabel(p){
 
 function accountHome(toggle=false){
  if(toggle&&menu.anchor===$("account")&&!menu.hidden){menu.hidden=true;return}
- accountPanel("Tài khoản AI");refreshVendorIcons();
+ accountPanel("Tài khoản AI");
  for(const v of vendors){
   const n=state.accounts.filter(p=>vendorOf(p)===v.key).length;
-  vendorRow(v,v.name,v.external?v.desc+" · CLI/app":v.desc,v.external?(externalInfos.get(v.key)?.status==="missing"?wsT("Chưa cài CLI"):(externalInfos.get(v.key)?.kind==="desktop"?"App":"CLI")):String(n),()=>v.external?externalVendor(v):accountVendor(v),!v.external&&state.accounts.includes(profile())&&infos.get(profile())?.status==="local"&&vendorOf(profile())===v.key);
+  vendorRow(v,v.name,v.desc,String(n),()=>accountVendor(v),state.accounts.includes(profile())&&infos.get(profile())?.status==="local"&&vendorOf(profile())===v.key);
  }
  position(menu,$("account"))
 }
@@ -621,7 +558,7 @@ function accountVendor(v){
  position(menu,$("account"))
 }
 
-const infos=new Map(),inflight=new Map();
+const infos=new Map(),inflight=new Map(),probes=new Map();
 function limits(p){return infos.get(p)?.windows||[]}
 const windowsFor=p=>[300,10080].map(minutes=>limits(p).filter(w=>w.minutes===minutes).sort((a,b)=>b.used-a.used)[0]);
 const extraWindows=p=>limits(p).filter(w=>w.minutes!==300&&w.minutes!==10080);
@@ -655,23 +592,48 @@ function migrateRegistry(){
 }
 
 function rings(){
+ $("botCount").textContent=String(state.accounts.length);
  const p=profile();
  $("account").innerHTML=''+brand(vendors.find(v=>v.key===vendorOf(p)))+'<span class="grow cut" id="who"><b>'+esc(accountDisplay(p))+'</b><small>'+esc(profileLabel(p))+'</small></span>';
  const rows=[...windowsFor(p).filter(Boolean),...extraWindows(p)];
- const parts=rows.length>1?[[207,35,rows[0]],[-9,55,rows[1]]]:[[-90,100,rows[0]]];
- $("quota").innerHTML='<svg viewBox="0 0 36 36"><path fill="currentColor" opacity=".4" d="M18 11l7 7-7 7-7-7z"/>'+parts.map(([angle,size,w])=>{
- const arc=n=>'<circle cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="'+n+' 100"/>';
- return '<g transform="rotate('+angle+' 18 18)" fill="none" stroke-width="2.5" stroke-linecap="round"><g stroke="var(--line)">'+arc(size)+'</g><g stroke="currentColor">'+(left(w)>0?arc(left(w)*size/100):"")+'</g></g>'
- }).join("")+'</svg>';
+ const w5=rows.find(w=>w.minutes!==10080);
+ const w7=rows.find(w=>w.minutes===10080);
+ // Có 2 cửa sổ: lửa = 5h, thân = 1 tuần. Chỉ 1 cửa sổ: đồng bộ cả lửa và thân.
+ const a=w5?left(w5):(w7?left(w7):100);
+ const b=w7?left(w7):a;
+ const used=100-b;
+ const bodyH=3+b/100*19, top=33-bodyH;
+ const slump=b<25?(25-b)/25*4:0;
+ const drip=2+used/100*10, puddle=6+used/100*8;
+ const fh=2.5+a/100*8.5, fw=1.6+a/100*2.6;
+ const flameCol=a<20?"var(--bad)":a<45?"var(--warn)":"#ffb84d";
+ const flame=(a>0&&b>0)
+  ?'<path d="M18 '+(top-fh)+' C'+(18+fw)+' '+(top-fh*.45)+' '+(18+fw*.7)+' '+(top-.8)+' 18 '+(top-.8)+' C'+(18-fw*.7)+' '+(top-.8)+' '+(18-fw)+' '+(top-fh*.45)+' 18 '+(top-fh)+'Z" fill="'+flameCol+'"/><circle cx="18" cy="'+(top-2.2)+'" r="'+(.7+a/100*1.1)+'" fill="#fff3d6"/>'
+  :'<path d="M18 '+(top-1)+' c-1.6-2 1.6-3 0-5.4" fill="none" stroke="var(--mut)" stroke-width="1.3" stroke-linecap="round"/>';
+ const body=b>0
+  ?'<g transform="rotate('+slump+' 18 33)">'
+   +'<rect x="12.5" y="'+top+'" width="11" height="'+bodyH+'" rx="2" fill="#fff3d6" stroke="#c9b48a"/>'
+   +'<path d="M12.5 '+(top+2.2)+' q2.8 2.2 5.5 0 q2.7 2.2 5.5 0 v-2.2 h-11z" fill="#ffe9b8"/>'
+   +'<path d="M14 '+(top+1)+' q-.9 '+(drip*.7)+' 0 '+drip+' q.9 1.6 1.8 0 q.9-'+(drip*.8)+' 0-'+drip+'z" fill="#ffe9b8"/>'
+   +'<path d="M20.6 '+(top+1)+' q-.8 '+(drip*.5)+' 0 '+(drip*.72)+' q.8 1.4 1.6 0 q.8-'+(drip*.58)+' 0-'+(drip*.72)+'z" fill="#ffe9b8"/>'
+   +'<path d="M18 '+top+'v-1.6" stroke="#5b3a00" stroke-width="1.2" stroke-linecap="round"/>'
+   +flame+'</g>'
+  :'<path d="M18 32.6v-2.2" stroke="#5b3a00" stroke-width="1.2" stroke-linecap="round"/>'
+   +'<path d="M18 30.4 c-1.6-2 1.6-3 0-5.4" fill="none" stroke="var(--mut)" stroke-width="1.3" stroke-linecap="round"/>';
+ $("quota").innerHTML='<svg viewBox="0 0 36 36">'
+  +'<ellipse cx="18" cy="33.6" rx="'+puddle+'" ry="1.9" fill="#ffe9b8" stroke="#c9b48a" stroke-width=".6"/>'
+  +body+'</svg>';
  $("quota").setAttribute("aria-label",rows.map(w=>(w.minutes===10080?"1 tuần":w.minutes/60+"h")+" · "+left(w)+"%").join(", ")||"Chưa có hạn mức")
 }
 async function refresh(p=profile()){
  if(demo)return;
+ const ticket=Symbol();probes.set(p,ticket);
  checking=true;rings();
  try{
  const result=await task({op:"profileInfo",profile:p});
+ if(probes.get(p)!==ticket)return infos.get(p);
  const checked={...result,status:profileCode(result?.status),windows:result?.status==="local"&&Array.isArray(result.windows)?result.windows:[],at:Date.now()};infos.set(p,checked);if(checked.status==="local")registerAccount(p);return checked
- }catch(e){const checked={status:profileCode(e),windows:[],at:Date.now()};infos.set(p,checked);if(checked.status==="local")registerAccount(p);return checked}finally{checking=false;rings()}
+ }catch(e){if(probes.get(p)!==ticket)return infos.get(p);const checked={status:profileCode(e),windows:[],at:Date.now()};infos.set(p,checked);if(checked.status==="local")registerAccount(p);return checked}finally{checking=false;rings()}
 }
 function usage(details){
  const p=profile(),q=$("quota");
@@ -691,9 +653,16 @@ function renameAccount(p){
  })
 }
 
-let loggingIn=false;
+let loggingIn=false,loggingOut=false;
+function authProgress(message=""){
+ $("botChat").disabled=!!message;
+ const badge=$("authWait");badge.hidden=!message;badge.textContent=message;
+ $("account").disabled=!!message;$("account").setAttribute("aria-busy",String(!!message));
+ $("assistants").disabled=!!message;
+}
+
 async function authenticateSlot(p){
- notify(wsT("Đang chờ đăng nhập")+" · "+provider(p));
+ authProgress(wsT("Đang chờ đăng nhập")+" · "+provider(p));
  const result=await task({op:"loginEmpty",profile:p});
  if(result!==true)throw Error("signedOut");
  const row=await refresh(p);
@@ -707,24 +676,26 @@ function loginExact(p,selectAfter=false){
  const original={id:s?.id,from:profile()};
  const hint=wsT("Chưa đăng nhập")+". "+wsT("Đăng nhập bằng CLI chính thức cho đúng hồ sơ này. Không đổi hồ sơ hoặc gửi câu hỏi tự động.");
  form(wsT("Đăng nhập")+" · "+provider(p),hint,"",wsT("Đăng nhập"),action(async()=>{
-  if(loggingIn||loggingOut)return;loggingIn=true;
+  if(loggingIn||loggingOut)return;loggingIn=true;authProgress(wsT("Đang chờ đăng nhập")+"…");
   try{
    const row=await refresh(p);
    if(row?.status!=="local"){if(!["signedOut","uninitialized"].includes(row?.status))return notify(loginMessage(row?.status,vendorOf(p)));await authenticateSlot(p)}
    if(selectAfter&&!isClaude(p)&&active&&s?.id===original.id&&profile()===original.from)await switchAccount(p,true)
-  }catch(e){notify(loginMessage(e,vendorOf(p)))}finally{loggingIn=false}
+  }catch(e){notify(loginMessage(e,vendorOf(p)))}finally{loggingIn=false;authProgress()}
  }))
 }
 async function requestSlotLogin(p){
- const row=await refresh(p);
+ if(loggingIn||loggingOut)return;
+ loggingIn=true;authProgress(wsT("Đang kiểm tra")+" · "+provider(p));
+ let row;try{row=await refresh(p)}finally{loggingIn=false;authProgress()}
  if(row?.status==="local")return notify(wsT(isClaude(p)?"Chỉ hỗ trợ kết nối":"Đã kết nối")+" · "+provider(p));
  if(["signedOut","uninitialized"].includes(row?.status))return loginExact(p,false);
  notify(loginMessage(row?.status,vendorOf(p)))
 }
 function login(selected="Codex"){
  if(loggingIn||loggingOut)return notify(wsT("Đang chờ đăng nhập"));
- form(wsT("Thêm tài khoản"),wsT("Đăng nhập qua CLI chính thức trong trình duyệt. Claude hiện chỉ hỗ trợ kết nối."),'<select name="vendor">'+vendors.filter(v=>!v.external).map(v=>'<option'+(v.key===selected?' selected':'')+' value="'+v.key+'">'+v.name+'</option>').join("")+'</select><small id="slot"></small>',wsT("Đăng nhập"),({vendor})=>action(async()=>{
- if(loggingIn||loggingOut)return;loggingIn=true;
+ form(wsT("Thêm tài khoản"),wsT("Đăng nhập qua CLI chính thức trong trình duyệt. Claude hiện chỉ hỗ trợ kết nối."),'<select name="vendor">'+vendors.map(v=>'<option'+(v.key===selected?' selected':'')+' value="'+v.key+'">'+v.name+'</option>').join("")+'</select><small id="slot"></small>',wsT("Đăng nhập"),({vendor})=>action(async()=>{
+ if(loggingIn||loggingOut)return;loggingIn=true;authProgress(wsT("Đang chờ đăng nhập")+"…");
  try{
  for(const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ"){
  const p=accountKey(vendor,c);
@@ -734,7 +705,7 @@ function login(selected="Codex"){
  await authenticateSlot(p);return
  }
  notify(wsT("Đã đủ 26 hồ sơ"))
- }catch(e){notify(loginMessage(e,vendor))}finally{loggingIn=false}
+ }catch(e){notify(loginMessage(e,vendor))}finally{loggingIn=false;authProgress()}
  })())
 }
 
@@ -778,6 +749,7 @@ function contextFor(p){
  return {value:chunks.join("\n\n"),omitted:recent.length-chunks.length}
 }
 async function switchAccount(p,verified=false){
+ if(!verified&&(loggingIn||loggingOut))return;
  const row=verified?infos.get(p):await refresh(p);if(["signedOut","uninitialized"].includes(row?.status))return loginExact(p,true);if(row?.status!=="local")return notify(loginMessage(row?.status,vendorOf(p)));
  if(isClaude(p))return notify(wsT("Chỉ hỗ trợ kết nối"));
  if(profile()===p)return rings();
@@ -802,22 +774,24 @@ async function switchAccount(p,verified=false){
 }
 
 
-let loggingOut=false;
 function logoutAccount(p){
- if(loggingOut)return notify(wsT("Đang đăng xuất"));
+ if(loggingOut||loggingIn)return notify(wsT("Đang đăng xuất"));
  const warning=wsT("Đăng xuất hồ sơ đã chọn. Giữ nguyên bí danh và lịch sử chat cục bộ.")+(p==="G"?" "+wsT("Đăng xuất Anti có thể ảnh hưởng Antigravity CLI, App/IDE và các phiên dùng chung."):"");
  form(wsT("Đăng xuất")+" · "+provider(p),warning,"",wsT("Đăng xuất"),action(async()=>{
-  if(loggingOut)return;loggingOut=true;
+  if(loggingOut||loggingIn)return;loggingOut=true;authProgress(wsT("Đang đăng xuất")+" · "+provider(p));
   try{
    const result=await task({op:"logoutProfile",profile:p,...(p==="G"?{confirmShared:true}:{})});
    if(result!==true){notify(wsT("Chưa xác minh được đăng xuất"));return}
-   try{const info=await refresh(p);if(info?.status==="signedOut")notify(wsT("Đã đăng xuất"));else notify(wsT("Chưa xác minh được đăng xuất"))}
-   catch{notify(wsT("Đăng xuất đã hoàn tất; không làm mới được trạng thái"))}
-  }catch(e){const reason=String(e?.message||e);notify(reason==="sharedAuthScope"?wsT("Chưa xác minh được phạm vi đăng xuất riêng cho hồ sơ Anti. Hãy đăng xuất trong client chính thức."):wsT("Không đăng xuất được")+": "+reason)}finally{loggingOut=false}
+   if(p==="G")for(const slot of state.accounts)if(isAnti(slot)){infos.delete(slot);probes.delete(slot)}
+   probes.delete(p);
+   infos.set(p,{status:"signedOut",windows:[],at:Date.now()});rings();
+   notify(wsT("Đã đăng xuất")+" · "+provider(p));
+  }catch(e){const reason=String(e?.message||e);notify(reason==="sharedAuthScope"?wsT("Chưa xác minh được phạm vi đăng xuất riêng cho hồ sơ Anti. Hãy đăng xuất trong client chính thức."):wsT("Không đăng xuất được")+": "+reason)}finally{loggingOut=false;authProgress()}
  }))
 }
 
 function accountContext(e,p){
+ if(loggingIn||loggingOut){e.preventDefault();return}
  e.preventDefault();e.stopPropagation();leaveWebBot();menu.hidden=true;
  popup($("account"),accountDisplay(p),state.accounts.includes(p)?[[wsT("Đổi tên tài khoản"),"",()=>renameAccount(p),false,"edit"],[wsT("Đăng xuất"),"",()=>logoutAccount(p),false,"logout",true],[wsT("Đăng nhập"),"",action(()=>requestSlotLogin(p)),false,"user"]]:[[wsT("Đăng nhập"),"",action(()=>requestSlotLogin(p)),false,"user"]])
 }
@@ -985,10 +959,7 @@ function render(data,session,turns,force,ui){
  const t=$("thread"),offset=t.scrollTop,end=force||changed||t.scrollHeight-offset-t.clientHeight<50;
  t.replaceChildren();const body=line(t,"inner");
  if(!turns.length){
- const d=line(body,"center");d.innerHTML=icon("spark")+"<h2>"+esc(pathOf(s)?.split(/[\\/]/).pop()||"Bạn muốn bắt đầu từ đâu?")+"</h2><p>"+(demo?"Mở WorkSpace.exe để dùng AI Studio":pathOf(s)?"Chọn file và chèn đoạn cần hỏi. Không tự gửi source.":"Chat không gắn project · Lịch sử lưu trên máy")+"</p>";
- btn(d,icon("file")+" Mở file",action(pick),"suggest");
- btn(d,icon("globe")+" Mở web",web,"suggest")
- }
+ const d=line(body,"center");d.innerHTML='<span class="modozu-icon">'+modozuAgentSvg()+"</span><h2>"+esc(pathOf(s)?.split(/[\\/]/).pop()||"Bạn muốn bắt đầu từ đâu?")+"</h2><p>"+(demo?"Mở WorkSpace.exe để dùng AI Studio":pathOf(s)?"Chọn file và chèn đoạn cần hỏi. Không tự gửi source.":"Chat không gắn project · Lịch sử lưu trên máy")+"</p>";}
  stream=null;
  for(const turn of turns){
  const u=turn.usage;
@@ -1021,44 +992,43 @@ const webNodes={browser:document.createElement("div"),address:document.createEle
 webNodes.browser.id="nativeBox";webNodes.address.id="address";
 webNodes.address.innerHTML='<button type="button" data-web="back" title="Quay lại">←</button><button type="button" data-web="forward" title="Tiến">→</button><button type="button" data-web="reload" title="Tải lại">↻</button><input placeholder="https://… / localhost:7019" aria-label="URL" autocomplete="off" spellcheck="false" required><button type="submit">Mở</button>';
 webNodes.url=webNodes.address.querySelector("input");
-const browser=window.setupStudioWeb({call,act,demo,lookup:id=>webNodes[id]});
+const browser=preview?preview.browser(webNodes):window.setupStudioWeb({call,act,demo,lookup:id=>webNodes[id]});
+let webOrigin="",webDeadline;
 const webBotPlatforms=[
  {key:"gpt",name:"GPT",subtitle:"ChatGPT · OpenAI",label:"GPT",url:"https://chatgpt.com/"},
  {key:"claude",name:"Claude",subtitle:"Anthropic",label:"C",iconKey:"Claude",url:"https://claude.ai/"},
  {key:"gemini",name:"Gemini",subtitle:"Google",label:"G",url:"https://gemini.google.com/"},
  {key:"grok",name:"Grok",subtitle:"xAI",label:"X",iconKey:"Grok",url:"https://grok.com/"},
  {key:"deepseek",name:"DeepSeek",subtitle:"DeepSeek",label:"DS",iconKey:"DeepSeek",url:"https://chat.deepseek.com/"},
- {key:"muse",name:"Muse",subtitle:"Meta",label:"M",url:"https://muse.ai/"}
+ {key:"muse",name:"Muse",subtitle:"Muse",label:"M",url:"https://muse.ai/"}
 ];
 const webBotKey="studio.botWeb.v1",findWebBot=k=>webBotPlatforms.find(v=>v.key===k);
-let webBotCurrent="",webBotRecents=[],webBotId="",webBotReady=false,webBotFrame=0,restoreWebPane=false;
-try{const state=JSON.parse(localStorage.getItem(webBotKey)||"{}");webBotCurrent=findWebBot(state.current)?.key||"";if(Array.isArray(state.recent))webBotRecents=[...new Set(state.recent.filter(k=>findWebBot(k)))].slice(0,6)}catch{}
+let webBotCurrent="",webBotId="",webBotReady=false,webBotFrame=0,restoreWebPane=false;
+try{const state=JSON.parse(localStorage.getItem(webBotKey)||"{}");webBotCurrent=findWebBot(state.current)?.key||"";}catch{}
 const webBotBox=$("webBotBox"),webBotStatus=$("webBotStatus");
 function webBotIcon(v){
- const matched=v.iconKey&&vendors.find(x=>x.key===v.iconKey);
- return matched?brand(matched):'<span class="vendorMark" aria-hidden="true">'+esc(v.label)+'</span>'
+ const key=v.iconKey||({gpt:"Codex",gemini:"Anti",muse:"Muse"})[v.key];
+ return key?brand({key,label:v.label}):'<span class="vendorMark" aria-hidden="true">'+esc(v.label)+'</span>'
 }
 function webBotRemember(key){
- webBotCurrent=key;webBotRecents=[key,...webBotRecents.filter(x=>x!==key)].slice(0,6);
- try{localStorage.setItem(webBotKey,JSON.stringify({current:key,recent:webBotRecents}))}catch{}
+ webBotCurrent=key;
+ try{localStorage.setItem(webBotKey,JSON.stringify({current:key}))}catch{}
 }
 function webBotControls(){
  const v=findWebBot(webBotCurrent);
- $("webBotSubtitle").textContent=wsT("1 hồ sơ riêng mỗi nền tảng · đăng nhập tại trang chính thức");
+ $("webBotSubtitle").textContent=wsT("Mỗi nền tảng giữ một phiên đăng nhập riêng trên máy");
  $("webBotExit").title=wsT("Quay về AI Studio");$("webBotExit").setAttribute("aria-label",$("webBotExit").title);
- $("webBotExpand").hidden=!$("sidebar").hidden;
+
  $("webBotOutside").title=wsT("Mở trang ngoài");$("webBotOutside").setAttribute("aria-label",$("webBotOutside").title);
- const current=$("webBotCurrent");current.innerHTML=v?webBotIcon(v)+'<span class="cut">'+esc(v.name+" · "+v.subtitle)+'</span>':esc(wsT("Chọn nền tảng"));
+ const current=$("webBotCurrent");current.innerHTML=v?icon(webOrigin?"shield":"globe")+'<span class="cut">'+esc(webOrigin||v.name)+'</span>':esc(wsT("Chọn nền tảng"));
  const select=$("webBotSelect");select.replaceChildren();
  for(const platform of webBotPlatforms){
   const b=btn(select,webBotIcon(platform)+'<b>'+esc(platform.name)+'</b>',()=>openWebBot(platform.key),"webBotChip"+(platform.key===webBotCurrent?" sel":""),platform.name);
   b.dataset.platform=platform.key;b.setAttribute("aria-pressed",String(platform.key===webBotCurrent))
  }
- const recent=$("webBotRecents");recent.replaceChildren();recent.hidden=!webBotRecents.length;
- if(webBotRecents.length){const cap=document.createElement("span");cap.textContent=wsT("Truy cập gần đây");recent.append(cap);for(const key of webBotRecents){const platform=findWebBot(key);btn(recent,esc(platform.name),()=>openWebBot(key))}}
+ select.querySelector(".sel")?.scrollIntoView({block:"nearest",inline:"nearest"});
  for(const button of $("webBotToolbar").querySelectorAll("[data-bot-web]")){button.disabled=!webBotId||!webBotReady||demo;button.title=wsT(({back:"Quay lại",forward:"Tiến",reload:"Tải lại"})[button.dataset.botWeb]);button.setAttribute("aria-label",button.title)}
  $("webBotOutside").disabled=!v||demo;
- refreshVendorIcons()
 }
 function webBotPlaceholder(title,desc){
  webBotBox.innerHTML='<div class="webBotPlaceholder">'+icon("globe")+'<h3>'+esc(wsT(title))+'</h3><p>'+esc(wsT(desc))+'</p></div>'
@@ -1071,8 +1041,9 @@ function webBotCall(op,id=webBotId,provider){
  return call("studio_web",{op,id,url:"",bounds:webBotBounds(),...(provider?{provider}:{})})
 }
 function closeWebBot(){
+ clearTimeout(webDeadline);
  cancelAnimationFrame(webBotFrame);
- const old=webBotId;webBotId="";webBotReady=false;
+ webOrigin="";const old=webBotId;webBotId="";webBotReady=false;
  if(old&&!demo)webBotCall("close",old).catch(()=>{});
 }
 function webBotFailure(id){
@@ -1092,18 +1063,23 @@ async function openWebBot(key){
  const v=findWebBot(key);if(!v||!webBotMode)return;
  if(webBotId&&webBotCurrent===key)return;
  closeWebBot();webBotRemember(key);webBotControls();
+ if(preview){
+  webBotId=crypto.randomUUID();webOrigin=new URL(v.url).hostname;webBotReady=true;webBotControls();
+  preview.bot(v,webBotBox,webBotStatus);return
+ }
  if(demo){webBotStatus.textContent=wsT("Mở WorkSpace trên Windows để dùng trang Chat thật.");webBotPlaceholder("Bot Chat", "Đăng nhập tại trang chính thức. WorkSpace không tự gửi tin nhắn.");return}
  const id=crypto.randomUUID();webBotId=id;webBotReady=false;
+ webDeadline=setTimeout(()=>{if(webBotId===id&&!webBotReady)webBotFailure(id)},45000);
  webBotStatus.textContent=wsT("Đang mở trang chính thức…");
  webBotPlaceholder("Đang mở trang chính thức…","Đăng nhập tại trang chính thức. WorkSpace không tự gửi tin nhắn.");
  try{
   await webBotCall("open",id,key);
-  if(webBotId===id&&!window.__TAURI__?.event){webBotReady=true;webBotControls();webBotStatus.textContent=wsT("Trang chính thức · đăng nhập và quản lý lịch sử tại đây");resizeWebBot()}
+  if(webBotId===id&&!window.__TAURI__?.event){webBotReady=true;webBotControls();webBotStatus.textContent=wsT("Phiên web riêng · lịch sử do nền tảng quản lý");resizeWebBot()}
  }catch{webBotFailure(id)}
 }
 function enterWebBot(){
- if(webBotMode)return;
- if($("shell").classList.contains("wide"))$("shell").classList.remove("wide");
+ if(webBotMode||loggingIn||loggingOut)return;
+ if($("shell").classList.contains("wide"))setWide(false);
  restoreWebPane=!$("pane").hidden;
  browser.close();$("split").hidden=$("pane").hidden=true;
  menu.hidden=true;webBotMode=true;$("shell").classList.add("webBotMode");$("webChatArea").hidden=false;
@@ -1121,7 +1097,7 @@ function leaveWebBot(){
  restoreWebPane=false;
 }
 $("botChat").onclick=enterWebBot;$("botChat").setAttribute("aria-pressed","false");
-$("webBotExit").onclick=leaveWebBot;$("webBotExpand").onclick=()=>side(true);
+$("webBotExit").onclick=leaveWebBot;
 $("webBotToolbar").onclick=async e=>{
  const op=e.target.closest("[data-bot-web]")?.dataset.botWeb;
  if(!["back","forward","reload"].includes(op)||!webBotReady)return;
@@ -1136,7 +1112,9 @@ $("webBotOutside").onclick=action(()=>{
 });
 if(!demo&&window.__TAURI__?.event){
  const listen=window.__TAURI__.event.listen;
- listen("studio-bot-web-ready",e=>{if(e.payload!==webBotId)return;webBotReady=true;webBotStatus.textContent=wsT("Trang chính thức · đăng nhập và quản lý lịch sử tại đây");webBotControls();resizeWebBot()}).catch(()=>{});
+ listen("studio-bot-origin",e=>{const [id,host]=e.payload;if(id!==webBotId||!id)return;webOrigin=host;webBotControls()}).catch(()=>{});
+ listen("studio-bot-blocked",e=>{if(e.payload===webBotId)webBotStatus.textContent=wsT("Đã chặn chuyển hướng ngoài phạm vi nền tảng")}).catch(()=>{});
+ listen("studio-bot-web-ready",e=>{if(e.payload!==webBotId)return;clearTimeout(webDeadline);webBotReady=true;webBotStatus.textContent=wsT("Phiên web riêng · lịch sử do nền tảng quản lý");webBotControls();resizeWebBot()}).catch(()=>{});
  listen("studio-web-error",e=>{if(e.payload===webBotId)webBotFailure(e.payload)}).catch(()=>{});
  listen("studio-bot-web-popup",e=>{if(e.payload===webBotId)webBotStatus.textContent=wsT("Trang yêu cầu cửa sổ đăng nhập mới. Mở trang ngoài nếu không thể đăng nhập tại đây.")}).catch(()=>{});
 }
@@ -1146,7 +1124,7 @@ window.addEventListener("pagehide",closeWebBot);
 function pane(show){
  browser.close();
  $("split").hidden=$("pane").hidden=!show;
- if(!show)$("shell").classList.remove("wide");else draw()
+ if(!show)setWide(false);else draw()
 }
 function openTab(a){
  const v=view(),i=v.tabs.findIndex(t=>t.name===a.name&&t.folder===a.folder&&t.web===a.web);
@@ -1204,23 +1182,32 @@ function full(on){
  browser.resize()
 }
 $("full").onclick=()=>full(!host.classList.contains("full"));
-$("wide").onclick=()=>{$("shell").classList.toggle("wide");browser.resize()};
+let restoreSide=false;
+function setWide(on){
+ if(on===$("shell").classList.contains("wide"))return;
+ if(on)restoreSide=!$("sidebar").hidden;
+ $("shell").classList.toggle("wide",on);
+ side(!on&&restoreSide&&host.clientWidth>650);
+}
+$("wide").onclick=()=>{setWide(!$("shell").classList.contains("wide"));browser.resize()};
 $("split").onpointerdown=e=>{e.preventDefault();$("split").setPointerCapture(e.pointerId)};
 $("split").onpointermove=e=>{if($("split").hasPointerCapture(e.pointerId))$("shell").style.setProperty("--right",Math.max(310,Math.min(host.getBoundingClientRect().right-e.clientX,host.clientWidth-$("sidebar").offsetWidth-420))+"px")};
 root.addEventListener("keydown",e=>{
  e.stopPropagation();
  if(e.key==="Escape"){if(!menu.hidden)menu.hidden=true;else if(webBotMode)leaveWebBot();else if($("shell").classList.contains("wide"))$("wide").click();else if(!modal.open)full(false);return}
- if(e.ctrlKey){const id=e.altKey?({KeyN:"new",KeyB:"right"})[e.code]:e.code==="KeyK"?"find":null;if(id){e.preventDefault();$(id).click()}}
+ if(e.ctrlKey&&!e.altKey&&e.code==="KeyK"){e.preventDefault();focusSearch();return}
+ if(e.ctrlKey&&e.altKey){const id=({KeyN:"new",KeyB:"right"})[e.code];if(id){e.preventDefault();$(id).click()}}
 });
 let last=0;
 new ResizeObserver(()=>{
  const width=host.clientWidth;if(!width)return;
  if(width<=930&&last>930&&!webBotMode)pane(false);
- if(!last||(width<=650)!==(last<=650))side(width>650);
+ if(!last||(width<=650)!==(last<=650))side(width>650&&!$("shell").classList.contains("wide"));
  if(width!==last)$("shell").style.removeProperty("--right");
  last=width;browser.resize();resizeWebBot()
 }).observe(host);
 pane(false);
+preview?.mount(root,notify);
 function appendDelta(id,text){
  if(!stream||stream.id!==id)return false;
  if(text){

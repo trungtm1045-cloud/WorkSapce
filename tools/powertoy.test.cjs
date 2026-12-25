@@ -36,6 +36,35 @@ async function scenario(){
     root.querySelector(".pt-toggle").click();
     await new Promise(r=>setTimeout(r,60));
     ok(packet.tools[11].on&&packet.tools.length===31&&[8,15,16,20,22,25].every(i=>!packet.tools[i].on),"stable shortcut IDs");
+    const pause=()=>new Promise(resolve=>setTimeout(resolve,100));
+    const editor=()=>document.querySelector("dialog.pt-modal");
+    const save=()=>editor().querySelector(".actions:last-child .primary").click();
+    summary.open=true;
+    [...summary.querySelectorAll(".setting")].find(r=>r.textContent.includes("Screen Zoom")).querySelector("button").click();
+    const hit=k=>editor().querySelector('[data-vk="'+k+'"]').click();
+    editor().querySelector(".actions button:last-child").click();
+    hit(18);hit(65);hit(66);save();await pause();
+    ok(packet.tools[11].key===65&&packet.tools[11].mods===1&&packet.tools[11].extraKeys.join()==="66","click Alt+A+B");
+    const tool=i=>[...summary.querySelectorAll(".setting")].find(r=>r.textContent.includes(i)).querySelector("button");
+    search.value="Color Picker";search.oninput();root.querySelector(".pt-toggle").click();await pause();
+    tool("Color Picker").click();editor().querySelector(".actions button:last-child").click();
+    hit(18);hit(65);save();
+    ok(editor().open&&editor().querySelector(".danger-text").textContent.includes("Screen Zoom"),"prefix conflict");
+    editor().close();await pause();
+    ok(!packet.editingShortcut&&packet.tools[2].key===67,"cancel restores bindings");
+    summary.open=false;
+    search.value="keyboard";search.oninput();
+    root.querySelector('[data-index="6"]').click();
+    modal.querySelector(".pt-content .actions button").click();
+    editor().querySelector(".pt-custom input").value="0xE9";
+    editor().querySelector(".pt-custom button").click();
+    for(const k of [65,66])editor().dispatchEvent(new KeyboardEvent("keydown",{keyCode:k,altKey:true,bubbles:true}));
+    ok(editor().querySelector(".pt-slots").textContent.includes("VK 233")&&editor().querySelector(".pt-slots").textContent.includes("Alt + A + B"),"manual VK and physical chord");
+    save();await pause();
+    modal.querySelector("footer .primary").click();await pause();
+    root.querySelector(".pt-toggle").click();await pause();
+    const mapping=packet.tools.at(-1);
+    ok(mapping.key===233&&mapping.action===65&&mapping.mods===1&&mapping.extraKeys[0]===66,"remap saved");
     document.body.textContent="PASS PowerToy";
   }catch(e){document.body.textContent="FAIL "+e.stack}
 }

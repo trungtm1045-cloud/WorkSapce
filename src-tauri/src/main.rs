@@ -30,9 +30,7 @@ mod local_data;
 mod powertoy;
 mod locale;
 mod studio_probe;
-mod studio_external;
 mod studio_provider_icon;
-mod studio_bots;
 mod studio_web;
 mod quick_share;
 mod phonelink;
@@ -43,6 +41,10 @@ mod api;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectInfo {
+    #[serde(default)]
+    missing_packages: Vec<String>,
+    #[serde(default)]
+    install: String,
     id: String,
     name: String,
     path: String,
@@ -830,6 +832,10 @@ fn scan_depth(dir:&Path,depth:u32,limit:u32,out:&mut Vec<ProjectInfo>,repos:&mut
             repos.entry(root.to_owned()).or_insert_with(|| quick_git(root)).clone()
         }).unwrap_or_default();
         out.push(ProjectInfo {
+            missing_packages: if matches!(stack.as_str(),"angular"|"vue"|"nuxt"|"vite"|"react"|"next"|"node") {
+                project_tools::missing_packages(dir)
+            } else { vec![] },
+            install: project_tools::install(dir,&stack),
             id: stable_id(&path_str),
             name: if stack == "dotnet" {
                 project_files(dir).first().and_then(|p| p.file_stem()).or_else(||dir.file_name())
@@ -1094,7 +1100,27 @@ fn stop_project(state: SState<'_>, id: String) -> Result<(), String> {
 
 // ============================== Metrics ==============================
 
-fn iis_response(port:u16)->Result<u16,String>{
+// Only return allowlisted diagnostics, never the raw ASP.NET page or config lines.
+fn iis_reason(html:&str)->String{
+    let text=html.replace("&#39;","'").replace("&apos;","'").replace("&quot;","'");
+    for marker in ["Could not load file or assembly '","Could not load assembly '"] {
+        if let Some((_,tail))=text.split_once(marker){
+            let name=tail.split([',','\'']).next().unwrap_or("");
+            if !name.is_empty() && name.len()<=150 && name.bytes().all(|b|b.is_ascii_alphanumeric()||b"._-".contains(&b)){
+                return format!("Assembly · {name}");
+            }
+        }
+    }
+    ["Configuration Error","Compilation Error","Parser Error","SqlException","UnauthorizedAccessException","FileNotFoundException","HttpException"]
+        .into_iter().find(|s|text.contains(*s)).unwrap_or("").to_owned()
+}
+#[test]
+fn iis_safe_diagnostics(){
+    assert_eq!(iis_reason("Could not load file or assembly &#39;DevExpress.Data.v14.2, Version=14.2.3.0&#39;"),"Assembly · DevExpress.Data.v14.2");
+    assert_eq!(iis_reason("Configuration Error <pre>private</pre>"),"Configuration Error");
+    assert_eq!(iis_reason("Could not load file or assembly 'D:\\private'"),"");
+}
+fn iis_response(port:u16)->Result<(u16,String),String>{
     let client=reqwest::blocking::Client::builder().no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(40))
@@ -1105,11 +1131,17 @@ fn iis_response(port:u16)->Result<u16,String>{
     if (200..300).contains(&code){
         std::io::copy(&mut response,&mut std::io::sink()).map_err(|_|"Trang IIS chưa tải xong")?;
     }
-    Ok(code)
+    let mut detail=String::new();
+    if code>=500 {
+        let mut buf=Vec::new();
+        let _=response.take(64*1024).read_to_end(&mut buf);
+        detail=iis_reason(&String::from_utf8_lossy(&buf));
+    }
+    Ok((code,detail))
 }
 
 #[tauri::command]
-async fn iis_ready(state:SState<'_>,id:String,pid:u32)->Result<u16,String>{
+async fn iis_ready(state:SState<'_>,id:String,pid:u32)->Result<(u16,String),String>{
     let port=state.lock().map_err(|_|"Không đọc được phiên IIS")?.running.get(&id)
         .filter(|p|p.pid==pid).and_then(|p|p.iis_port).ok_or("Phiên IIS đã đóng")?;
     tauri::async_runtime::spawn_blocking(move||iis_response(port)).await.map_err(|_|"Không kiểm tra được IIS")?
@@ -1332,6 +1364,10 @@ mod tests {
         fs::write(&file,r#"{"iisSettings":{"iisExpress":{"applicationUrl":"http://localhost:51321/site"}},"profiles":{"Local":{"commandName":"IISExpress","launchUrl":"swagger"}}}"#).unwrap();
         assert_eq!(detect_port(dir,"dotnet"),Some(51321));
         assert_eq!(project_defaults(dir.display().to_string(),"dotnet".into())["command"],"iisexpress");
+        assert_eq!(project_defaults(dir.display().to_string(),"dotnet".into())["missingBin"],true);
+        fs::create_dir(dir.join("bin")).unwrap();
+        fs::write(dir.join("bin/Site.dll"),"fixture").unwrap();
+        assert_eq!(project_defaults(dir.display().to_string(),"dotnet".into())["missingBin"],false);
         fs::write(file,r#"{"profiles":{"Kestrel":{"commandName":"Project","applicationUrl":"http://localhost:5555"},"VS":{"commandName":"IISExpress"}}}"#).unwrap();
         assert!(!legacy_web(dir));
         assert_eq!(detect_port(dir,"dotnet"),Some(5555));
@@ -1359,7 +1395,7 @@ mod tests {
             stream.write_all(b"OK").unwrap();
         });
         let start=std::time::Instant::now();
-        assert_eq!(iis_response(port).unwrap(),200);
+        assert_eq!(iis_response(port).unwrap().0,200);
         assert!(start.elapsed().as_millis()>=350);
         server.join().unwrap();
     }
@@ -1412,7 +1448,7 @@ mod tests {
                         ])
                         .output()
                         .unwrap();
-                    found = response.stdout == b"workspace-ok" && iis_response(port)==Ok(200);
+                    found = response.stdout == b"workspace-ok" && iis_response(port).is_ok_and(|r|r.0==200);
                     if found {
                         break;
                     }
@@ -1424,6 +1460,8 @@ mod tests {
         }
         let _ = child.kill();
         child.wait().unwrap();
+        drop(sys);
+        drop(child);
         for attempt in 0..100 {
             match fs::remove_dir_all(&dir) {
                 Ok(()) => break,
@@ -1804,7 +1842,9 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
         if code.contains("ginSwagger.") { add("/swagger/index.html",file); }
         if code.contains("swagger-ui-express") { add("/api-docs",file); }
     }
-    serde_json::json!({"command":command,"routes":routes,"sources":sources,"tls":tls,"specPaths":spec_paths,
+    let missing_bin=command=="iisexpress" && !fs::read_dir(dir.join("bin")).into_iter().flatten().flatten()
+        .any(|e|e.path().extension().is_some_and(|x|x.eq_ignore_ascii_case("dll")));
+    serde_json::json!({"command":command,"missingBin":missing_bin,"routes":routes,"sources":sources,"tls":tls,"specPaths":spec_paths,
         "install":project_tools::install(dir,&stack),"build":project_build::defaults(dir,&stack)})
 }
 
@@ -2004,27 +2044,12 @@ fn studio_service(app:&tauri::AppHandle)->Result<std::sync::Arc<studio_probe::se
 async fn studio_task(payload: serde_json::Value, app: tauri::AppHandle,window:tauri::WebviewWindow) -> Result<serde_json::Value,String>{
     if window.label()!="main"{return Err("denied".into())}
     tauri::async_runtime::spawn_blocking(move||{
-        if payload["op"]=="openBotProfile" {
-            let root=app.path().app_local_data_dir().map_err(|_|"storage")?.join("studio-v2");
-            if !payload["botId"].is_null() && !payload["botId"].is_string(){return Err("invalid".into())}
-            return studio_bots::open(payload["provider"].as_str().unwrap_or(""),payload["id"].as_str().unwrap_or(""),payload["botId"].as_str(),&root);
-        }
         if payload["op"]=="providerIcon" {
             let root=app.path().app_local_data_dir().map_err(|_|"storage")?;
             return studio_provider_icon::info(payload["vendor"].as_str().unwrap_or(""),&root);
         }
-        if payload["op"]=="externalCliInfo" {
-            return studio_external::info(payload["vendor"].as_str().unwrap_or(""));
-        }
-        if payload["op"]=="launchExternalCli" {
-            let root=app.path().app_local_data_dir().map_err(|_|"storage")?.join("studio-v2");
-            return studio_external::launch(payload["vendor"].as_str().unwrap_or(""), &root);
-        }
         if payload["op"]=="profileInfo" {
             return studio_probe::profile_info(payload["profile"].as_str().unwrap_or("")).map_err(String::from);
-        }
-        if payload["op"]=="loginEmpty" {
-            return studio_probe::login_empty(payload["profile"].as_str().unwrap_or("")).map_err(String::from);
         }
         if payload["op"]=="pickText" {
             use std::io::Read;

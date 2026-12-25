@@ -1,20 +1,103 @@
 "use strict";
-window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor})=>{
+window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaultsFor,demo})=>{
   const el=id=>$("api-"+id),val=id=>el(id).value,put=(id,v)=>el(id).value=v,
     text=(id,v)=>el(id).textContent=v,invoke=(op,args={})=>call("api_client",{input:{op,...args}});
   const spec=window.openApiTools;
   let key="",version=0,vars={},doc=null,rows=[],selected=null,response=null,out="body",sending=false;
   const session=()=>JSON.stringify([val("project"),val("env")]);
+  let source="spec",revision=0,records=[];
+  const page=$("page-api"),work=page.querySelector(".api-work"),split=el("split");
+  function resize(percent){
+    const ratio=Math.max(30,Math.min(80,Math.round(percent)));
+    work.style.setProperty("--request-size",ratio+"%");
+    split.setAttribute("aria-valuenow",ratio);
+  }
+  UI.split(work,split,(e,r)=>resize(100*(e.clientY-r.top)/r.height));
+  split.setAttribute("aria-valuemin",30);split.setAttribute("aria-valuemax",80);
+  split.ondblclick=()=>resize(56);
+  split.onkeydown=e=>{
+    if(["ArrowUp","ArrowDown"].includes(e.key)){
+      e.preventDefault();resize(Number(split.getAttribute("aria-valuenow"))+(e.key==="ArrowUp"?-5:5));
+    }
+  };
+  resize(56);
+  const side=UI.sidebar(el("toggle"),el("library"));
+  function closeOverlay(){
+    if(page.clientWidth>0&&page.clientWidth<=760)side(false);
+  }
+  let compact;
+  new ResizeObserver(()=>{
+    if(!page.clientWidth)return;
+    const narrow=page.clientWidth<=760;
+    if(narrow!==compact){compact=narrow;if(narrow)side(false)}
+  }).observe(page);
+  const switches=page.querySelectorAll("[data-library]");
+  for(const button of switches)button.onclick=()=>{
+    source=button.dataset.library;put("filter","");refreshLibrary();
+  };
+  function drawList(){
+    const list=el("saved"),q=val("filter").toLowerCase().trim();
+    list.replaceChildren();
+    for(const item of records){
+      const detail=[item.url,item.result,source==="history"?new Date(item.ts).toLocaleString(document.documentElement.lang):""].filter(Boolean).join(" · ");
+      if(![item.method,item.name,detail].join(" ").toLowerCase().includes(q))continue;
+      const button=UI.button("",act(()=>book.reopen(item)));
+      const method=document.createElement("b"),label=document.createElement("span"),sub=document.createElement("small");
+      method.textContent=item.method;method.className="verb-"+item.method;
+      label.textContent=item.name||item.url;sub.textContent=item.name?detail:detail.slice(item.url.length).replace(/^ · /,"");
+      label.append(sub);button.append(method,label);button.title=detail;list.append(button);
+    }
+    if(!list.childElementCount)UI.state(list,wsT("Chưa có request phù hợp"));
+  }
+  async function refreshLibrary(){
+    const stamp=++revision,open=source==="spec";
+    UI.tabs(switches,source,b=>b.dataset.library);
+    el("source").hidden=el("ops").hidden=!open;el("saved").hidden=open;
+    for(const kind of ["collection","history"])el(kind).hidden=source!==kind;
+    el("filter").placeholder=wsT(open?"Tìm endpoint, tag, method…":"Tìm tên, method, URL, ngày, mã HTTP");
+    el("filter").setAttribute("aria-label",el("filter").placeholder);
+    if(open)return render();
+    records=[];UI.state(el("saved"),"…",true);
+    try{
+      const data=await book.list(source);
+      if(stamp===revision){records=data;drawList()}
+    }catch(e){if(stamp===revision)UI.state(el("saved"),e.message)}
+    finally{if(stamp===revision)el("saved").setAttribute("aria-busy","false")}
+  }
+  function indicators(){
+    el("method").className="verb-"+val("method");
+    el("env").classList.toggle("danger-text",val("env")==="Production");
+    const active={params:[...el("params").querySelectorAll(".api-line")].some(r=>!r.classList.contains("omitted")&&r.querySelector("input").value.trim()),
+      body:val("body").trim(),headers:val("headers").trim(),auth:val("token"),schema:selected};
+    for(const b of el("tabs").querySelectorAll("[data-edit]"))b.classList.toggle("filled",!!active[b.dataset.edit]);
+  }
+  page.addEventListener("input",indicators);
+  el("method").onchange=indicators;
+  function showJson(value){
+    if(value.length>128000)return;
+    const frag=document.createDocumentFragment();
+    let last=0,count=0;
+    for(const m of value.matchAll(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g)){
+      if(++count>4000)return;
+      const token=document.createElement("span");
+      token.className=m[0][0]==='"'?(value[m.index+m[0].length]===":"?"json-key":"json-string"):"json-value";
+      token.textContent=m[0];frag.append(value.slice(last,m.index),token);last=m.index+m[0].length;
+    }
+    frag.append(value.slice(last));el("result").replaceChildren(frag);
+  }
   function output(which="body"){
     out=which;
     for(const name of ["body","headers","raw"])el("output-"+name).setAttribute("aria-pressed",String(which===name));
-    text("result",response?.[which]??wsT("Gửi request để xem phản hồi."));
+    el("empty").hidden=!!response;el("result").hidden=!response;
+    text("result",response?.[which]??"");
+    if(response?.json&&which==="body")showJson(response.body);
     el("result").scrollTop=0;el("copy").disabled=!response;
   }
   function resetResponse(){
     response=null;output();text("status","");el("status").className="";
   }
   function tab(id){
+    indicators();
     for(const b of el("tabs").querySelectorAll("[data-edit]")){
       const on=b.dataset.edit===id;
       b.setAttribute("aria-pressed",String(on));el(b.dataset.edit).hidden=!on;
@@ -22,13 +105,18 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
   }
   function addParam(p={}){
     const row=document.createElement("div");
-    row.className="api-line";row.dataset.kind=p.kind||"query";
+    row.className="api-line";row.dataset.kind=p.kind==="path"?"path":"query";
     const fixed=p.kind==="path";
     row.innerHTML='<small>'+row.dataset.kind+(p.required?" *":"")+`</small><input aria-label="${wsT("Tên tham số")}" placeholder="${wsT("Tên")}"><input aria-label="${wsT("Giá trị")}" placeholder="${wsT("Giá trị")}"><button aria-label="${wsT("Xóa tham số")}">×</button>`;
     const [k,v]=row.querySelectorAll("input");
+    const enabled=document.createElement("input");
+    enabled.type="checkbox";enabled.checked=true;enabled.disabled=fixed||!!p.required;
+    enabled.setAttribute("aria-label",wsT("Gửi tham số này"));
+    enabled.oninput=()=>row.classList.toggle("omitted",!enabled.checked);
+    row.append(enabled);
     k.value=p.key||"";k.readOnly=fixed;v.value=p.value??"";v.required=!!p.required;
     if(p.description)v.placeholder=String(p.description);
-    row.querySelector("button").onclick=()=>row.remove();
+    row.querySelector("button").onclick=()=>{row.remove();indicators()};
     el("params").insertBefore(row,el("params").lastElementChild);
   }
   function choose(row){
@@ -52,10 +140,10 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     let tag=null;
     el("ops").innerHTML=rows.map((r,i)=>{
       if(![r.path,r.tag,r.title,r.method,r.op.operationId,...(Array.isArray(r.op.tags)?r.op.tags:[])].join(" ").toLowerCase().includes(filter))return "";
-      const heading=tag!==r.tag?"<h3>"+esc(r.tag)+"</h3>":"";
+      const heading=tag!==r.tag?(tag===null?"":"</details>")+"<details open><summary>"+esc(r.tag)+"</summary>":"";
       tag=r.tag;
       return heading+'<button data-op="'+i+'" aria-pressed="'+(r===selected)+'"><b class="verb-'+r.method+'">'+r.method+'</b><span>'+esc(r.path)+'<small>'+esc(r.title)+'</small></span></button>';
-    }).join("")||'<p class="pad">'+(doc?wsT("Không có endpoint phù hợp."):wsT("Có thể gửi request trực tiếp mà chưa cần OpenAPI."))+'</p>';
+    }).join("")+(tag===null?"":"</details>")||'<p class="pad">'+(doc?wsT("Không có endpoint phù hợp."):wsT("Có thể gửi request trực tiếp mà chưa cần OpenAPI."))+'</p>';
   }
   function clearSpec(){
     doc=null;rows=[];selected=null;put("filter","");render();text("info",wsT("Tải OpenAPI hoặc mở file JSON / YAML."));
@@ -104,6 +192,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     const p=projects.get(val("project")),local=val("env")==="Local";
     key=session();vars={};clearSpec();choose(null);
     for(const id of ["token","base","doc"])put(id,"");
+    indicators();refreshLibrary();
     el("detect").disabled=!p||!local;
     const [defaults,saved]=await Promise.all([p?defaultsFor(p).catch(()=>null):null,reset?null:invoke("load",{key})]);
     if(stamp!==version)return;
@@ -141,6 +230,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     let path=expand(val("path").trim());
     const query=[];
     for(const row of el("params").querySelectorAll(".api-line")){
+      if(row.classList.contains("omitted"))continue;
       const [k,v]=row.querySelectorAll("input");
       const name=k.value.trim(),value=expand(v.value);
       if(v.required&&!value){tab("params");v.focus();throw Error(wsT("Thiếu giá trị cho ")+name)}
@@ -153,7 +243,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     for(const pair of query)url.searchParams.append(...pair);
     return url;
   }
-  const book=RequestBook.init({el,invoke,session,ask,act,CM,toast,esc,
+  const book=RequestBook.init({el,invoke,session,ask,act,CM,toast,esc,onChange:()=>{if(source!=="spec")refreshLibrary()},
     read:()=>({method:val("method"),url:requestUrl().href,headers:[...auth().map(h=>h.join(": ")),expand(val("headers"))].filter(Boolean).join("\n"),body:expand(val("body"))}),
     apply:r=>{
       const url=new URL(r.url);
@@ -161,6 +251,8 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
       ++version;clearSpec();choose(null);put("token","");put("base",url.origin);
       put("path",url.pathname+url.search);put("method",r.method);put("headers",r.headers);put("body",r.body);
       tab(r.body?"body":"headers");
+      closeOverlay();
+      if(source!=="spec")drawList();
     }
   });
   async function send(){
@@ -184,7 +276,7 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
       if((val("env")==="Production"||!["GET","HEAD","OPTIONS"].includes(method))&&
         !await confirmMenu(wsT("Gửi ")+method+" · "+val("env")+"?",url.origin+url.pathname+wsT("\nKiểm tra đúng môi trường và dữ liệu trước khi gửi.")))return;
       if(stamp!==version)return;
-      resetResponse();text("status",wsT("Đang gửi…"));
+      resetResponse();el("empty").hidden=true;text("status",wsT("Đang gửi…"));
       const scope=book.scope(),summary={method,url:url.href,headers:"",body:""};
       let res;
       try{res=await invoke("send",{method,url:url.href,headers,body})}
@@ -201,26 +293,37 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
             return v;
           });
           res.body=JSON.stringify(parsed,null,2);
+          res.json=true;
         }catch{/* Preserve the original text when pretty printing is lossy. */}
       }
       response=res;output();
       text("status",res.status+" "+(res.reason||"")+" · "+res.ms+" ms · "+res.bytes+" B");
       el("status").className=res.status>=400?"danger-text":res.status>=300?"amber":"good";
-    }catch(e){if(stamp===version){text("status",wsT("Lỗi"));text("result",e.message)}}
+    }catch(e){if(stamp===version){text("status",wsT("Lỗi"));el("status").className="danger-text";el("empty").hidden=true;el("result").hidden=false;text("result",e.message)}}
     finally{sending=false;el("send").disabled=false}
   }
   el("project").onchange=act(()=>{put("env","Local");return setup()});
   el("env").onchange=act(()=>setup());
   el("detect").onclick=act(()=>setup(true));
-  el("base").oninput=()=>{++version;put("token","");put("headers","");clearSpec();resetResponse()};
+  el("base").oninput=()=>{++version;put("token","");put("headers","");clearSpec();resetResponse();if(source!=="spec")drawList()};
   el("settings").onclick=act(settings);el("save").onclick=act(save);
-  el("filter").oninput=render;
+  el("filter").oninput=()=>source==="spec"?render():drawList();
   el("file-btn").onclick=()=>el("file").click();
   el("file").onchange=()=>{const file=el("file").files[0];if(file)load(file);put("file","")};
   el("load").onclick=()=>load();
-  el("ops").onclick=act(e=>{const b=e.target.closest("[data-op]");if(b){++version;choose(rows[b.dataset.op])}});
+  if(demo){
+    const sample=UI.button(wsT("Thử API mẫu"),act(async()=>{
+      if(!await confirmMenu(wsT("Thử API mẫu"),wsT("Thay request đang soạn bằng dữ liệu mẫu trên máy?")))return;
+      put("base","https://demo.invalid");el("base").oninput();put("doc","/openapi.json");
+      choose(null);await load();
+      const first=rows.find(r=>r.path==="/orders"&&r.method==="GET");
+      if(first&&val("base")==="https://demo.invalid"){choose(first);closeOverlay();await send()}
+    }));
+    sample.id="api-sample";el("source").append(sample);
+  }
+  el("ops").onclick=act(e=>{const b=e.target.closest("[data-op]");if(b){++version;choose(rows[b.dataset.op]);closeOverlay()}});
   el("tabs").onclick=e=>{const b=e.target.closest("[data-edit]");if(b)tab(b.dataset.edit)};
-  el("new").onclick=()=>{++version;choose(null)};
+  el("new").onclick=()=>{++version;choose(null);closeOverlay();el("path").select()};
   el("send").onclick=act(send);
   el("phone").onclick=act(async()=>{
     const result=response?.[out],kind=out;
@@ -243,4 +346,23 @@ window.setupApi=({$,call,CM,confirmMenu,toast,esc,ask,act,projects,portOf,defaul
     if(row)return [row.method+" "+row.path,[["api",wsT("Soạn request"),()=>{++version;choose(row)}],["copy",wsT("Sao chép đường dẫn"),()=>CM.copy(row.path)],["copy",wsT("Sao chép mô tả"),()=>CM.copy(JSON.stringify(row.op,null,2))]]];
   });
   return {show};
+};
+
+// Only the browser preview dispatches here. No network or persisted data.
+window.apiSample=async({op,url,method})=>{
+  const orders=[{id:101,status:"paid",total:249000},{id:102,status:"pending",total:159000}];
+  if(op==="spec")return {openapi:"3.0.3",info:{title:"Demo Store"},paths:{
+    "/orders":{get:{tags:["Orders"],operationId:"listOrders",parameters:[{name:"limit",in:"query",example:10}]},
+      post:{tags:["Orders"],operationId:"createOrder",requestBody:{content:{"application/json":{example:orders[0]}}}}},
+    "/orders/{id}":{get:{tags:["Orders"],operationId:"getOrder",parameters:[{name:"id",in:"path",example:101}]}},
+    "/products":{get:{tags:["Products"],operationId:"listProducts"}},
+    "/users/me":{get:{tags:["Users"],operationId:"getProfile"}}
+  }};
+  await new Promise(resolve=>setTimeout(resolve,240));
+  const u=new URL(url),path=u.pathname;
+  const payload=path==="/orders"?(method==="POST"?orders[0]:orders.slice(0,Number(u.searchParams.get("limit")||10))):
+    path==="/products"?[{id:1,name:"Keyboard",stock:24}]:path==="/users/me"?{name:"Demo",active:true}:orders.find(o=>path==="/orders/"+o.id);
+  const body=JSON.stringify(payload??{error:"Not Found"});
+  return {status:payload?200:404,reason:payload?"OK · Demo":"Not Found · Demo",body,ms:240,
+    bytes:new TextEncoder().encode(body).length,headers:"Content-Type: application/json\nX-Source: Demo"};
 };

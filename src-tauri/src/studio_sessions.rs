@@ -44,7 +44,16 @@ struct Live {
     partial: String,
     started: i64,
 }
+// Hold only the provider reservation during slow CLI operations.
+struct AuthReservation(Arc<AtomicBool>);
+impl Drop for AuthReservation {
+    fn drop(&mut self){self.0.store(false,std::sync::atomic::Ordering::Release)}
+}
+fn auth_scope(label:&str)->&str{
+    if codex_label(label){label}else if label.starts_with('G'){"G"}else{label}
+}
 struct Inner {
+    auth: std::collections::HashMap<String, Arc<AtomicBool>>,
     conn: Connection,
     live: [Option<Live>; LABELS.len()],
 }
@@ -52,9 +61,18 @@ pub struct Studio {
     root: PathBuf,
     lock: Mutex<Inner>,
 }
-// Logout may mutate authentication but must never delete local sessions, memo
-// or bindings. Holding the journal mutex through the bounded auth operation
-// prevents a new turn from starting between this check and logout.
+fn auth_busy(inner:&Inner,label:&str)->bool{
+    inner.auth.get(auth_scope(label)).is_some_and(|v|v.load(std::sync::atomic::Ordering::Acquire))
+}
+fn reserve_auth(inner:&mut Inner,label:&str)->Res<AuthReservation>{
+    if !LABELS.contains(&label) && !(label.len()==2 && label.starts_with('H') && label.as_bytes()[1].is_ascii_uppercase()){return Err("profile".into())}
+    if LABELS.iter().enumerate().any(|(i,p)|auth_scope(p)==auth_scope(label)&&inner.live[i].is_some()){
+        return Err("busy".into())
+    }
+    let slot=inner.auth.entry(auth_scope(label).to_owned()).or_default();
+    if slot.swap(true,std::sync::atomic::Ordering::AcqRel){return Err("busy".into())}
+    Ok(AuthReservation(slot.clone()))
+}
 fn check_profile_logout(inner:&Inner,label:&str,confirm_shared:bool)->Res<()>{
     let _=logout_target(label,confirm_shared).map_err(String::from)?;
     for (index,target) in LABELS.iter().enumerate(){
@@ -262,17 +280,22 @@ impl Studio {
             root,
             lock: Mutex::new(Inner {
                 conn,
+                auth: Default::default(),
                 live: std::array::from_fn(|_|None),
             }),
         }))
     }
     pub fn handle(self: &Arc<Self>, v: Value) -> Res<Value> {
-        if v["op"]=="logoutProfile"{
+        if v["op"]=="logoutProfile" || v["op"]=="loginEmpty" {
             let label=field(&v,"profile")?;
+            let logout=v["op"]=="logoutProfile";
             let confirmed=v["confirmShared"].as_bool()==Some(true);
-            let inner=self.lock.lock().map_err(|_|"storage")?;
-            check_profile_logout(&inner,label,confirmed)?;
-            return logout_profile(label,confirmed).map_err(String::from)
+            let _reservation={
+                let mut inner=self.lock.lock().map_err(|_|"storage")?;
+                if logout {check_profile_logout(&inner,label,confirmed)?;}
+                reserve_auth(&mut inner,label)?
+            };
+            return if logout {logout_profile(label,confirmed)}else{login_empty(label)}.map_err(String::from)
         }
         if v["op"] == "refreshPrices" {return self.refresh_prices()}
         if v["op"] == "models" {
@@ -357,8 +380,9 @@ impl Studio {
             "submit" => {
                 let id = field(&v, "id")?;
                 let sid = field(&v, "session")?;
+                let current:usize=db(inner.conn.query_row("SELECT profile FROM session WHERE id=?1",[sid],|r|r.get(0)))?;
+                if auth_busy(&inner,LABELS.get(current).ok_or("profile")?){return Err("busy".into())}
                 if let Some(from)=v["from"].as_str(){
-                    let current:usize=db(inner.conn.query_row("SELECT profile FROM session WHERE id=?1",[sid],|r|r.get(0)))?;
                     if LABELS.get(current).copied()!=Some(from){return Err("conflict".into())}
                 }
                 if db(inner.conn.query_row(
@@ -404,6 +428,8 @@ impl Studio {
                 }
             }
             "continue" => {
+                let profile:Option<usize>=db(inner.conn.query_row("SELECT s.profile FROM turn t JOIN session s ON t.sid=s.id WHERE t.id=?1",[id],|r|r.get(0)).optional())?;
+                if profile.and_then(|i|LABELS.get(i)).is_some_and(|p|auth_busy(&inner,p)){return Err("busy".into())}
                 db(inner.conn.execute("UPDATE turn SET status='queued' WHERE id=?1 AND status='paused' AND NOT EXISTS(SELECT 1 FROM turn t WHERE t.sid=turn.sid AND t.status='uncertain')",[id]))?;
                 schedule = true
             }
@@ -461,6 +487,7 @@ impl Studio {
         Ok(json!({"sessions":sessions,"turns":turns,"note":memo_text(&inner.conn,sid,false)?,"pending":memo_text(&inner.conn,sid,true)?}))
     }
     fn start(self: &Arc<Self>, inner: &mut Inner, p: usize) -> Res<()> {
+        if auth_busy(inner,LABELS[p]) {return Err("busy".into())}
         if inner.live[p].is_some() {
             return Ok(());
         }
@@ -1038,7 +1065,7 @@ mod tests {
         }
         app.handle(json!({"op":"saveMemo","session":"A","count":0,"from":"A","note":"keep this"})).unwrap();
         {
-            let inner=app.lock.lock().unwrap();
+            let mut inner=app.lock.lock().unwrap();
             inner.conn.execute("UPDATE session SET owner='owner-a',thread='thread-a' WHERE id='A'",[]).unwrap();
             for (id,sid) in [("one","A"),("two","GB")] {
                 inner.conn.execute("INSERT INTO turn(id,sid,prompt,status,created) VALUES(?1,?2,?3,'running',0)",params![id,sid,seal("private fixture").unwrap()]).unwrap();
@@ -1051,6 +1078,20 @@ mod tests {
                 assert_eq!(check_profile_logout(&inner,"GB",true),Err("sharedAuthScope".into()));
             }
             inner.conn.execute("UPDATE turn SET status='completed'",[]).unwrap();
+            let other=reserve_auth(&mut inner,"A").unwrap();
+            assert!(reserve_auth(&mut inner,"A").is_err());
+            assert!(!auth_busy(&inner,"B"));
+            drop(inner);
+            assert!(app.handle(json!({"op":"list"})).is_ok());
+            assert_eq!(app.handle(json!({"op":"submit","session":"A","id":"retry","text":"test"})),Err("busy".into()));
+            drop(other);
+            let mut inner=app.lock.lock().unwrap();
+            let a=reserve_auth(&mut inner,"G").unwrap();
+            assert!(auth_busy(&inner,"GB"));
+            assert!(reserve_auth(&mut inner,"GB").is_err());
+            assert!(!auth_busy(&inner,"A"));
+            drop(a);
+            assert!(!auth_busy(&inner,"G"));
             assert_eq!(check_profile_logout(&inner,"A",false),Ok(()));
             assert_eq!(check_profile_logout(&inner,"G",false),Err("sharedAuthScope".into()));
             assert_eq!(check_profile_logout(&inner,"G",true),Ok(()));

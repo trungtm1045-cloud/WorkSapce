@@ -26,7 +26,6 @@ globalThis.workSpaceVietnamese = {
   "Database": "Cơ sở dữ liệu",
   "Doctor": "Chẩn đoán",
   "Settings": "Cài đặt",
-  "API Client": "Trình gửi API",
   "Running": "Đang chạy",
   "Stopped": "Đã dừng",
   "Crashed": "Gặp lỗi",

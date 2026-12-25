@@ -26,6 +26,8 @@
 | Tên | API | Quy ước |
 |---|---|---|
 | Button, IconButton | UI.button(label, onClick, {primary,icon}) | icon lấy từ icon(name) nội bộ, luôn có nhãn truy cập |
+| Khung trang | ui/components/workspace.css | Dùng .page > .page-head với h1 chỉ chứa tên bên trái và .actions bên phải. API và Studio dùng chung --ws-bar-height, --ws-title, --ws-gutter. Dùng --ws-gap cho khoảng cách và --ws-field cho chiều cao điều khiển. |
+| Thu gọn thanh bên | UI.sidebar(button,panel,beforeOpen?) | Đặt nút cuối hàng đầu trong panel, cha của panel có position relative. Khi thu gọn, nút chuyển thành vùng mở 6px dọc mép trái. Dùng components/sidebar.css trong cả Shadow DOM. Hàm trả về set(open). |
 | Select | UI.select(select, [[value,label]], selected) | Dùng giá trị ổn định, dịch label |
 | Chọn có tìm kiếm | UI.searchable(input, getRows, getLabel) | Ghép ô tìm với danh sách option, trả hàm lọc. Lớp này chỉ xử lý lọc |
 | Dialog | createModal($,text) trong components/modal.js | Dùng ask chung từ app, các hộp thoại xếp hàng |
@@ -33,7 +35,7 @@
 | Popover | UI.popover(anchor, content) | Dùng button và phần tử đã ở DOM, trình duyệt quản lý Esc |
 | Tooltip | UI.tooltip(el,label) | Tooltip title gốc |
 | Context Menu | ContextMenu.bind(el, handler), ContextMenu.open | components/context-menu.js, trả danh sách action |
-| Toast | createToast($,icon), toast(message,bad) | components/toast.js, textContent, tự đóng sau 5 giây |
+| Toast | createToast($,icon), toast(message,bad,action?) · action = {label,run} | components/toast.js, textContent, tự đóng sau 5 giây |
 | Scrollbar | ui/app.css, src-tauri/src/powerscroll.cs | Web dùng dialog, role=dialog, menu, popover. WinForms dùng SlimViewport |
 | Data Grid | DbResults.attach(table,columns,rows,cut,options) | Cần thead, tbody, vùng cuộn và thanh công cụ ex-*. Hiện gắn với Explorer, chưa phải grid độc lập cho mọi trang |
 | Tabs | UI.tabs(buttons,active,key) | Đồng bộ class và aria-selected. Chủ trang quản lý panel và focus |

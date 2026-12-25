@@ -25,6 +25,8 @@
   <script defer src="features/projects/project-tools.js"></script>
   <script defer src="features/powertoy/powertoy.js"></script>
   <link rel="stylesheet" href="powertoy.css">
+  <link rel="stylesheet" href="components/workspace.css">
+  <link rel="stylesheet" href="components/sidebar.css">
   <script defer src="features/git/git-tools.js"></script>
   <script defer src="core/events.js"></script>
   <script defer src="core/storage.js"></script>
@@ -102,7 +104,7 @@
       <section id="page-projects" class="page">
         <header class="page-head">
           <div>
-            <div class="eyebrow accent">CONTROL ROOM / 01</div>
+
             <h1>Bảng điều khiển</h1>
             <div id="active-root" class="path"></div>
           </div>
@@ -160,9 +162,10 @@
           <div class="panel-head">
             <div><div class="eyebrow">PROJECT INSPECTOR</div><div class="inline"><h2 id="inspect-name"></h2><span id="inspect-status"></span></div></div>
             <div class="actions">
+              <button id="inspect-rebuild-restart" hidden><span data-icon="restart"></span>Rebuild &amp; Restart</button>
               <button id="inspect-restart"><span data-icon="restart"></span>Restart</button>
               <button id="quick-open" hidden></button>
-              <button id="inspect-api" title="Mở API Client cho project này">API</button>
+              <button id="inspect-api" title="Mở API cho project này">API</button>
               <button id="expand" aria-label="Phóng to Inspector" title="Phóng to Inspector">⤢</button>
               <button id="inspect-fold" aria-label="Thu gọn Inspector" title="Thu gọn Inspector" aria-expanded="true">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
@@ -269,8 +272,9 @@
 
       <section id="page-git" class="page" hidden>
         <header class="page-head">
-          <div class="inline"><h2>Git</h2><select id="git-project" aria-label="Kho Git"></select></div>
+          <h1>Git</h1>
           <div class="actions">
+            <select id="git-project" aria-label="Kho Git"></select>
             <button id="git-many">Nhiều kho</button><button id="git-more">Công cụ Git</button><button data-git="reload"><span data-icon="restart"></span>Làm mới</button><button data-git="fetch"><span data-icon="down"></span>Fetch</button>
             <button data-git="pull">Pull --ff-only</button><button class="primary" data-git="create">+ Nhánh</button>
           </div>
@@ -597,38 +601,54 @@
         </div>
       </section>
       <section id="page-api" class="page browsing" hidden>
-        <header class="page-head">
-          <div class="actions"><h1>API Client</h1><button id="api-import">Import cURL</button><button id="api-export">Export cURL</button><button id="api-bookmark">+ Lưu</button><button id="api-collection">Collections</button><button id="api-history">Lịch sử</button></div>
-          <div class="actions">
+        <header class="api-bar api-line">
+          <h1>API</h1>
+          <div class="api-controls api-line">
+          <button id="api-new" title="Soạn request mới"><span data-icon="plus"></span>Mới</button>
+          <div class="api-transfer api-line"><button id="api-import">Import cURL</button><button id="api-export">Export cURL</button></div>
+          <div class="api-line api-context">
             <select id="api-project" aria-label="Project cho API"></select>
             <select id="api-env" aria-label="Môi trường"><option>Local</option><option>Dev</option><option>Test</option><option>Production</option></select>
-            <button id="api-settings"><span data-icon="settings"></span>Môi trường</button>
+            <button id="api-settings" title="Môi trường" aria-label="Môi trường"><span data-icon="settings"></span></button>
+          </div>
           </div>
         </header>
-        <div class="api-line"><label for="api-base">Base URL</label><input id="api-base" placeholder="https://api.example.com" spellcheck="false">
-          <button id="api-detect" title="Dùng lại cổng và đường dẫn từ project">Theo project</button>
-          <button id="api-save">Lưu cấu hình</button>
-        </div>
         <div class="api-grid">
-          <section class="panel api-spec">
+          <section id="api-library" class="panel api-spec">
+            <div class="api-line api-library-head">
+            <div class="api-line api-switch" role="tablist">
+              <button role="tab" data-library="spec">OpenAPI</button>
+              <button role="tab" data-library="collection">Đã lưu</button>
+              <button role="tab" data-library="history">Lịch sử</button>
+            </div>
+            <button id="api-toggle" type="button" class="ws-sidebar" aria-expanded="true" aria-controls="api-library" title="Thu gọn" aria-label="Thu gọn"><span data-icon="panel"></span></button>
+            </div>
+            <div id="api-source">
             <div class="api-line"><h3>Swagger Explorer</h3><button id="api-file-btn">Mở file</button>
               <input id="api-file" type="file" accept=".json,.yaml,.yml" hidden></div>
             <div class="api-line"><input id="api-doc" aria-label="Đường dẫn OpenAPI" list="api-hints" placeholder="/swagger/v1/swagger.json" spellcheck="false"><datalist id="api-hints"></datalist><button id="api-load">Tải</button></div>
             <small id="api-info" role="status">Tải OpenAPI hoặc mở file JSON / YAML.</small>
+            </div>
+            <div class="api-line api-management"><button id="api-collection" hidden>Collections</button><button id="api-history" hidden>Lịch sử</button></div>
             <input type="search" id="api-filter" placeholder="Tìm endpoint, tag, method…" aria-label="Tìm endpoint">
-            <div id="api-ops"></div>
+            <div id="api-ops"></div><div id="api-saved" hidden></div>
           </section>
           <div class="api-work">
             <section class="panel api-request">
-              <div class="api-line">
+              <div class="api-line api-basebar"><label for="api-base">Base URL</label><input id="api-base" placeholder="https://api.example.com" spellcheck="false">
+                <button id="api-detect" title="Dùng lại cổng và đường dẫn từ project">Theo project</button>
+                <button id="api-save">Lưu cấu hình</button>
+              </div>
+              <div class="api-line api-target">
                 <select id="api-method" aria-label="HTTP method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
                 <input id="api-path" aria-label="Đường dẫn request" placeholder="/api/orders/{id}" spellcheck="false">
                 <button class="primary" id="api-send" title="Ctrl + Enter"><span data-icon="play"></span>Gửi</button>
+                <button id="api-bookmark">Lưu</button>
               </div>
               <div class="api-line api-tabs" id="api-tabs">
                 <button data-edit="params">Params</button><button data-edit="headers">Headers</button>
                 <button data-edit="body">Body</button><button data-edit="auth">Auth</button>
-                <button data-edit="schema">OpenAPI</button><button id="api-new" title="Soạn request mới">+ Mới</button>
+                <button data-edit="schema">OpenAPI</button>
               </div>
               <div id="api-params" class="api-edit"></div>
               <textarea class="api-edit" id="api-headers" hidden aria-label="Request headers" spellcheck="false" placeholder="Mỗi dòng một header, ví dụ Accept: application/json"></textarea>
@@ -637,10 +657,12 @@
                 <small>Áp dụng cho request và tài liệu cùng máy chủ. Đổi Base URL sẽ xóa token. Với API key, nhập trong Headers.</small></div>
               <pre class="api-edit" id="api-schema" hidden></pre>
             </section>
+            <button id="api-split" title="Kéo để thay đổi kích thước" aria-label="Kéo để thay đổi kích thước" role="separator" aria-orientation="horizontal"></button>
             <section class="panel api-response">
-              <div class="api-line api-tabs"><button id="api-output-body">Body</button><button id="api-output-headers">Headers</button>
+              <div class="api-line api-tabs"><strong class="api-caption">Phản hồi</strong><button id="api-output-body">Body</button><button id="api-output-headers">Headers</button>
                 <button id="api-output-raw">Raw</button>
                 <span id="api-status" role="status"></span><button id="api-phone" title="Gửi URL hoặc phản hồi">PhoneLink</button><button id="api-copy" title="Sao chép nội dung" aria-label="Sao chép phản hồi"><span data-icon="copy"></span></button></div>
+              <div id="api-empty"><span data-icon="api"></span><b>Gửi request để xem phản hồi.</b><kbd>Ctrl + Enter</kbd></div>
               <pre id="api-result" tabindex="0"></pre>
             </section>
           </div>

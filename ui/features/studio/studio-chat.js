@@ -1,4 +1,6 @@
 window.setupStudioChat=({call,demo,act,projects=new Map()})=>{
+  const preview=demo&&window.createStudioPreview?.();
+  if(preview){call=preview.call;demo=false;projects=preview.projects}
   const $=id=>document.getElementById("ai-"+id);
   const states={scheduled:"Đã lên lịch",archived:"Đã lưu trữ",running:"Đang xử lý",queued:"Đang xếp hàng",paused:"Đã tạm dừng",completed:"Đã hoàn thành",cancelled:"Đã hủy",
     uncertain:"Cần xác minh",reviewed:"Đã xác nhận",empty:"Chưa gửi",identity:"Sai tài khoản",permission:"Đã chặn yêu cầu quyền",
@@ -60,7 +62,7 @@ window.setupStudioChat=({call,demo,act,projects=new Map()})=>{
       }
     }
   }
-  const desk=window.setupStudioDesk({call,act,demo,projects,request,status,turnControls,usd,count,ai:$,
+  const desk=window.setupStudioDesk({preview,call,act,demo,projects,request,status,turnControls,usd,count,ai:$,
     select:id=>request("list","",true,{session:id}),
     draft:text=>drafts.set(session,{id:crypto.randomUUID(),text}),
     submit:()=>{const d=drafts.get(session);if(d?.text.trim())return request("submit",d.id,true,{text:d.text.trim()})}
