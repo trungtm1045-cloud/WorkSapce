@@ -23,6 +23,7 @@
   })]));
   const clock = ts => timeFormats.get(wsT("vi-VN")).format(new Date(ts));
   const paths = {
+    desktop:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M5 14h14"/>',
     support:'<circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v2m0 2v2"/>',
     cron:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
     powertoy:'<rect x="2.5" y="2.5" width="19" height="19" rx="1.5" stroke-width="1.6"/><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M5 5h14v7H5zM6.6 6.5v4h1.7v-4zm3.1 0v4h1.7v-4zm3 0v4h1.7v-4zm3 0v4h1.7v-4zM5.5 15h3v3h-3zm5 0h3v3h-3zm5 0h3v3h-3z"/>',
@@ -80,6 +81,7 @@
     database:["Database","database"],
     api:["API","api"],
     phonelink:["PhoneLink","phone"],
+    desktop:["Desktop","desktop"],
     utilities:["Công cụ","toolbox"],support:["Hỗ trợ","support"],
     studio:["AI Studio","brainai"],doctor:["Doctor","doctor"], settings:["Settings","settings"] };
   const pages={};
@@ -636,14 +638,16 @@
     };
     dialog.onclose=()=>dialog.remove();paint();dialog.showModal();query.focus();
   }
+  let desktopLab;
+  const setupDesktop=()=>desktopLab??=window.setupDesktop({$,call,icon,toast,readLocal,writeLocal,demo});
   let navSeq=0;
   async function ensureFeature(next){
     await loadFeature(next);
-    ({api:setupapi,database:setupexplorer,utilities:setuputilities,studio:setupstudioChat,support:setupsupport})[next]?.()
+    ({desktop:setupDesktop,api:setupapi,database:setupexplorer,utilities:setuputilities,studio:setupstudioChat,support:setupsupport})[next]?.()
   }
   async function showPage(next,projectId) {
     const seq=++navSeq;
-    if(["studio","database","utilities","support","api"].includes(next)){
+    if(["desktop","studio","database","utilities","support","api"].includes(next)){
       try{await ensureFeature(next)}catch(e){toast(errorText(e),true);return false}
       if(seq!==navSeq)return false
     }
@@ -651,6 +655,7 @@
     if (!pages[next]) return;
     if(page==="database"){$("db-password").value=$("db-raw").value="";dbRevision++;}
     page = next;
+    desktopLab?.navigate(next==="desktop");
     if(connected&&next==="projects"){rediscover=true;schedulePoll(0)}
     Object.keys(pages).forEach(k => { $("page-"+k).hidden = k !== next; });
     paintNav();
@@ -1607,7 +1612,7 @@
       if(activeBuild||busy(p)||p.commandBusy||p.stopToken){toast(p.name+" · "+wsT("Bỏ qua project bận hoặc thiếu công cụ"),true);continue}
       openInspectorTab(p.id,"build");
       await executeBuild(p,3,row.install);
-      if(p.build?.stopping)break;
+      if(p.build?.cancelRequested)break;
     }
   }
 
@@ -1636,7 +1641,7 @@
       activeBuild?wsT("Đang bận · ")+activeBuild.name:wsT("Chưa thực hiện");
     if(here){
       const timer=document.createElement("span");
-      timer.dataset.start=b.start;status.append(" ",timer);tickStartup();
+      timer.dataset.start=b.stopping?b.stopStart:b.start;status.append(" ",timer);tickStartup();
     }
     const output=$("build-output");
     const follow=output.dataset.job!==b?.token||output.scrollTop+output.clientHeight>=output.scrollHeight-24;
@@ -1663,10 +1668,29 @@
     saveProjects();paintBuild(p);
   });
   click("build-stop",async()=>{
-    const b=activeBuild?.build;if(!b||b.stopping)return;
-    b.stopping=true;paintBuild(activeBuild);
-    try{if(!demo)await call("cancel_build",{token:b.token})}
-    catch(e){b.stopping=false;if(!b.done){paintBuild(activeBuild);throw e}}
+    const p=activeBuild,b=p?.build;if(!b||b.stopping||b.done)return;
+    b.stopping=b.cancelRequested=true;
+    b.stopStart=Date.now();
+    paintBuild(p);
+    if(demo)return;
+    const stop=()=>call("cancel_build",{token:b.token});
+    try{
+      // A lost acknowledgement must not block the independent five-second check.
+      stop().then(pending=>{if(pending===false)b.confirmStopped?.()},()=>{});
+      extra.record(p,b.name+" · "+wsT("Đang hủy")+" · "+elapsed(b.start)+"s");
+      await sleep(5000);
+      if(b.done)return;
+      // Repeating the same token can only stop this job, never its successor.
+      const pending=await Promise.race([stop(),sleep(1500).then(()=>true)]);
+      if(b.done)return;
+      if(pending===false){b.confirmStopped();return}
+      throw Error(wsT("Chưa xác nhận được việc dừng build. Hãy thử hủy lại."));
+    }catch(e){
+      if(b.done)return;
+      b.stopping=false;
+      if(getCurrent()===p)paintBuild(p);
+      throw e;
+    }
   });
   for(const button of all("[data-build]"))button.onclick=act(async()=>{
     const p=getCurrent(),index=Number(button.dataset.build),name=wsT(buildNames()[index]);
@@ -1703,6 +1727,7 @@
     let timer;
     let chars=0;
     const append=lines=>{
+      if(b.done)return;
       for(const line of lines){
         b.lines.push(line);chars+=line.length;
         while(b.lines.length>1500||chars>512*1024)chars-=b.lines.shift().length;
@@ -1719,9 +1744,11 @@
       else{
         const output=new tauri.core.Channel();
         output.onmessage=append;
-        code=await call("build_project",{path:p.path,command,token:b.token,output});
+        const stopped=new Promise(resolve=>{b.confirmStopped=()=>resolve(null)});
+        extra.record(p,name+" · "+wsT("Đang chạy"));
+        code=await Promise.race([call("build_project",{path:p.path,command,token:b.token,output}),stopped]);
       }
-      b.success=code===0&&!b.stopping;
+      b.success=code===0&&!b.cancelRequested;
       b.result=code===null?wsT("Đã hủy"):code===0?wsT("Thành công"):wsT("Lỗi");
       b.color=code===null?"amber":code===0?"good":"danger-text";
       append([code===null?wsT("Đã hủy tác vụ."):wsT("Mã thoát · ")+code]);
@@ -1730,7 +1757,8 @@
     }finally{
       clearTimeout(timer);
       b.done=true;b.end=Date.now();b.seconds=((b.end-b.start)/1000).toFixed(1);
-      activeBuild=null;extra.finish(p,index,b);stateChanged();
+      activeBuild=null;delete b.confirmStopped;
+      try{extra.finish(p,index,b)}finally{stateChanged()}
       toast(p.name+" · "+name+" · "+b.result+" · "+b.seconds+"s",b.color==="danger-text");
     }
     return b.success===true;

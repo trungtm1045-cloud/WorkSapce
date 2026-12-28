@@ -1,5 +1,8 @@
 window.setupStudioChat=({call,demo,act,projects=new Map()})=>{
-  const preview=demo&&window.createStudioPreview?.();
+  const host=document.getElementById("ai-desk");
+  if(host.studioController)return host.studioController;
+  // Optional chaining skips null/undefined only. The desktop path must never pass false.
+  const preview=demo?window.createStudioPreview?.():null;
   if(preview){call=preview.call;demo=false;projects=preview.projects}
   const $=id=>document.getElementById("ai-"+id);
   const states={scheduled:"Đã lên lịch",archived:"Đã lưu trữ",running:"Đang xử lý",queued:"Đang xếp hàng",paused:"Đã tạm dừng",completed:"Đã hoàn thành",cancelled:"Đã hủy",
@@ -98,7 +101,7 @@ window.setupStudioChat=({call,demo,act,projects=new Map()})=>{
   }
   document.addEventListener("visibilitychange",()=>{clearTimeout(timer);if(active&&!document.hidden)act(()=>request())()});
   window.addEventListener("workspace-language",()=>{if(active)render()});
-  return {navigate(visible){
+  return host.studioController={navigate(visible){
     active=visible;clearTimeout(timer);
     if(!visible){desk.suspend();return}
     desk.resume();render();refreshPrices();if(!demo)act(()=>request())()

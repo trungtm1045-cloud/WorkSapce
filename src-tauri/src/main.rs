@@ -28,6 +28,7 @@ mod tray;
 mod project_cleaner;
 mod local_data;
 mod powertoy;
+mod desktop_lab;
 mod locale;
 mod studio_probe;
 mod studio_provider_icon;
@@ -2543,7 +2544,7 @@ fn window_command_allowed(label: &str, command: &str) -> bool {
 
 #[test]
 fn secondary_windows_are_scoped() {
-    for action in ["term_write","db_action","install_update","phone","open_external","studio_check"] {
+    for action in ["desktop_lab","term_write","db_action","install_update","phone","open_external","studio_check"] {
         assert!(window_command_allowed("main",action));
         for label in ["note-1","screen-1","unknown"] {
             assert!(!window_command_allowed(label, action));
@@ -2578,6 +2579,7 @@ fn main() {
         .manage(Mutex::new(AppState::new()))
         .manage(database::Pool::default())
         .manage(powertoy::PowerToy::default())
+        .manage(desktop_lab::Desktop::default())
         .manage(quick_share::Pending::default())
         .manage(phonelink::Link::default())
         .invoke_handler(restrict_commands(tauri::generate_handler![
@@ -2585,6 +2587,7 @@ fn main() {
             project_cleaner::project_cleaner,
             local_data::local_data,
             powertoy::powertoy_config,
+            desktop_lab::desktop_lab,
             phonelink::screen_frame,
             quick_share::quick_share,
             tray::background_mode,
@@ -2643,6 +2646,7 @@ fn main() {
     let code = app.run_return(|handle, event| {
         if matches!(event,tauri::RunEvent::Exit) {
             handle.state::<powertoy::PowerToy>().shutdown();
+            handle.state::<desktop_lab::Desktop>().shutdown();
         }
     });
     if let Err(error) = updates::finish_update() {

@@ -122,8 +122,8 @@ async function scenario(){
  d("account").click();await wait();
  ok(d("menu").querySelectorAll(".vendorRow").length===3&&d("menu").querySelectorAll(".vendorMark").length===3,"vendor logos");
  ok(d("menu").querySelector(".vendorCount").textContent==="2","profile count");
- ok(d("menu").querySelectorAll(".vendorMark img").length===1&&!d("menu").querySelector("[data-vendor-icon=DeepSeek]"),"native icon and fallback");
- ok(!root.querySelector(".brand .logo")&&root.querySelector(".brand").textContent.includes("AI Studio"),"header logo removed");
+ ok(d("menu").querySelectorAll(".vendorMark > svg").length===3,"three built-in provider icons");
+ ok(!d("studioBar").querySelector(".logo")&&d("studioBar").querySelector("h1").textContent.includes("AI Studio"),"header title");
  d("account").click();
  accountPick(0,"B");await wait();
  ok(sessions.length===2&&sessions[0].id===original,"same chat on switch");

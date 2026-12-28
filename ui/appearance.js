@@ -100,5 +100,5 @@ const Appearance = (() => {
     select(initial);
     return {select};
   }
-  return {themes,mount};
+  return {themes,mount,accents};
 })();

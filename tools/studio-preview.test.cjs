@@ -2,10 +2,19 @@ const {check}=require("./project-scan.test.cjs");
 async function scenario(){
  const wait=(ms=100)=>new Promise(r=>setTimeout(r,ms)),ok=(a,b)=>{if(!a)throw Error(b)};
  try{
- await wait();if(!location.hash)document.querySelector('[data-page="studio"]').click();
+ await wait();
+ const host=document.getElementById("ai-desk");
+ // A prior initialization may have stopped immediately after attachShadow.
+ if(!location.hash){
+  if(!host.shadowRoot)host.attachShadow({mode:"open"});
+  document.querySelector('[data-page="studio"]').click();
+ }
  for(let i=0;i<60&&!document.getElementById("ai-desk").shadowRoot?.getElementById("thread")?.textContent.includes("WebView2");i++)await wait();
  const root=document.getElementById("ai-desk").shadowRoot,d=id=>root.getElementById(id);
  ok(d("thread").textContent.includes("WebView2"),"seed "+d("thread").textContent.slice(0,55));
+ const prompt=d("prompt");
+ ok(window.setupStudioChat({demo:true})===host.studioController&&d("prompt")===prompt,"reuse Studio without resetting chat");
+ ok(root.querySelector(".mozzy-stage video.show").poster.endsWith("/logo.png"),"new logo fallback");
  function toggleSide(){
   const toggle=d("hide"),title=d("studioBar").querySelector("h1"),left=title.getBoundingClientRect().left;
   ok(d("sidebar").contains(toggle),"collapse button inside Studio sidebar");

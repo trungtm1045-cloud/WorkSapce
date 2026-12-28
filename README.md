@@ -109,7 +109,7 @@ workspace/
 │   ├── index.html
 │   ├── app.css
 │   ├── app.js
-│   ├── logo.png            # logo chữ M vàng của chủ dự án
+│   ├── logo.png            # logo chữ M của chủ dự án
 │   └── vendor/
 │       ├── xterm.js        # terminal, đã có sẵn
 │       └── xterm.css

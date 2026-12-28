@@ -20,6 +20,7 @@ window.WorkScheduler={
  }
 };
 window.loadFeature=WorkScheduler.createLoader({
+ desktop:["features/desktop/desktop.js"],
  calc:["features/tools/convert.js"],
  database:["vendor/sql-editor.js","features/database/db-tools.js","components/data-grid.js","features/database/explorer.js"],
  terminal:["vendor/xterm.js"],

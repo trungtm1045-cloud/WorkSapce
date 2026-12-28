@@ -2,6 +2,8 @@
 
 ## Tra cứu theo nhiệm vụ
 
+Mảng `Appearance.accents` trong `ui/appearance.js` cung cấp các lựa chọn màu dùng chung cho giao diện và Desktop. Mỗi dòng gồm mã, nhãn, màu trên nền tối và màu trên nền sáng. Mục đầu tiên theo theme. Giữ thứ tự tương thích với chỉ số màu Desktop đã lưu.
+
 | Phạm vi | Nguồn chính | Điểm tích hợp |
 |---|---|---|
 | Khởi tạo, trang, project, terminal | ui/app.js, ui/index.html | init, showPage, paintTable, openTerminal |
@@ -17,6 +19,7 @@
 | Notes | ui/features/notes | queueSave, save, select, UI.datePicker |
 | PhoneLink | ui/features/phonelink, ui/screen.html | sự kiện khay và chia sẻ vẫn chạy từ lúc khởi tạo |
 | PowerToy | ui/features/powertoy, src-tauri/src/power*.cs | config qua powertoy.rs, build.rs biên dịch entry |
+| Desktop | ui/features/desktop, src-tauri/src/desktop_lab.rs, desktop_lab.cs | setupDesktop, navigate, desktop_lab. [Bản thử độc lập](DESKTOP-PREVIEW.md), không dùng profile hoặc hook PowerToy |
 | Màn hình khác | ui/api.js, ui/utilities.js, ui/support.js | tải bởi ensureFeature trong app.js |
 
 ## Registry component

@@ -4,6 +4,7 @@ commands.allow = [
     "phone",
     "project_cleaner",
     "powertoy_config",
+    "desktop_lab",
     "quick_share",
     "background_mode",
     "startup_mode",
