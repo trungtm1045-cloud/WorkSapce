@@ -2228,6 +2228,8 @@ globalThis.workSpaceJapanese = {
   "Port phải từ 1 đến 65535": "ポートは 1 から 65535 の間で指定してください",
   "đang được sử dụng. Chọn port khác trong Process.": "は使用中です。Process で別のポートを選択してください。",
   "Chưa cài IIS Express": "IIS Express がインストールされていません",
+  "Không tìm thấy site IIS Express khớp thư mục và cổng HTTPS trong .vs. Mở solution bằng Visual Studio để tạo lại applicationhost.config.": ".vs にフォルダーと HTTPS ポートが一致する IIS Express サイトがありません。Visual Studio でソリューションを開いて applicationhost.config を再生成してください。",
+  "Chưa nhận được phản hồi HTTPS từ IIS. Kiểm tra cổng và chứng chỉ localhost.": "IIS から HTTPS 応答がありません。ポートと localhost 証明書を確認してください。",
   "Chọn thư mục gốc chứa project": "プロジェクトのルートフォルダを選択",
   "Thư mục không tồn tại:": "フォルダが見つかりません:",
   "Không lấy được trạng thái nội bộ": "内部状態を取得できません",

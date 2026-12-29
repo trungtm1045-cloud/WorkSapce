@@ -2228,6 +2228,8 @@ globalThis.workSpaceChinese = {
   "Port phải từ 1 đến 65535": "端口必须在 1 到 65535 之间",
   "đang được sử dụng. Chọn port khác trong Process.": "已被占用。请在 Process 中选择其他端口。",
   "Chưa cài IIS Express": "尚未安装 IIS Express",
+  "Không tìm thấy site IIS Express khớp thư mục và cổng HTTPS trong .vs. Mở solution bằng Visual Studio để tạo lại applicationhost.config.": "在 .vs 中找不到匹配文件夹和 HTTPS 端口的 IIS Express 站点。请在 Visual Studio 中打开解决方案以重新生成 applicationhost.config。",
+  "Chưa nhận được phản hồi HTTPS từ IIS. Kiểm tra cổng và chứng chỉ localhost.": "尚未收到 IIS 的 HTTPS 响应。请检查端口和 localhost 证书。",
   "Chọn thư mục gốc chứa project": "选择包含项目的根目录",
   "Thư mục không tồn tại:": "文件夹不存在：",
   "Không lấy được trạng thái nội bộ": "无法获取内部状态",

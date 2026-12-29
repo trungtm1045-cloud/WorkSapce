@@ -115,7 +115,7 @@ struct AppInfo {
 
 // Trạng thái sống của một project đang chạy.
 struct RunningProc {
-    iis_port: Option<u16>,
+    iis: Option<iis_launch::Endpoint>,
     pid: u32,
     started_at: i64,
     /// Killer tách riêng để thread wait không giữ khoá khi kill.
@@ -171,8 +171,8 @@ fn hidden_command(program: &str) -> Command {
     command
 }
 
-fn iis_profile(dir:&Path)->(bool,bool,Option<u16>) {
-    let Some(config)=read_json_file(&dir.join("Properties/launchSettings.json")) else{return (false,false,None)};
+fn iis_profile(dir:&Path)->(bool,bool) {
+    let Some(config)=read_json_file(&dir.join("Properties/launchSettings.json")) else{return (false,false)};
     let mut iis=false;
     let mut project=false;
     if let Some(profiles)=config["profiles"].as_object(){
@@ -182,13 +182,11 @@ fn iis_profile(dir:&Path)->(bool,bool,Option<u16>) {
             project |= cmd.eq_ignore_ascii_case("Project");
         }
     }
-    let port=config["iisSettings"]["iisExpress"]["applicationUrl"].as_str()
-        .and_then(|s|s.split(';').find_map(|url|url.trim().strip_prefix("http://")?.split('/').next()?.rsplit(':').next()?.parse::<u16>().ok().filter(|p|*p>0)));
-    (iis,project,port)
+    (iis,project)
 }
 
 fn legacy_web(dir: &Path) -> bool {
-    let (iis,project,_)=iis_profile(dir);
+    let (iis,project)=iis_profile(dir);
     if iis && !project {return true;}
     if project {return false;}
     let files=project_files(dir);
@@ -201,20 +199,7 @@ fn legacy_web(dir: &Path) -> bool {
 }
 
 fn iis_port(dir: &Path) -> Option<u16> {
-    if let Some(port)=iis_profile(dir).2 {return Some(port);}
-    for file in project_files(dir) {
-        for path in [file.with_extension("csproj.user"),file] {
-            let xml = fs::read_to_string(path).unwrap_or_default();
-            if let Some(url) = xml.split("<IISUrl>").nth(1) {
-                if let Some(port) = url.split('<').next()?.trim().split("://").nth(1)
-                    .and_then(|s|s.split('/').next()?.rsplit(':').next()?.parse::<u16>().ok()).filter(|p|*p>0)
-                {
-                    return Some(port);
-                }
-            }
-        }
-    }
-    None
+    iis_launch::configured(dir).map(|e| e.port)
 }
 
 fn project_files(dir: &Path) -> Vec<PathBuf> {
@@ -345,17 +330,13 @@ fn dotnet_scheme(dir: &Path, port: u16) -> &'static str {
     }
 }
 
-fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<Command, String> {
+fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<(Command, Option<iis_launch::Endpoint>), String> {
     if requested == Some(0) {
         return Err("Port phải từ 1 đến 65535".into());
     }
     let iis = command == "iisexpress"
         || (command.starts_with("dotnet run --project ") && legacy_web(dir));
-    let port = if iis {
-        Some(requested.or_else(|| iis_port(dir)).unwrap_or(5000))
-    } else {
-        requested
-    };
+    let port = requested;
     if let Some(port) = port {
         if !port_available(port) {
             return Err(format!(
@@ -371,10 +352,14 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
             .find(|path| path.is_file())
             .ok_or("Chưa cài IIS Express")?;
         let mut cmd = hidden_command(&exe.to_string_lossy());
-        cmd.arg(format!("/path:{}", dir.display()))
-            .arg(format!("/port:{}", port.unwrap()))
-            .arg("/clr:v4.0");
-        return Ok(cmd);
+        let endpoint = iis_launch::configure(&mut cmd, dir, requested)?;
+        if requested.is_none() && !port_available(endpoint.port) {
+            let port = endpoint.port;
+            return Err(format!(
+                "Port {port} đang được sử dụng. Chọn port khác trong Process."
+            ));
+        }
+        return Ok((cmd, Some(endpoint)));
     }
     if let Some(project) = dotnet_project(dir, command)? {
         let mut cmd = hidden_command("dotnet");
@@ -389,7 +374,7 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
             .find(|(name, url)| name.eq_ignore_ascii_case("https") && url.starts_with("https://")) {
             cmd.arg("--launch-profile").arg(name);
         }
-        return Ok(cmd);
+        return Ok((cmd, None));
     }
     let mut line = command.to_owned();
     if let Some(port) = port {
@@ -405,7 +390,7 @@ fn launch_command(dir: &Path, command: &str, requested: Option<u16>) -> Result<C
         cmd.env("PORT", port.to_string());
         if line.ends_with("bootRun") || line.contains("spring-boot:run") || line.contains(" bootRun ") {cmd.env("SERVER_PORT",port.to_string());}
     }
-    Ok(cmd)
+    Ok((cmd, None))
 }
 
 fn project_shell(line: &str) -> Command {
@@ -498,47 +483,8 @@ fn configured_site(process: &sysinfo::Process) -> Option<(PathBuf, Vec<u16>)> {
     parse_site(&fs::read_to_string(config).ok()?, &site)
 }
 
-fn parse_site(xml: &str, site: &str) -> Option<(PathBuf, Vec<u16>)> {
-    use quick_xml::{events::Event, Reader};
-    let mut reader = Reader::from_str(xml);
-    let mut selected = false;
-    let mut root = false;
-    let mut path = None;
-    let mut ports = Vec::new();
-    loop {
-        match reader.read_event().ok()? {
-            Event::Start(tag) | Event::Empty(tag) => {
-                let attr = |key: &str| {
-                    let value = tag.try_get_attribute(key).ok()??;
-                    let text = &value.value;
-                    Some(quick_xml::escape::unescape(text).ok()?.into_owned())
-                };
-                match tag.name().as_ref() {
-                    "site" => {
-                        selected = attr("name").is_some_and(|name| name.eq_ignore_ascii_case(site)) || attr("id").is_some_and(|id|site==format!("#{id}"))
-                    }
-                    "application" if selected => root = attr("path")?.as_str() == "/",
-                    "virtualDirectory" if selected && root && attr("path")? == "/" => {
-                        path = Some(PathBuf::from(attr("physicalPath")?));
-                    }
-                    "binding" if selected => {
-                        let binding = attr("bindingInformation")?;
-                        if let Some(port) = binding.rsplit(':').nth(1).and_then(|p| p.parse().ok())
-                        {
-                            ports.push(port);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            Event::End(tag) if selected && tag.name().as_ref() == "site" => {
-                return Some((path?, ports))
-            }
-            Event::Eof => return None,
-            _ => {}
-        }
-    }
-}
+mod iis_launch;
+use iis_launch::parse_site;
 
 fn process_ports(process: &sysinfo::Process, tcp: &HashMap<u32, Vec<u16>>) -> Vec<u16> {
     let mut ports = tcp
@@ -982,14 +928,13 @@ fn start_project(
         }
         None
     });
-    let mut cmd = launch_command(&dir, &run_command, port)?;
+    let (mut cmd, iis) = launch_command(&dir, &run_command, port)?;
     if let Some(env)=environment {
         if !matches!(env.as_str(),"Local"|"Development"|"Test"|"UAT"){return Err("Môi trường không hợp lệ".into())}
         cmd.env("ASPNETCORE_ENVIRONMENT",&env).env("DOTNET_ENVIRONMENT",&env).env("APP_ENV",&env);
         if dir.join("package.json").exists(){cmd.env("NODE_ENV",env.to_ascii_lowercase());}
     }
-    let iis_port=cmd.get_args().find_map(|arg|arg.to_str()?.strip_prefix("/port:")?.parse::<u16>().ok())
-        .filter(|_|Path::new(cmd.get_program()).file_name().is_some_and(|n|n.eq_ignore_ascii_case("iisexpress.exe")));
+    let iis_port = iis.map(|e| e.port);
     if let Some(profile) = st.databases.get(&path) {
         profile.configure(&mut cmd)?;
     }
@@ -1021,7 +966,7 @@ fn start_project(
     st.running.insert(
         id.clone(),
         RunningProc {
-            iis_port,
+            iis,
             pid,
             started_at,
             killer: Box::new(NullKiller { pid }),
@@ -1121,13 +1066,17 @@ fn iis_safe_diagnostics(){
     assert_eq!(iis_reason("Configuration Error <pre>private</pre>"),"Configuration Error");
     assert_eq!(iis_reason("Could not load file or assembly 'D:\\private'"),"");
 }
-fn iis_response(port:u16)->Result<(u16,String),String>{
+fn iis_response(port:u16, https:bool)->Result<(u16,String),String>{
+    let scheme = if https { "https" } else { "http" };
     let client=reqwest::blocking::Client::builder().no_proxy()
+        .resolve("localhost", ([127,0,0,1],port).into())
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(40))
         .build().map_err(|e|e.to_string())?;
-    let mut response=client.get(format!("http://127.0.0.1:{port}/"))
-        .header("Host",format!("localhost:{port}")).send().map_err(|_|"Chưa nhận được HTTP từ IIS")?;
+    let mut response=client.get(format!("{scheme}://localhost:{port}/"))
+        .header("Host",format!("localhost:{port}")).send().map_err(|_| if https {
+            "Chưa nhận được phản hồi HTTPS từ IIS. Kiểm tra cổng và chứng chỉ localhost."
+        } else { "Chưa nhận được HTTP từ IIS" })?;
     let code=response.status().as_u16();
     if (200..300).contains(&code){
         std::io::copy(&mut response,&mut std::io::sink()).map_err(|_|"Trang IIS chưa tải xong")?;
@@ -1143,9 +1092,9 @@ fn iis_response(port:u16)->Result<(u16,String),String>{
 
 #[tauri::command]
 async fn iis_ready(state:SState<'_>,id:String,pid:u32)->Result<(u16,String),String>{
-    let port=state.lock().map_err(|_|"Không đọc được phiên IIS")?.running.get(&id)
-        .filter(|p|p.pid==pid).and_then(|p|p.iis_port).ok_or("Phiên IIS đã đóng")?;
-    tauri::async_runtime::spawn_blocking(move||iis_response(port)).await.map_err(|_|"Không kiểm tra được IIS")?
+    let endpoint=state.lock().map_err(|_|"Không đọc được phiên IIS")?.running.get(&id)
+        .filter(|p|p.pid==pid).and_then(|p|p.iis).ok_or("Phiên IIS đã đóng")?;
+    tauri::async_runtime::spawn_blocking(move||iis_response(endpoint.port, endpoint.https)).await.map_err(|_|"Không kiểm tra được IIS")?
 }
 
 #[tauri::command]
@@ -1247,7 +1196,7 @@ mod tests {
         let project = dir.join("Api Project.csproj");
         fs::write(&project, "<Project/>").unwrap();
         for cwd in [&root,&dir] {
-            let cmd = launch_command(cwd, &run_command_for(&dir,"dotnet"), None).unwrap();
+            let (cmd, _) = launch_command(cwd, &run_command_for(&dir,"dotnet"), None).unwrap();
             assert_eq!(cmd.get_program(), "dotnet");
             assert_eq!(cmd.get_current_dir(), Some(dir.as_path()));
             assert_eq!(cmd.get_args().nth(2), Some(project.as_os_str()));
@@ -1273,7 +1222,7 @@ mod tests {
         fs::write(dir.join("Api.csproj"), "<Project/>").unwrap();
         fs::write(dir.join("Properties/launchSettings.json"),
             r#"{"profiles":{"Api":{"commandName":"Project","launchUrl":"swagger","applicationUrl":"https://localhost:7102"},"Docker":{"commandName":"Docker","launchUrl":"container"}}}"#).unwrap();
-        let cmd = launch_command(&dir, "dotnet run --project \"Api.csproj\"", Some(7102)).unwrap();
+        let (cmd, _) = launch_command(&dir, "dotnet run --project \"Api.csproj\"", Some(7102)).unwrap();
         assert!(cmd.get_args().any(|arg| arg == "https://localhost:7102"));
         assert_eq!(dotnet_scheme(&dir, 5290), "http");
         fs::write(dir.join("Program.cs"), r#"app.MapHealthChecks("/ready");"#).unwrap();
@@ -1353,6 +1302,51 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Read-only check of a local IIS Express HTTPS site via WORKSPACE_IIS_DIR"]
+    fn iis_local_https_config() {
+        let dir = PathBuf::from(std::env::var_os("WORKSPACE_IIS_DIR").unwrap());
+        let mut cmd = Command::new("iisexpress");
+        let endpoint = iis_launch::configure(&mut cmd, &dir, None).unwrap();
+        assert!(endpoint.https);
+        assert_eq!(detect_port(&dir,"dotnet"), Some(endpoint.port));
+        assert!(cmd.get_args().any(|arg| arg.to_string_lossy().starts_with("/site:")));
+        eprintln!("https://localhost:{} {:?}", endpoint.port, cmd);
+    }
+
+    #[test]
+    fn iis_https_solution_bindings() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("My Site");
+        let vs = root.path().join(".vs").join("Other.ci").join("config");
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir_all(&vs).unwrap();
+        fs::write(dir.join("Site.csproj"), "<Project><UseIISExpress>true</UseIISExpress><IISExpressSSLPort>44341</IISExpressSSLPort><IISUrl>https://localhost:44341/</IISUrl></Project>").unwrap();
+        assert_eq!(detect_port(&dir, "dotnet"), Some(44341));
+        assert_eq!(project_defaults(dir.display().to_string(), "dotnet".into())["tls"], serde_json::json!([44341]));
+        let config = vs.join("applicationhost.config");
+        let xml = format!(r#"<sites><site name="My Site" id="2">
+          <application path="/"><virtualDirectory path="/" physicalPath="{}"/></application>
+          <bindings><binding protocol="http" bindingInformation="*:1234:localhost"/>
+          <binding protocol="https" bindingInformation="*:44341:localhost"/></bindings></site></sites>"#, dir.display());
+        for invalid in [xml.replace("https","http"), xml.replace("44341","44342"),
+                        xml.replace("localhost","other.host"), xml.replace("My Site","Other")] {
+            fs::write(&config, invalid).unwrap();
+            assert!(iis_launch::configure(&mut Command::new("iisexpress"), &dir, None).is_err());
+        }
+        fs::write(&config, &xml).unwrap();
+        for (requested, port, https) in [(None,44341,true),(Some(44341),44341,true),(Some(1234),1234,false)] {
+            let mut cmd = Command::new("iisexpress");
+            let endpoint = iis_launch::configure(&mut cmd, &dir, requested).unwrap();
+            assert_eq!((endpoint.port,endpoint.https),(port,https));
+            assert_eq!(cmd.get_args().map(|a|a.to_string_lossy().to_string()).collect::<Vec<_>>(),
+                [format!("/config:{}",config.display()), "/site:My Site".to_owned()]);
+        }
+        let mut cmd = Command::new("iisexpress");
+        assert!(!iis_launch::configure(&mut cmd, &dir, Some(5011)).unwrap().https);
+        assert!(cmd.get_args().any(|a|a=="/port:5011"));
+    }
+
+    #[test]
     fn iis_profiles_and_websites(){
         let root=tempfile::tempdir().unwrap();
         let dir=root.path();
@@ -1396,10 +1390,45 @@ mod tests {
             stream.write_all(b"OK").unwrap();
         });
         let start=std::time::Instant::now();
-        assert_eq!(iis_response(port).unwrap().0,200);
+        assert_eq!(iis_response(port,false).unwrap().0,200);
         assert!(start.elapsed().as_millis()>=350);
         server.join().unwrap();
     }
+    #[test]
+    #[ignore = "Requires IIS Express and a trusted localhost certificate"]
+    fn iis_express_https_probe() {
+        let root = tempfile::tempdir().unwrap();
+        let site = root.path().join("Test Site");
+        let config = root.path().join(".vs/config");
+        fs::create_dir(&site).unwrap();
+        fs::create_dir_all(&config).unwrap();
+        let template = PathBuf::from(std::env::var_os("ProgramFiles").unwrap())
+            .join("IIS Express/config/templates/PersonalWebServer/applicationhost.config");
+        let port = (44300..=44399).find(|p| port_available(*p)).unwrap();
+        let xml = fs::read_to_string(template).unwrap()
+            .replace(r"%IIS_SITES_HOME%\WebSite1", &quick_xml::escape::escape(site.to_string_lossy()))
+            .replace(r#"protocol="http" bindingInformation=":8080:localhost""#,
+                     &format!(r#"protocol="https" bindingInformation="*:{port}:localhost""#));
+        fs::write(config.join("applicationhost.config"), xml).unwrap();
+        fs::write(site.join("Web.csproj"), format!("<Project><IISExpressSSLPort>{port}</IISExpressSSLPort></Project>")).unwrap();
+        fs::write(site.join("index.html"), "workspace-ready").unwrap();
+        let (mut command, endpoint) = launch_command(&site, "iisexpress", None).unwrap();
+        assert_eq!(endpoint, Some(iis_launch::Endpoint {port, https:true}));
+        let mut child = command.current_dir(&site).stdin(Stdio::null()).spawn().unwrap();
+        let mut result = None;
+        for _ in 0..40 {
+            thread::sleep(std::time::Duration::from_millis(125));
+            if child.try_wait().unwrap().is_some() { break; }
+            if !port_available(port) {
+                result = Some(iis_response(port, true));
+                if result.as_ref().is_some_and(Result::is_ok) { break; }
+            }
+        }
+        let _ = child.kill();
+        child.wait().unwrap();
+        assert_eq!(result, Some(Ok((200,String::new()))));
+    }
+
     #[test]
     #[ignore = "requires IIS Express"]
     fn iis_express_site() {
@@ -1419,7 +1448,7 @@ mod tests {
             .unwrap()
             .port();
         let mut child = launch_command(&dir, "dotnet run --project \"Site.csproj\"", Some(port))
-            .unwrap()
+            .unwrap().0
             .current_dir(&dir)
             .stdin(Stdio::null())
             .spawn()
@@ -1449,7 +1478,7 @@ mod tests {
                         ])
                         .output()
                         .unwrap();
-                    found = response.stdout == b"workspace-ok" && iis_response(port).is_ok_and(|r|r.0==200);
+                    found = response.stdout == b"workspace-ok" && iis_response(port,false).is_ok_and(|r|r.0==200);
                     if found {
                         break;
                     }
@@ -1780,6 +1809,11 @@ fn project_defaults(path: String, stack: String) -> serde_json::Value {
     let mut routes = Vec::<String>::new();
     let mut spec_paths = Vec::<String>::new();
     let mut tls = Vec::<u16>::new();
+    if command == "iisexpress" {
+        if let Some(endpoint) = iis_launch::configured(dir).filter(|e| e.https) {
+            tls.push(endpoint.port);
+        }
+    }
     let mut sources = Vec::new();
     let mut add = |route: &str, source: &str| {
         let route = format!("/{}", route.trim().trim_start_matches('/'));

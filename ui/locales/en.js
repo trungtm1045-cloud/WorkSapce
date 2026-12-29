@@ -2230,6 +2230,8 @@ globalThis.workSpaceEnglish = {
   "Port phải từ 1 đến 65535": "Port must be between 1 and 65535",
   "đang được sử dụng. Chọn port khác trong Process.": "is in use. Choose another port in Process.",
   "Chưa cài IIS Express": "IIS Express not installed",
+  "Không tìm thấy site IIS Express khớp thư mục và cổng HTTPS trong .vs. Mở solution bằng Visual Studio để tạo lại applicationhost.config.": "No IIS Express site in .vs matches the folder and HTTPS port. Open the solution in Visual Studio to regenerate applicationhost.config.",
+  "Chưa nhận được phản hồi HTTPS từ IIS. Kiểm tra cổng và chứng chỉ localhost.": "No HTTPS response from IIS yet. Check the port and localhost certificate.",
   "Chọn thư mục gốc chứa project": "Select project root folder",
   "Thư mục không tồn tại:": "Folder not found:",
   "Không lấy được trạng thái nội bộ": "Cannot read internal state",
