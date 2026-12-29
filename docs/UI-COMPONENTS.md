@@ -19,7 +19,7 @@ Mảng `Appearance.accents` trong `ui/appearance.js` cung cấp các lựa chọ
 | Notes | ui/features/notes | queueSave, save, select, UI.datePicker |
 | PhoneLink | ui/features/phonelink, ui/screen.html | sự kiện khay và chia sẻ vẫn chạy từ lúc khởi tạo |
 | PowerToy | ui/features/powertoy, src-tauri/src/power*.cs | config qua powertoy.rs, build.rs biên dịch entry |
-| Desktop | ui/features/desktop, src-tauri/src/desktop_lab.rs, desktop_lab.cs | setupDesktop, navigate, desktop_lab. [Bản thử độc lập](DESKTOP-PREVIEW.md), không dùng profile hoặc hook PowerToy |
+| Desktop | ui/features/desktop, src-tauri/src/desktop_lab.rs, desktop_lab.cs, desktop_dock.cs, desktop_panels.cs, desktop_glass.cs, desktop_taskbar.cs | setupDesktop, navigate, desktop_lab (bar, settings, status, stop). [Thanh nổi ba khối](DESKTOP-PREVIEW.md), phím Win + số riêng khi mở thanh |
 | Màn hình khác | ui/api.js, ui/utilities.js, ui/support.js | tải bởi ensureFeature trong app.js |
 
 ## Registry component
@@ -29,6 +29,7 @@ Mảng `Appearance.accents` trong `ui/appearance.js` cung cấp các lựa chọ
 | Tên | API | Quy ước |
 |---|---|---|
 | Button, IconButton | UI.button(label, onClick, {primary,icon}) | icon lấy từ icon(name) nội bộ, luôn có nhãn truy cập |
+| Windows Start | `icon("windowsStart")` | Nút mở danh sách ứng dụng của Desktop |
 | Khung trang | ui/components/workspace.css | Dùng .page > .page-head với h1 chỉ chứa tên bên trái và .actions bên phải. API và Studio dùng chung --ws-bar-height, --ws-title, --ws-gutter. Dùng --ws-gap cho khoảng cách và --ws-field cho chiều cao điều khiển. |
 | Thu gọn thanh bên | UI.sidebar(button,panel,beforeOpen?) | Đặt nút cuối hàng đầu trong panel, cha của panel có position relative. Khi thu gọn, nút chuyển thành vùng mở 6px dọc mép trái. Dùng components/sidebar.css trong cả Shadow DOM. Hàm trả về set(open). |
 | Select | UI.select(select, [[value,label]], selected) | Dùng giá trị ổn định, dịch label |

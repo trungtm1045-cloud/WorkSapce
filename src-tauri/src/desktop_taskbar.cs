@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -7,9 +9,10 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
 partial class Desk {
-    // Never persist takeover. Only the Explorer window on the chosen monitor is eligible.
+    // Arm every visible Explorer bar before changing the work areas.
     bool replaceBar;
-    TaskbarLease lease;
+    readonly List<TaskbarLease> leases=new List<TaskbarLease>();
+    Utility guardOwner;
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr hwnd,StringBuilder name,int size);
     [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
     [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr h,int id);
@@ -100,66 +103,87 @@ partial class Desk {
     // Pipe EOF covers a crash, forced termination and a normal shutdown.
     // This entry point can only show an existing Explorer bar, never hide one.
     static void Watch(string[] args){
-        long raw;
-        if(args.Length!=2||!long.TryParse(args[1],out raw))return;
-        var h=new IntPtr(raw);
-        if(h!=IntPtr.Zero&&!ExplorerBar(h))return;
-        var area=h==IntPtr.Zero?null:new WorkArea(h);
+        if(args.Length<2)return;
+        var all=new List<TaskbarLease>();
+        foreach(string text in args.Skip(1)){
+            long raw;if(!Int64.TryParse(text,out raw))return;
+            var h=new IntPtr(raw);
+            if(h==IntPtr.Zero)continue;
+            if(!ExplorerBar(h))return;
+            all.Add(new TaskbarLease(h));
+        }
         try{
             using(var output=new StreamWriter(Console.OpenStandardOutput()))
             using(var input=Console.OpenStandardInput()){
                 output.WriteLine("ready");output.Flush();
                 input.ReadByte();
             }
-        }finally{if(h!=IntPtr.Zero)Restore(h,area);}
+        }finally{foreach(var lease in all)try{lease.Dispose();}catch(Exception){}}
     }
     sealed class TaskbarLease : IDisposable {
         readonly IntPtr bar;
         readonly WorkArea area;
-        Process guard;
+        public long Handle{get{return bar.ToInt64();}}
         public TaskbarLease(IntPtr h){bar=h;area=new WorkArea(h);}
-        public bool Alive{get{return guard!=null&&!guard.HasExited;}}
-        public void Start(){
-            var info=new ProcessStartInfo(Application.ExecutablePath,"--restore-bar "+bar.ToInt64()){
+        int reshow;
+        public bool Maintain(){
+            if(!ExplorerBar(bar))return false;
+            if(!IsWindowVisible(bar)){reshow=0;return true;}
+            // Explorer can re-show a different monitor's bar after SPI_SETWORKAREA.
+            if(++reshow>2)return false;
+            ShowWindowAsync(bar,0);
+            return true;
+        }
+        public void Hide(){
+            if(!ExplorerBar(bar))throw new InvalidOperationException("Windows taskbar");
+            if(IsWindowVisible(bar))ShowWindowAsync(bar,0);
+        }
+        public void Expand(){
+            if(!System.Threading.SpinWait.SpinUntil(()=>!IsWindowVisible(bar),450))
+                throw new InvalidOperationException("Explorer · SW_HIDE");
+            area.Set(true);
+        }
+        public void Dispose(){Restore(bar,area);}
+    }
+    Process guard;
+    bool GuardAlive{get{return guard!=null&&!guard.HasExited;}}
+    void StartGuard(){
+            var info=new ProcessStartInfo(Application.ExecutablePath,"--restore-bar "+String.Join(" ",leases.Select(l=>l.Handle.ToString()))){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
             };
             guard=Process.Start(info);
             var ready=guard.StandardOutput.ReadLineAsync();
-            if(!ready.Wait(1800)||ready.Result!="ready"||!Alive)throw new InvalidOperationException("Desktop guard");
+            if(!ready.Wait(3000)||ready.Result!="ready"||!GuardAlive)throw new InvalidOperationException("Desktop guard");
         }
-        public void Hide(){
-            if(!Alive||!ExplorerBar(bar)||!IsWindowVisible(bar)||!ShowWindowAsync(bar,0))throw new InvalidOperationException("Windows taskbar");
-            area.Set(true);
-        }
-        public void Dispose(){
-            if(guard==null)return;
-            try{
-                guard.StandardInput.Close();
-                guard.WaitForExit(300);
-            }finally{
-                if(bar!=IntPtr.Zero)Restore(bar,area);
-                guard.Dispose();guard=null;
-            }
-        }
-    }
     void ReleaseBar(){
-        var current=lease;lease=null;
-        if(current!=null)current.Dispose();
+        if(guardOwner!=null&&!guardOwner.IsDisposed)UnregisterHotKey(guardOwner.Handle,701);
+        guardOwner=null;
+        if(guard!=null){
+            try{guard.StandardInput.Close();guard.WaitForExit(500);}catch(Exception){}
+            finally{guard.Dispose();guard=null;}
+        }
+        foreach(var lease in leases)try{lease.Dispose();}catch(Exception){}
+        leases.Clear();
+    }
+    void CheckBars(){
+        if((leases.Count>0&&!GuardAlive)||leases.Any(l=>!l.Maintain())||strips.Any(s=>!s.view.Visible)){
+            StopDock();replaceBar=false;ShowSettings();
+            if(tray!=null)tray.ShowBalloonTip(3500,"Desktop",T("Thanh Windows đã được khôi phục do Explorer hoặc thanh nổi thay đổi.","Windows taskbar restored after a change to Explorer or the dock.","已恢复 Windows 任务栏。","Windows タスクバーを復元しました。"),ToolTipIcon.Warning);
+        }
     }
     void TakeBar(Utility dock){
-        if(smoke||!replaceBar)return;
-        var screenName=Screen.FromControl(dock).DeviceName;
-        var h=FindBar(screenName);
-        if(h==IntPtr.Zero||!dock.Visible||!RegisterHotKey(dock.Handle,701,0x4003,(uint)Keys.F10))
-            throw new InvalidOperationException(T("Không thể thay thanh tác vụ. Kiểm tra Ctrl+Alt+F10 và màn hình đã chọn.","Cannot replace taskbar. Check Ctrl+Alt+F10 and display.","无法替换任务栏。请检查 Ctrl+Alt+F10 和显示器。","タスクバーを置き換えられません。Ctrl+Alt+F10 と画面を確認してください。"));
-        dock.RestoreRequested=()=>dock.Close();
-        dock.FormClosed+=(o,e)=>{UnregisterHotKey(dock.Handle,701);ReleaseBar();};
-        lease=new TaskbarLease(h);
-        try{lease.Start();lease.Hide();}
-        catch{ReleaseBar();throw;}
-        Every(dock,1500,()=>{
-            if(lease==null||!lease.Alive||!ExplorerBar(h)||IsWindowVisible(h)||!dock.Visible||
-                Screen.FromControl(dock).DeviceName!=screenName) dock.Close();
-        });
+        if(!RegisterHotKey(dock.Handle,701,0x4003,(uint)Keys.F10))throw new InvalidOperationException("Ctrl + Alt + F10");
+        guardOwner=dock;
+        dock.RestoreRequested=()=>Post(()=>{StopDock();replaceBar=false;ShowSettings();});
+        foreach(var monitor in Screen.AllScreens){
+            var h=FindBar(monitor.DeviceName);
+            if(h==IntPtr.Zero)continue;
+            leases.Add(new TaskbarLease(h));
+        }
+        if(leases.Count==0)throw new InvalidOperationException("Windows taskbar unavailable");
+        StartGuard();
+        foreach(var lease in leases){if(!GuardAlive)throw new InvalidOperationException("Desktop guard");lease.Hide();}
+        foreach(var lease in leases)lease.Expand();
+        foreach(var lease in leases){if(!GuardAlive)throw new InvalidOperationException("Desktop guard");lease.Hide();}
     }
 }

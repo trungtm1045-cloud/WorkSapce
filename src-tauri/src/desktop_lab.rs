@@ -66,26 +66,7 @@ fn launch() -> std::io::Result<Helper> {
     })
 }
 fn valid(action: &str) -> bool {
-    matches!(
-        action,
-        "status"
-            | "stop"
-            | "apply"
-            | "bar"
-            | "island"
-            | "home"
-            | "start"
-            | "switch"
-            | "quick"
-            | "monitor"
-            | "usage"
-            | "media"
-            | "clipboard"
-            | "preview"
-            | "screens"
-            | "theme"
-            | "notifications"
-    )
+    matches!(action, "status" | "stop" | "bar" | "settings")
 }
 #[tauri::command(async)]
 pub fn desktop_lab(
@@ -110,9 +91,7 @@ pub fn desktop_lab(
         guard.take();
     }
     if guard.is_none() {
-        if matches!(action.as_str(), "status" | "stop")
-            || (action == "apply" && config["replaceBar"] != true)
-        {
+        if matches!(action.as_str(), "status" | "stop") {
             return Ok(json!({"active":[]}));
         }
         *guard = Some(launch().map_err(|e| e.to_string())?);
@@ -138,25 +117,20 @@ pub fn desktop_lab(
 }
 #[test]
 fn desktop_scope() {
-    for action in [
-        "bar",
-        "island",
-        "home",
-        "start",
-        "switch",
-        "quick",
-        "monitor",
-        "usage",
-        "media",
-        "clipboard",
-        "preview",
-        "screens",
-        "theme",
-        "notifications",
-    ] {
+    for action in ["bar", "settings"] {
         assert!(valid(action))
     }
-    for action in ["", "run", "cmd", "login", "hook", "open_external"] {
+    for action in [
+        "island",
+        "usage",
+        "clipboard",
+        "",
+        "run",
+        "cmd",
+        "login",
+        "hook",
+        "open_external",
+    ] {
         assert!(!valid(action))
     }
 }

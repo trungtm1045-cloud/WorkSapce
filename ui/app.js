@@ -23,6 +23,7 @@
   })]));
   const clock = ts => timeFormats.get(wsT("vi-VN")).format(new Date(ts));
   const paths = {
+    windowsStart:'<path fill="#00ADEF" stroke="none" transform="scale(.75)" d="M30 15H17q-1 0-1-1V3.3q0-.85.8-1l13-2.3Q31 0 31 1v13q0 1-1 1ZM13 15H1q-1 0-1-1V6q0-.85.8-1l12-2Q14 3 14 4v10q0 1-1 1ZM30 32l-13.2-2.3q-.8-.15-.8-1V18q0-1 1-1h13q1 0 1 1v13q0 1-1 1ZM13 29 .8 27Q0 26.85 0 26v-8q0-1 1-1h12q1 0 1 1v10q0 1-1 1Z"/>',
     desktop:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M5 14h14"/>',
     support:'<circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v2m0 2v2"/>',
     cron:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
